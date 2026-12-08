@@ -1,0 +1,104 @@
+import type { SkillElement } from '../elements.js';
+import type { StatusId } from '../data/skills.js';
+import type { Ivs } from '../formulas.js';
+
+export type Side = 'ally' | 'enemy';
+
+export interface StatusInst {
+  id: StatusId;
+  turns: number;
+}
+
+export interface Fighter {
+  /** unique within the battle, e.g. "c" (character), "p:<uuid>" (pet), "e0" (enemy) */
+  id: string;
+  side: Side;
+  kind: 'character' | 'creature';
+  name: string;
+  speciesId?: string;
+  classId?: string;
+  /** creature_instances.id for the player's pets */
+  instanceId?: string;
+  element: SkillElement;
+  level: number;
+  maxHp: number;
+  hp: number;
+  maxMp: number;
+  mp: number;
+  atk: number;
+  def: number;
+  spd: number;
+  crit: number;
+  skills: string[];
+  cooldowns: Record<string, number>;
+  statuses: StatusInst[];
+  shield: number;
+  defending: boolean;
+  passive?: string;
+  passiveUsed?: boolean;
+  /** player's character only */
+  captureBonus?: number;
+  /** wild creatures: rolled IVs, kept if captured */
+  ivs?: Ivs;
+}
+
+export type BattleKind = 'wild' | 'boss';
+export type BattleStatus = 'active' | 'won' | 'lost' | 'fled' | 'captured';
+
+export interface BattleState {
+  kind: BattleKind;
+  bossId?: string;
+  rng: number;
+  turn: number;
+  status: BattleStatus;
+  capturable: boolean;
+  allies: Fighter[];
+  /** player's pets waiting on the bench (can be swapped in) */
+  bench: Fighter[];
+  enemies: Fighter[];
+  /** ids of allies who acted at any point, for XP */
+  participants: string[];
+  phase: number;
+  /** wild creatures bound this battle */
+  captured?: Fighter[];
+}
+
+export type ActionKind = 'attack' | 'skill' | 'defend' | 'item' | 'capture' | 'swap' | 'flee';
+
+export interface Action {
+  actor: string;
+  kind: ActionKind;
+  skillId?: string;
+  target?: string;
+  itemId?: string;
+  swapWith?: string;
+}
+
+export interface Inventory {
+  [itemId: string]: number;
+}
+
+export type BattleEvent =
+  | { t: 'act'; actor: string; name: string; skill: string }
+  | { t: 'dmg'; target: string; amount: number; crit: boolean; mult: number; hp: number; shield: number }
+  | { t: 'heal'; target: string; amount: number; hp: number }
+  | { t: 'mp'; target: string; amount: number; mp: number }
+  | { t: 'miss'; target: string }
+  | { t: 'status'; target: string; status: StatusId; on: boolean }
+  | { t: 'shield'; target: string; amount: number }
+  | { t: 'cleanse'; target: string }
+  | { t: 'skip'; actor: string; reason: StatusId }
+  | { t: 'tick'; target: string; status: StatusId; amount: number; hp: number }
+  | { t: 'faint'; target: string }
+  | { t: 'capture'; target: string; shakes: number; success: boolean; chance: number }
+  | { t: 'flee'; success: boolean }
+  | { t: 'swap'; out: string; in: string }
+  | { t: 'text'; text: string }
+  | { t: 'end'; status: BattleStatus };
+
+export interface RoundResult {
+  state: BattleState;
+  events: BattleEvent[];
+  /** items used this round, for the server to deduct */
+  used: Inventory;
+}

@@ -1,0 +1,123 @@
+import Phaser from 'phaser';
+import type { ClassId } from '@wildbond/shared';
+import './styles/theme.css';
+import { api, ApiError } from './api';
+import { portraitSvg } from './art/portrait';
+import { bar, clear, h, svg } from './dom';
+import { store } from './store';
+import { BattleScene } from './scenes/battle';
+import { WorldOverlay, WorldScene } from './scenes/world';
+import { closeDrawer, initPanels, toggleDrawer, watchDrawer, type DrawerKind } from './ui/panels';
+import { authScreen, createScreen } from './ui/screens';
+
+const root = document.getElementById('app')!;
+let game: Phaser.Game | null = null;
+
+async function boot() {
+  root.append(h('div', { class: 'boot' }, 'Loading Wildbond…'));
+  try {
+    store.data = await api.data();
+  } catch (e) {
+    clear(root);
+    root.append(h('div', { class: 'boot' }, e instanceof ApiError ? e.message : 'Could not load the game.'));
+    return;
+  }
+  for (;;) {
+    const { user } = await api.me();
+    if (!user) { await authScreen(root); continue; }
+    try {
+      const { character } = await api.character();
+      store.setChar(character);
+      break;
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'no_character') { await createScreen(root); continue; }
+      if (e instanceof ApiError && e.status === 401) { await authScreen(root); continue; }
+      throw e;
+    }
+  }
+  await startGame();
+}
+
+const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X']];
+
+async function startGame() {
+  clear(root);
+  const stage = h('div', { class: 'stage' });
+  const hud = h('header', { class: 'hud' });
+  root.append(h('div', { class: 'game' }, hud, stage));
+  initPanels(stage);
+
+  const navBtns = new Map<DrawerKind, HTMLButtonElement>();
+  const nav = h('nav', { 'aria-label': 'Panels' }, ...NAV.map(([k, label, key]) => {
+    const b = h('button', { 'aria-pressed': 'false', onclick: () => toggleDrawer(k) }, label, h('kbd', {}, key));
+    navBtns.set(k, b);
+    return b;
+  }), h('button', { onclick: logout }, 'Log out'));
+  watchDrawer((k) => navBtns.forEach((b, key) => b.setAttribute('aria-pressed', String(key === k))));
+
+  const renderHud = () => {
+    const c = store.char!;
+    const keep = nav;
+    clear(hud);
+    hud.append(
+      h('div', { class: 'pf', 'aria-hidden': 'true' }, svg(portraitSvg(c.appearance, c.classId as ClassId, 52))),
+      h('div', { class: 'who' },
+        h('b', {}, c.name, ' ', h('small', { class: 'muted', style: 'font:800 12px Nunito' }, `Lv ${c.level} ${c.className}`)),
+        h('div', { class: 'bars' },
+          'HP', bar('hp', c.hp, c.stats.hp), h('span', { class: 'num' }, `${c.hp}/${c.stats.hp}`),
+          'MP', bar('mp', c.mp, c.stats.mp), h('span', { class: 'num' }, `${c.mp}/${c.stats.mp}`),
+          'XP', bar('xp', c.xp, c.xpToNext || 1), h('span', { class: 'num' }, `${c.xp}/${c.xpToNext || '—'}`))),
+      h('div', { class: 'res' },
+        h('span', { title: 'Gold' }, `🪙 ${c.wallet.gold ?? 0}`),
+        h('span', { title: 'Bond Seals' }, `◎ ${c.counts.bond_seal ?? 0}`),
+        h('span', { title: 'Healing Draughts' }, `✚ ${c.counts.potion ?? 0}`),
+        h('span', { title: 'Team' }, `🐾 ${c.team.filter((p) => p.hp > 0).length}/${c.team.length}`)),
+      keep);
+  };
+  renderHud();
+  store.onChange(renderHud);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.querySelector('.modal-bg')) return;
+    const hit = NAV.find(([, , key]) => key.toLowerCase() === e.key.toLowerCase());
+    if (hit) { e.preventDefault(); toggleDrawer(hit[0]); }
+  });
+
+  const overlay = new WorldOverlay(stage);
+  game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: stage,
+    backgroundColor: '#1a0f08',
+    scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+    render: { antialias: true, roundPixels: true },
+    callbacks: {
+      postBoot: (g) => {
+        g.scene.add('battle', BattleScene, false);
+        g.scene.add('world', WorldScene, true, { overlay });
+        g.scene.bringToTop('battle');
+        // resume a battle that was in progress (reload, second tab)
+        api.activeBattle().then(({ battle }) => {
+          if (!battle) return;
+          const w = g.scene.getScene('world') as WorldScene;
+          const go = () => w.startBattle(battle);
+          if (w.sys.settings.status >= Phaser.Scenes.RUNNING) setTimeout(go, 300); else w.events.once(Phaser.Scenes.Events.CREATE, () => setTimeout(go, 300));
+        }).catch(() => {});
+      },
+    },
+  });
+}
+
+async function logout() {
+  await api.logout().catch(() => {});
+  closeDrawer();
+  game?.destroy(true);
+  game = null;
+  store.char = null;
+  location.reload();
+}
+
+boot().catch((e) => {
+  clear(root);
+  root.append(h('div', { class: 'boot' }, `Something broke: ${e instanceof Error ? e.message : e}`));
+});

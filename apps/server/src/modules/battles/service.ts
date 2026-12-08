@@ -1,0 +1,204 @@
+import { and, eq, sql } from 'drizzle-orm';
+import {
+  applyXp, BOSSES, bossFighters, characterFighter, computeRewards, createBattle, maxLevelFor, MAX_CHAR_LEVEL, petFighter,
+  randomSeed, resolveRound, Rng, SUNMEADOW, validateActions, wildFighter, getSpecies, creatureStats, canEvolve,
+  type Action, type BattleState, type ClassId, type EncounterZone, type Fighter, type Rewards,
+} from '@wildbond/shared';
+import type { Db, Tx } from '../../db/client.js';
+import { battleLogs, battles, characterStats as statsT, characters, creatureInstances } from '../../db/schema.js';
+import { HttpError } from '../../middleware/errors.js';
+import { addItem, changeCurrency, inventoryCounts, removeItem } from '../economy/service.js';
+import { giveCreature, healAllCreatures, markSeen, teamOf } from '../creatures/service.js';
+import { fullStats, healCharacter, lockCharacter, type CharacterRow } from '../characters/service.js';
+
+type BattleRow = typeof battles.$inferSelect;
+
+/** What the client may see: no RNG state, no hidden IVs. */
+export function battleView(b: BattleRow) {
+  const s = structuredClone(b.state as BattleState);
+  const strip = (f: Fighter) => { delete f.ivs; return f; };
+  return {
+    id: b.id,
+    kind: b.kind,
+    bossId: b.bossId,
+    status: b.status,
+    turn: b.turn,
+    capturable: s.capturable && (s.kind === 'wild' || s.phase >= 2),
+    phase: s.phase,
+    allies: s.allies.map(strip),
+    bench: s.bench.map(strip),
+    enemies: s.enemies.map(strip),
+    rewards: b.rewards,
+  };
+}
+
+async function allyFighters(tx: Tx, c: CharacterRow) {
+  const [st] = await tx.select().from(statsT).where(eq(statsT.characterId, c.id));
+  const stats = await fullStats(tx, c);
+  const ch = characterFighter({ name: c.name, classId: c.classId as ClassId, level: c.level, stats, hp: st.hp, mp: st.mp });
+  const team = await teamOf(tx, c.id, true);
+  const pets = team.map((p) => petFighter({ instanceId: p.id, speciesId: p.speciesId, nickname: p.nickname, level: p.level, ivs: p.ivs, hp: p.hp, awakening: p.awakening }, 'ally', `p:${p.id}`));
+  return { ch, pets };
+}
+
+async function insertBattle(tx: Tx, c: CharacterRow, state: BattleState, seed: number) {
+  const [row] = await tx.insert(battles).values({ characterId: c.id, kind: state.kind, bossId: state.bossId, state, seed, turn: 1 }).returning();
+  await markSeen(tx, c.id, state.enemies.map((e) => e.speciesId).filter((x): x is string => !!x));
+  return row;
+}
+
+export async function startWildBattle(tx: Tx, c: CharacterRow, zone: EncounterZone, rng: Rng) {
+  const { ch, pets } = await allyFighters(tx, c);
+  if (ch.hp <= 0 && !pets.some((p) => p.hp > 0)) return null;
+  const size = Math.min(zone.maxGroup, rng.weighted<number>([[1, 6], [2, 3], [3, 1]]));
+  const enemies = Array.from({ length: size }, (_, i) => wildFighter(rng.weighted(zone.table), rng.int(zone.minLevel, zone.maxLevel), rng, `e${i}`));
+  const seed = randomSeed();
+  const state = createBattle({ kind: 'wild', character: ch, pets, enemies, seed });
+  return insertBattle(tx, c, state, seed);
+}
+
+export async function startBossBattle(tx: Tx, c: CharacterRow, bossId: string) {
+  const boss = BOSSES[bossId];
+  if (!boss) throw new HttpError(404, 'Unknown boss');
+  if (boss.requiresFlag && !c.flags[boss.requiresFlag]) throw new HttpError(409, 'Something holds you back. You are not ready yet.');
+  if (!boss.repeatable && c.flags[boss.flag]) throw new HttpError(409, 'Already done');
+  if (bossId === 'aurelion' && c.flags.caught_aurelion) throw new HttpError(409, 'Aurelion already travels with you.');
+  const { ch, pets } = await allyFighters(tx, c);
+  const seed = randomSeed();
+  const state = createBattle({ kind: 'boss', bossId, character: ch, pets, enemies: bossFighters(bossId, new Rng(seed ^ 0xabcdef)), seed });
+  return insertBattle(tx, c, state, seed);
+}
+
+export async function activeBattle(db: Db, characterId: string) {
+  const [b] = await db.select().from(battles).where(and(eq(battles.characterId, characterId), eq(battles.status, 'active')));
+  return b ?? null;
+}
+
+export async function getBattle(db: Db, characterId: string, id: string) {
+  const [b] = await db.select().from(battles).where(and(eq(battles.id, id), eq(battles.characterId, characterId)));
+  if (!b) throw new HttpError(404, 'Battle not found');
+  return b;
+}
+
+export interface Outcome {
+  status: BattleState['status'];
+  rewards?: Rewards & { levelUps: { name: string; level: number }[]; evolveReady: string[]; caught: { id: string; speciesId: string; location: string }[]; bossItems?: [string, number][] };
+  lines: string[];
+}
+
+/** Resolves one round. Everything happens in a single transaction with the battle row locked. */
+export async function submitRound(db: Db, characterId: string, battleId: string, turn: number, actions: Action[]) {
+  return db.transaction(async (tx) => {
+    const [b] = await tx.select().from(battles).where(and(eq(battles.id, battleId), eq(battles.characterId, characterId))).for('update');
+    if (!b) throw new HttpError(404, 'Battle not found');
+    if (b.status !== 'active') throw new HttpError(409, 'This battle is already over', 'battle_over');
+    if (b.turn !== turn) throw new HttpError(409, 'Out of date: that turn was already played', 'stale_turn');
+    const state = b.state as BattleState;
+    const inv = await inventoryCounts(tx, characterId, true);
+    const err = validateActions(state, actions, inv);
+    if (err) throw new HttpError(400, err);
+    const result = resolveRound(state, actions, inv);
+    for (const [itemId, qty] of Object.entries(result.used)) {
+      await removeItem(tx, characterId, itemId, qty, { kind: 'battle_use', refType: 'battle', refId: b.id });
+    }
+    await tx.insert(battleLogs).values({ battleId: b.id, turn: b.turn, actions, events: result.events });
+    let outcome: Outcome | undefined;
+    let rewards: unknown = null;
+    if (result.state.status !== 'active') {
+      outcome = await finishBattle(tx, characterId, b, result.state);
+      rewards = outcome;
+    }
+    const [row] = await tx.update(battles).set({
+      state: result.state, turn: result.state.turn, status: result.state.status, version: sql`${battles.version} + 1`,
+      rewards, updatedAt: sql`now()`,
+    }).where(and(eq(battles.id, b.id), eq(battles.version, b.version))).returning();
+    if (!row) throw new HttpError(409, 'Battle changed underneath you, try again', 'stale_turn');
+    return { battle: battleView(row), events: result.events, outcome };
+  });
+}
+
+async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: BattleState): Promise<Outcome> {
+  const c = await lockCharacter(tx, characterId);
+  const lines: string[] = [];
+  const everyone = [...state.allies, ...state.bench];
+  const chF = everyone.find((f) => f.kind === 'character')!;
+  const won = state.status === 'won' || state.status === 'captured';
+
+  // persist HP / MP of everyone who came along
+  for (const f of everyone) {
+    if (f.kind === 'creature' && f.instanceId) await tx.update(creatureInstances).set({ hp: f.hp }).where(and(eq(creatureInstances.id, f.instanceId), eq(creatureInstances.ownerId, characterId)));
+  }
+  await tx.update(statsT).set({ hp: Math.max(chF.hp, won ? 1 : 0), mp: chF.mp, updatedAt: sql`now()` }).where(eq(statsT.characterId, characterId));
+
+  if (state.status === 'lost') {
+    await tx.update(statsT).set({ battlesLost: sql`${statsT.battlesLost} + 1` }).where(eq(statsT.characterId, characterId));
+    const [gold] = await tx.execute<{ amount: number }>(sql`SELECT amount FROM currencies WHERE character_id = ${characterId} AND kind = 'gold'`);
+    const lost = Math.floor(Number(gold?.amount ?? 0) * 0.1);
+    if (lost > 0) await changeCurrency(tx, characterId, 'gold', -lost, { kind: 'defeat_penalty', refType: 'battle', refId: b.id });
+    await tx.update(characters).set({ x: SUNMEADOW.spawn.x, y: SUNMEADOW.spawn.y, facing: 'down', stepsSinceEncounter: 0 }).where(eq(characters.id, characterId));
+    await healAllCreatures(tx, characterId);
+    await healCharacter(tx, c);
+    if (b.bossId) lines.push(...BOSSES[b.bossId].defeat);
+    lines.push(`Your team was overwhelmed. You wake up by the spring${lost ? ` and ${lost} gold is missing` : ''}.`);
+    return { status: state.status, lines };
+  }
+  if (state.status === 'fled') return { status: state.status, lines: ['You got away safely.'] };
+
+  // ----- victory or capture
+  const r = computeRewards(state, b.seed + b.turn);
+  const levelUps: { name: string; level: number }[] = [];
+  const evolveReady: string[] = [];
+
+  const cx = applyXp(c.level, c.xp, r.charXp, MAX_CHAR_LEVEL);
+  await tx.update(characters).set({ level: cx.level, xp: cx.xp, updatedAt: sql`now()` }).where(eq(characters.id, characterId));
+  if (cx.gained) {
+    levelUps.push({ name: c.name, level: cx.level });
+    await healCharacter(tx, { ...c, level: cx.level });
+  }
+
+  for (const [instanceId, xp] of Object.entries(r.petXp)) {
+    const [p] = await tx.select().from(creatureInstances).where(and(eq(creatureInstances.id, instanceId), eq(creatureInstances.ownerId, characterId))).for('update');
+    if (!p) continue;
+    const px = applyXp(p.level, p.xp, xp, maxLevelFor(p.speciesId));
+    let hp = p.hp;
+    if (px.gained) {
+      const before = creatureStats(p.speciesId, p.level, p.ivs, p.awakening).hp;
+      const after = creatureStats(p.speciesId, px.level, p.ivs, p.awakening).hp;
+      hp = Math.min(after, p.hp + (after - before));
+      levelUps.push({ name: p.nickname || getSpecies(p.speciesId).name, level: px.level });
+      if (canEvolve(p.speciesId, px.level) && !canEvolve(p.speciesId, p.level)) evolveReady.push(p.nickname || getSpecies(p.speciesId).name);
+    }
+    await tx.update(creatureInstances).set({ level: px.level, xp: px.xp, hp, updatedAt: sql`now()` }).where(eq(creatureInstances.id, p.id));
+  }
+
+  const ref = { kind: 'battle_reward', refType: 'battle', refId: b.id };
+  await changeCurrency(tx, characterId, 'gold', r.gold, ref);
+  for (const [itemId, qty] of r.items) await addItem(tx, characterId, itemId, qty, ref);
+
+  const caught: { id: string; speciesId: string; location: string }[] = [];
+  for (const f of state.captured ?? []) {
+    const row = await giveCreature(tx, characterId, {
+      speciesId: f.speciesId!, level: f.level, ivs: f.ivs ?? { hp: 0, atk: 0, def: 0, spd: 0 }, hp: f.hp,
+      caughtAt: state.kind === 'boss' ? 'Dusk Thicket (legendary)' : SUNMEADOW.name,
+    });
+    caught.push({ id: row.id, speciesId: row.speciesId, location: row.location });
+  }
+  await tx.update(statsT).set({
+    battlesWon: sql`${statsT.battlesWon} + 1`, creaturesCaught: sql`${statsT.creaturesCaught} + ${caught.length}`,
+  }).where(eq(statsT.characterId, characterId));
+
+  let bossItems: [string, number][] | undefined;
+  if (b.bossId) {
+    const boss = BOSSES[b.bossId];
+    const first = !c.flags[boss.flag];
+    const flags = { ...c.flags, [boss.flag]: true, ...(b.bossId === 'aurelion' && caught.length ? { caught_aurelion: true } : {}) };
+    await tx.update(characters).set({ flags, ...(b.bossId === 'ilex' && first ? { title: 'Grove Champion' } : {}) }).where(eq(characters.id, characterId));
+    if (first) {
+      bossItems = boss.rewards.items;
+      await changeCurrency(tx, characterId, 'gold', boss.rewards.gold, { kind: 'boss_reward', refType: 'battle', refId: b.id });
+      for (const [itemId, qty] of boss.rewards.items) await addItem(tx, characterId, itemId, qty, { kind: 'boss_reward', refType: 'battle', refId: b.id });
+    }
+    lines.push(...(caught.length ? [`${getSpecies(caught[0].speciesId).name} accepts your bond!`] : boss.victory));
+  }
+  return { status: state.status, rewards: { ...r, levelUps, evolveReady, caught, bossItems }, lines };
+}

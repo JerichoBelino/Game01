@@ -1,0 +1,294 @@
+import { CLASSES, ELEMENT_INFO, ITEMS, PASSIVES, RARITY_INFO, SKILLS, SPECIES, STATUS_INFO, getSkill, type ClassId } from '@wildbond/shared';
+import { api, ApiError, type CharacterView, type CreatureView } from '../api';
+import { creatureSvg } from '../art/creatureArt';
+import { portraitSvg } from '../art/portrait';
+import { bar, chip, clear, h, svg, toast } from '../dom';
+import { store } from '../store';
+
+export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex';
+const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex' };
+
+let stageEl: HTMLElement;
+let drawerEl: HTMLElement | null = null;
+let current: DrawerKind | null = null;
+let petFocus: string | null = null;
+let dexFocus: string | null = null;
+const onDrawerChange = new Set<(k: DrawerKind | null) => void>();
+
+export function initPanels(stage: HTMLElement) {
+  stageEl = stage;
+  store.onChange(() => { if (current) renderDrawer(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (document.querySelector('.modal-bg')) return;
+      if (current) { e.preventDefault(); closeDrawer(); }
+    }
+  });
+}
+export function watchDrawer(f: (k: DrawerKind | null) => void) { onDrawerChange.add(f); }
+export const drawerOpen = () => current;
+
+export function toggleDrawer(k: DrawerKind) {
+  if (current === k) closeDrawer();
+  else openDrawer(k);
+}
+export function openDrawer(k: DrawerKind) {
+  current = k;
+  if (k !== 'pets') petFocus = null;
+  renderDrawer();
+  onDrawerChange.forEach((f) => f(k));
+}
+export function closeDrawer() {
+  current = null;
+  drawerEl?.remove();
+  drawerEl = null;
+  onDrawerChange.forEach((f) => f(null));
+}
+
+function renderDrawer() {
+  const c = store.char;
+  if (!c || !current) return;
+  const scroll = drawerEl?.querySelector('.body')?.scrollTop ?? 0;
+  const body = h('div', { class: 'body' });
+  if (current === 'character') body.append(...characterPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
+  if (current === 'pets') body.append(...petsPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
+  if (current === 'bag') body.append(...bagPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
+  if (current === 'dex') body.append(...dexPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
+  const el = h('aside', { class: 'drawer frame', 'aria-label': TITLES[current] },
+    h('header', {}, h('h2', {}, TITLES[current]), h('button', { class: 'x', 'aria-label': 'Close', onclick: closeDrawer }, '✕')),
+    body);
+  if (drawerEl) drawerEl.replaceWith(el); else stageEl.append(el);
+  drawerEl = el;
+  body.scrollTop = scroll;
+}
+
+async function run(p: Promise<{ character: CharacterView; message?: string }>, ok?: string) {
+  try {
+    const r = await p;
+    store.setChar(r.character);
+    if (r.message || ok) toast(r.message ?? ok!);
+  } catch (e) {
+    toast(e instanceof ApiError ? e.message : 'Something went wrong');
+  }
+}
+
+// ------------------------------------------------------------------ character
+function stat(label: string, v: number | string) {
+  return h('div', { class: 'stat' }, h('small', {}, label), h('b', {}, v));
+}
+function characterPanel(c: CharacterView) {
+  const cls = CLASSES[c.classId as ClassId];
+  return [
+    h('div', { class: 'pet-hero' },
+      h('div', { class: 'portrait' }, svg(portraitSvg(c.appearance, c.classId as ClassId))),
+      h('div', { style: 'display:grid;gap:6px' },
+        h('h3', { style: 'font-size:22px' }, c.name),
+        h('div', {}, chip(cls.name, cls.color), ' ', h('span', { class: 'muted' }, `Level ${c.level}`)),
+        c.title ? h('div', { class: 'muted' }, `“${c.title}”`) : null,
+        h('small', { class: 'muted num' }, `XP ${c.xp} / ${c.xpToNext || 'max'}`), bar('xp', c.xp, c.xpToNext || 1),
+        h('small', { class: 'muted num' }, `HP ${c.hp} / ${c.stats.hp}`), bar('hp', c.hp, c.stats.hp),
+        h('small', { class: 'muted num' }, `MP ${c.mp} / ${c.stats.mp}`), bar('mp', c.mp, c.stats.mp))),
+    h('section', { class: 'sect' }, h('h3', {}, 'Stats (with gear)'),
+      h('div', { class: 'statgrid' }, stat('Attack', c.stats.atk), stat('Defense', c.stats.def), stat('Speed', c.stats.spd), stat('Crit', `${c.stats.crit}%`), stat('Resist', c.stats.res))),
+    h('section', { class: 'sect' }, h('h3', {}, 'Equipment'),
+      h('ul', { class: 'items' }, ...(['weapon', 'armor', 'accessory'] as const).map((slot) => {
+        const e = c.equipment[slot];
+        const it = e ? ITEMS[e.itemId] : null;
+        return h('li', {},
+          h('div', {}, h('b', {}, it ? it.name : `No ${slot}`), h('small', {}, it ? statLine(it.stats) : 'Equip one from your bag.')),
+          it ? h('button', { class: 'btn small dark', onclick: () => run(api.unequip(slot)) }, 'Remove') : '');
+      }))),
+    h('section', { class: 'sect' }, h('h3', {}, 'Skills'),
+      h('ul', { class: 'skills' }, ...c.skills.map((id) => skillLi(id, true)),
+        ...cls.skills.filter(([id]) => !c.skills.includes(id)).map(([id, lvl]) => h('li', { class: 'muted' }, h('b', {}, `${SKILLS[id].name}`), ` · learns at level ${lvl}`)))),
+    h('section', { class: 'sect' }, h('h3', {}, 'Record'),
+      h('div', { class: 'statgrid' }, stat('Won', c.record.won), stat('Lost', c.record.lost), stat('Bonded', c.record.caught), stat('Steps', c.record.steps))),
+  ];
+}
+const statLine = (s?: Partial<Record<string, number>>) => s ? Object.entries(s).map(([k, v]) => `+${v} ${k.toUpperCase()}`).join(' · ') : '';
+
+function skillLi(id: string, character = false) {
+  const s = getSkill(id);
+  const e = ELEMENT_INFO[s.element];
+  const cost = character ? (s.mp ? `${s.mp} MP` : 'free') : s.cooldown ? `${s.cooldown}-turn cooldown` : 'no cooldown';
+  const pw = s.kind === 'damage' ? `Power ${s.power}${s.hits ? ` ×${s.hits}` : ''}` : s.kind === 'heal' ? `Heals ${s.power}%` : 'Support';
+  return h('li', {}, h('b', {}, s.name), ' ', chip(e.name, e.color), h('div', { class: 'muted' }, `${pw} · ${cost} · ${s.desc}`));
+}
+
+// ------------------------------------------------------------------ creatures
+function petRow(p: CreatureView, c: CharacterView) {
+  const sp = SPECIES[p.speciesId];
+  const el = ELEMENT_INFO[sp.element];
+  const teamFull = c.team.length >= 6;
+  return h('li', { class: `pet${p.hp <= 0 ? ' ko' : ''}`, 'aria-current': String(petFocus === p.id) },
+    h('button', { class: 'art', style: 'background:none;border:0;padding:0', 'aria-label': `Details for ${p.name}`, onclick: () => { petFocus = p.id; renderDrawer(); } }, svg(creatureSvg(p.speciesId))),
+    h('div', { style: 'display:grid;gap:3px' },
+      h('div', { class: 'nm' }, h('b', {}, p.name), chip(el.name, el.color), h('small', { class: 'muted num' }, `Lv ${p.level}`)),
+      h('small', { class: 'muted num' }, `HP ${p.hp}/${p.stats.hp}`), bar('hp', p.hp, p.stats.hp),
+      p.canEvolveTo ? h('small', { style: 'color:var(--gold2);font-weight:800' }, '✦ Ready to evolve (visit Sage Rowan)') : null),
+    h('div', { class: 'acts' },
+      h('button', { class: 'btn small dark', onclick: () => { petFocus = p.id; renderDrawer(); } }, 'Info'),
+      p.location === 'team'
+        ? h('button', { class: 'btn small ghost', disabled: c.team.length <= 1, onclick: () => run(api.moveCreature(p.id, 'den'), `${p.name} went to the den`) }, 'To den')
+        : h('button', { class: 'btn small ghost', disabled: teamFull, title: teamFull ? 'Team is full (6)' : undefined, onclick: () => run(api.moveCreature(p.id, 'team'), `${p.name} joined the team`) }, 'To team'),
+      p.location === 'team' && (p.teamSlot ?? 0) > 0 ? h('button', { class: 'btn small ghost', onclick: () => run(api.moveCreature(p.id, 'team', 0), `${p.name} leads the team`) }, 'Lead') : null));
+}
+
+function petsPanel(c: CharacterView) {
+  const p = [...c.team, ...c.den].find((x) => x.id === petFocus);
+  if (p) return petDetail(p);
+  return [
+    h('p', { class: 'muted', style: 'margin:0' }, 'The first three on your team fight beside you; the rest wait on the bench and can swap in.'),
+    h('section', { class: 'sect' }, h('h3', {}, `Team (${c.team.length}/6)`), h('ul', { class: 'pets' }, ...c.team.map((x) => petRow(x, c)))),
+    h('section', { class: 'sect' }, h('h3', {}, `Den (${c.den.length}/60)`),
+      c.den.length ? h('ul', { class: 'pets' }, ...c.den.map((x) => petRow(x, c))) : h('p', { class: 'muted' }, 'Creatures you bond with when your team is full rest here.')),
+  ];
+}
+
+function evoChain(speciesId: string): string[] {
+  let first = speciesId;
+  for (let guard = 0; guard < 5; guard++) {
+    const prev = Object.values(SPECIES).find((s) => s.evolvesTo?.species === first);
+    if (!prev) break;
+    first = prev.id;
+  }
+  const chain = [first];
+  while (SPECIES[chain[chain.length - 1]].evolvesTo) chain.push(SPECIES[chain[chain.length - 1]].evolvesTo!.species);
+  return chain;
+}
+
+function petDetail(p: CreatureView) {
+  const sp = SPECIES[p.speciesId];
+  const el = ELEMENT_INFO[sp.element];
+  const rar = RARITY_INFO[sp.rarity];
+  const pas = PASSIVES[sp.passive];
+  const nick = h('input', { value: p.nickname ?? '', maxlength: 16, placeholder: sp.name, 'aria-label': 'Nickname' });
+  const chain = evoChain(p.speciesId);
+  return [
+    h('button', { class: 'btn small ghost', style: 'justify-self:start', onclick: () => { petFocus = null; renderDrawer(); } }, '← All creatures'),
+    h('div', { class: 'pet-hero' }, svg(creatureSvg(p.speciesId)),
+      h('div', { style: 'display:grid;gap:6px' },
+        h('h3', { style: 'font-size:22px' }, p.name),
+        h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, chip(el.name, el.color), chip(rar.name, rar.color), h('span', { class: 'muted num' }, `Lv ${p.level}/${p.maxLevel}`)),
+        h('small', { class: 'muted num' }, `HP ${p.hp}/${p.stats.hp}`), bar('hp', p.hp, p.stats.hp),
+        h('small', { class: 'muted num' }, `XP ${p.xp}/${p.xpToNext}`), bar('xp', p.xp, p.xpToNext))),
+    h('p', { class: 'muted', style: 'margin:0' }, sp.desc),
+    h('section', { class: 'sect' }, h('h3', {}, 'Stats'),
+      h('div', { class: 'statgrid' }, stat('HP', p.stats.hp), stat('Attack', p.stats.atk), stat('Defense', p.stats.def), stat('Speed', p.stats.spd))),
+    h('section', { class: 'sect' }, h('h3', {}, 'Passive'), h('ul', { class: 'skills' }, h('li', {}, h('b', {}, pas.name), h('div', { class: 'muted' }, pas.desc)))),
+    h('section', { class: 'sect' }, h('h3', {}, 'Skills'), h('ul', { class: 'skills' }, ...p.skills.map((s) => skillLi(s)),
+      ...sp.learnset.filter(([, l]) => l > p.level).slice(0, 3).map(([s, l]) => h('li', { class: 'muted' }, h('b', {}, SKILLS[s].name), ` · learns at level ${l}`)))),
+    chain.length > 1 ? h('section', { class: 'sect' }, h('h3', {}, 'Evolution'),
+      h('div', { class: 'evo-path' }, ...chain.flatMap((id, i) => {
+        const node = h('div', { class: 'st', style: id === p.speciesId ? 'color:var(--gold2)' : '' }, svg(creatureSvg(id)), SPECIES[id].name);
+        return i ? [h('div', { class: 'arrow' }, `Lv ${SPECIES[chain[i - 1]].evolvesTo!.level}`, h('br'), '→'), node] : [node];
+      })),
+      p.canEvolveTo ? h('p', { style: 'color:var(--gold2);font-weight:800;margin:8px 0 0' }, 'Ready! Visit Sage Rowan in the village to evolve.') : null) : null,
+    h('section', { class: 'sect' }, h('h3', {}, 'Nickname'),
+      h('form', { style: 'display:flex;gap:8px', onsubmit: (e: Event) => { e.preventDefault(); run(api.rename(p.id, nick.value.trim()), 'Name saved'); } },
+        nick, h('button', { class: 'btn small', type: 'submit' }, 'Save'))),
+  ];
+}
+
+// ------------------------------------------------------------------ bag
+function bagPanel(c: CharacterView) {
+  const counts = new Map<string, { qty: number; instanceId: string }>();
+  for (const r of c.inventory) {
+    const cur = counts.get(r.itemId);
+    counts.set(r.itemId, { qty: (cur?.qty ?? 0) + r.qty, instanceId: cur?.instanceId ?? r.instanceId });
+  }
+  const order = ['capture', 'consumable', 'material', 'equipment', 'key'];
+  const rows = [...counts.entries()].sort((a, b) => order.indexOf(ITEMS[a[0]].category) - order.indexOf(ITEMS[b[0]].category));
+  return [
+    h('div', { class: 'statgrid' }, ...Object.entries(c.wallet).map(([k, v]) => stat(k.replace('_', ' '), v))),
+    h('ul', { class: 'items' }, ...rows.map(([id, { qty, instanceId }]) => {
+      const it = ITEMS[id];
+      const btn = it.slot
+        ? h('button', { class: 'btn small', onclick: () => run(api.equip(instanceId), `Equipped ${it.name}`) }, 'Equip')
+        : it.use && !it.use.captureMult ? h('button', { class: 'btn small', onclick: () => useItem(id, c) }, 'Use') : '';
+      return h('li', {}, h('div', {}, h('b', {}, it.name), ' ', h('span', { class: 'muted num' }, `×${qty}`), h('small', {}, it.desc + (it.stats ? ` (${statLine(it.stats)})` : ''))), btn);
+    })),
+    rows.length ? null : h('p', { class: 'muted' }, 'Your bag is empty.'),
+  ];
+}
+
+function useItem(itemId: string, c: CharacterView) {
+  const it = ITEMS[itemId];
+  if (!it.use?.heal) { run(api.useItem(itemId)); return; }
+  const targets: [string, string | undefined][] = [[`${c.name} (you)`, undefined], ...c.team.filter((p) => p.hp > 0).map((p) => [`${p.name} · HP ${p.hp}/${p.stats.hp}`, p.id] as [string, string])];
+  modal(`Use ${it.name} on…`, [h('ul', { class: 'items' }, ...targets.map(([label, id]) =>
+    h('li', {}, h('b', {}, label), h('button', { class: 'btn small', onclick: () => { closeModal(); run(api.useItem(itemId, id)); } }, 'Use'))))],
+  [['Cancel', 'ghost', closeModal]]);
+}
+
+// ------------------------------------------------------------------ bondex
+function dexPanel(c: CharacterView) {
+  const all = Object.values(SPECIES);
+  const seen = new Set(c.dex.seen), caught = new Set(c.dex.caught);
+  const f = dexFocus ? SPECIES[dexFocus] : null;
+  return [
+    h('p', { class: 'muted', style: 'margin:0' }, `Seen ${seen.size} · Bonded ${caught.size} · ${all.length} known species`),
+    f ? h('div', { class: 'pet-hero' }, svg(creatureSvg(f.id)), h('div', { style: 'display:grid;gap:6px' },
+      h('h3', {}, f.name), h('div', {}, chip(ELEMENT_INFO[f.element].name, ELEMENT_INFO[f.element].color), ' ', chip(RARITY_INFO[f.rarity].name, RARITY_INFO[f.rarity].color)),
+      h('small', { class: 'muted' }, f.desc), h('small', { class: 'muted' }, `${PASSIVES[f.passive].name}: ${PASSIVES[f.passive].desc}`))) : null,
+    h('div', { class: 'dex' }, ...all.map((s, i) => {
+      const st = caught.has(s.id) ? 'caught' : seen.has(s.id) ? 'seen' : 'unknown';
+      return h('button', {
+        class: `dx ${st}`, 'aria-label': st === 'unknown' ? `#${i + 1} unknown` : `#${i + 1} ${s.name}${st === 'seen' ? ' (seen)' : ''}`,
+        disabled: st === 'unknown', onclick: () => { dexFocus = s.id; renderDrawer(); },
+      }, h('i', {}, `${i + 1}`), st === 'unknown' ? '?' : svg(creatureSvg(s.id)));
+    })),
+  ];
+}
+
+// ------------------------------------------------------------------ modal
+let modalEl: HTMLElement | null = null;
+export function modal(title: string, body: (Node | null)[], buttons: [string, 'primary' | 'ghost' | 'dark', () => void][]) {
+  closeModal();
+  const first = h('div', { class: 'row' }, ...buttons.map(([l, k, f]) => h('button', { class: `btn ${k === 'primary' ? '' : k}`, onclick: f }, l)));
+  modalEl = h('div', { class: 'modal-bg' }, h('div', { class: 'modal frame', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h2', {}, title), ...body, first));
+  stageEl.append(modalEl);
+  store.busy = true;
+  (first.querySelector('button') as HTMLButtonElement | null)?.focus();
+}
+export function closeModal() {
+  modalEl?.remove();
+  modalEl = null;
+  store.busy = false;
+}
+export const modalOpen = () => !!modalEl;
+
+// ------------------------------------------------------------------ evolution (at Sage Rowan)
+export function evolutionModal() {
+  const c = store.char!;
+  const ready = [...c.team, ...c.den].filter((p) => p.canEvolveTo);
+  if (!ready.length) return;
+  modal('Evolution', [
+    h('p', { class: 'muted', style: 'margin:0' }, 'Sage Rowan lays a hand on your companions. Who is ready to grow?'),
+    h('ul', { class: 'items' }, ...ready.map((p) => h('li', {},
+      h('div', { style: 'display:flex;align-items:center;gap:8px' },
+        h('span', { style: 'width:56px;height:56px;display:block' }, svg(creatureSvg(p.speciesId))), '→',
+        h('span', { style: 'width:56px;height:56px;display:block' }, svg(creatureSvg(p.canEvolveTo!))),
+        h('div', {}, h('b', {}, p.name), h('small', {}, `becomes ${SPECIES[p.canEvolveTo!].name}`))),
+      h('button', { class: 'btn small', onclick: () => doEvolve(p) }, 'Evolve')))),
+  ], [['Not now', 'ghost', closeModal]]);
+}
+
+async function doEvolve(p: CreatureView) {
+  try {
+    const r = await api.evolve(p.id);
+    const stage = h('div', { class: 'evo-stage glow' }, svg(creatureSvg(r.from)));
+    const caption = h('p', { style: 'margin:0;font-weight:800' }, `${p.name} is glowing…`);
+    modal('Evolution', [stage, caption], []);
+    setTimeout(() => {
+      clear(stage);
+      stage.append(svg(creatureSvg(r.to)));
+      caption.textContent = `${p.nickname ?? SPECIES[r.from].name} evolved into ${SPECIES[r.to].name}!`;
+      modal('Evolution', [stage, caption], [['Wonderful', 'primary', () => { closeModal(); store.setChar(r.character); }]]);
+    }, 1300);
+  } catch (e) {
+    toast(e instanceof ApiError ? e.message : 'Evolution failed');
+  }
+}
+
+export const statusLabel = (id: string) => STATUS_INFO[id as keyof typeof STATUS_INFO]?.name ?? id;

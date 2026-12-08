@@ -1,0 +1,545 @@
+import Phaser from 'phaser';
+import { ELEMENT_INFO, ITEMS, SKILLS, SPECIES, STATUS_INFO, type Action, type BattleEvent, type Fighter } from '@wildbond/shared';
+import { api, ApiError, type BattleView, type Outcome } from '../api';
+import { clear, h, toast } from '../dom';
+import { store } from '../store';
+import { closeModal, modal } from '../ui/panels';
+import { refreshChar } from './world';
+import { creatureTexture, npcTexture, playerTextures } from './tex';
+
+interface View {
+  f: Fighter;
+  box: Phaser.GameObjects.Container;
+  sprite: Phaser.GameObjects.Image;
+  hp: Phaser.GameObjects.Graphics;
+  label: Phaser.GameObjects.Text;
+  status: Phaser.GameObjects.Text;
+  size: number;
+}
+
+const STATUS_COLORS: Record<string, string> = { burn: '#ff8a4a', poison: '#b77cff', bleed: '#ff5a6a', stun: '#ffe066', sleep: '#9ecbff', freeze: '#a8f0ff', regen: '#6fd18a', taunt: '#f5d98c' };
+const alive = (f: Fighter) => f.hp > 0;
+
+export class BattleScene extends Phaser.Scene {
+  private b!: BattleView;
+  private views = new Map<string, View>();
+  private names = new Map<string, string>();
+  private ui!: CommandBar;
+  private turnTag!: HTMLElement;
+  private bg!: Phaser.GameObjects.Graphics;
+  private resolving = false;
+
+  constructor() { super('battle'); }
+
+  init(data: { battle: BattleView }) {
+    this.b = data.battle;
+    this.views.clear();
+  }
+
+  async create() {
+    const stage = this.game.canvas.parentElement!;
+    this.bg = this.add.graphics().setDepth(-10);
+    this.turnTag = h('div', { class: 'turn-tag' });
+    stage.append(this.turnTag);
+    this.ui = new CommandBar(stage, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.events.off('cmd-resize'); this.ui.destroy(); this.turnTag.remove(); this.scale.off('resize', this.layout, this); });
+    this.scale.on('resize', this.layout, this);
+    let lastH = 0;
+    this.events.on('cmd-resize', () => {
+      if (Math.abs(this.ui.height - lastH) > 24 && this.views.size) { lastH = this.ui.height; this.rebuild(); }
+    });
+    await this.prepareTextures(this.b);
+    this.ui.render(this.b);
+    lastH = this.ui.height;
+    this.rebuild();
+    if (this.b.status !== 'active') this.finish(undefined);
+  }
+
+  private async prepareTextures(b: BattleView) {
+    const c = store.char!;
+    if (!this.textures.exists('hero-right')) playerTextures(this, c.appearance, 128, 'hero');
+    const all = [...b.allies, ...b.bench, ...b.enemies];
+    await Promise.all(all.filter((f) => f.speciesId).map((f) => creatureTexture(this, f.speciesId!, f.side === 'enemy')));
+  }
+
+  private textureFor(f: Fighter) {
+    if (f.speciesId) return `cr-${f.speciesId}-${f.side === 'enemy' ? 'l' : 'r'}`;
+    if (f.side === 'ally') return 'hero-right';
+    return npcTexture(this, 'W', 'left', 128);
+  }
+
+  get fieldH() { return Math.max(200, this.scale.height - this.ui.height - 20); }
+
+  /** Where each fighter stands. Allies on the left, enemies on the right. */
+  private slot(f: Fighter, i: number, n: number) {
+    const W = this.scale.width, H = this.fieldH;
+    const top = 50;
+    const usable = H - top;
+    if (f.side === 'ally') {
+      if (f.kind === 'character') return { x: W * 0.13, y: top + usable * 0.62 };
+      const k = i - 1; // pets after the character
+      return { x: W * (0.3 + (k % 2) * 0.04), y: top + usable * [0.32, 0.62, 0.92][k] - usable * 0.08 };
+    }
+    const rows = n === 1 ? [0.55] : n === 2 ? [0.38, 0.75] : n === 3 ? [0.28, 0.55, 0.85] : [0.22, 0.44, 0.66, 0.88];
+    return { x: W * (n > 2 && i % 2 ? 0.87 : 0.73), y: top + usable * rows[i] - usable * 0.06 };
+  }
+
+  private rebuild() {
+    for (const v of this.views.values()) v.box.destroy();
+    this.views.clear();
+    for (const f of [...this.b.allies, ...this.b.bench, ...this.b.enemies]) this.names.set(f.id, f.name);
+    const size = Math.max(70, Math.min(150, this.fieldH / 3.8, this.scale.width / 7.5));
+    const make = (f: Fighter, i: number, n: number) => {
+      const p = this.slot(f, i, n);
+      const s = f.kind === 'character' ? size * 0.95 : size * (f.speciesId === 'aurelion' || f.speciesId === 'umbraxis' ? 1.35 : 1);
+      const sprite = this.add.image(0, 0, this.textureFor(f)).setDisplaySize(s, s).setOrigin(0.5, 0.85);
+      const shadow = this.add.ellipse(0, 0, s * 0.6, s * 0.12, 0x000000, 0.25);
+      const label = this.add.text(0, -s * 0.9, '', { fontFamily: 'Nunito', fontSize: '13px', fontStyle: '800', color: '#f6ecd9', stroke: '#1a0f08', strokeThickness: 4, align: 'center' }).setOrigin(0.5, 1);
+      const hp = this.add.graphics();
+      const status = this.add.text(0, s * 0.12 + 14, '', { fontFamily: 'Nunito', fontSize: '11px', fontStyle: '800', color: '#f5d98c', stroke: '#1a0f08', strokeThickness: 3, align: 'center' }).setOrigin(0.5, 0);
+      const box = this.add.container(p.x, p.y, [shadow, sprite, label, hp, status]).setDepth(p.y);
+      sprite.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.ui.pickTarget(f.id));
+      const v: View = { f, box, sprite, hp, label, status, size: s };
+      this.views.set(f.id, v);
+      this.paint(v);
+      if (!alive(f)) { sprite.setAlpha(0.3).setTint(0x555555); }
+    };
+    this.b.allies.forEach((f, i) => make(f, i, this.b.allies.length));
+    this.b.enemies.forEach((f, i) => make(f, i, this.b.enemies.length));
+    this.drawBg();
+    this.turnTag.textContent = `Turn ${this.b.turn}${this.b.kind === 'boss' && this.b.phase > 1 ? ' · Phase 2' : ''}`;
+  }
+
+  private layout() {
+    if (!this.views.size) return;
+    this.rebuild();
+  }
+
+  private drawBg() {
+    const W = this.scale.width, H = this.scale.height;
+    const g = this.bg.clear();
+    const thicket = this.b.kind === 'boss' || store.char?.area === 'Dusk Thicket';
+    g.fillGradientStyle(thicket ? 0x2d4a5e : 0x8fd0f0, thicket ? 0x2d4a5e : 0x8fd0f0, thicket ? 0x24402f : 0xcfeec0, thicket ? 0x24402f : 0xcfeec0, 1);
+    g.fillRect(0, 0, W, H * 0.45);
+    g.fillStyle(thicket ? 0x2f5a3a : 0x7cc455, 1).fillRect(0, H * 0.45, W, H * 0.55);
+    g.fillStyle(thicket ? 0x264a30 : 0x6ab347, 1);
+    for (let i = 0; i < 14; i++) g.fillEllipse((i * 137) % W, H * 0.47 + ((i * 53) % (H * 0.5)), 90, 16);
+    g.fillStyle(0x000000, 0.12).fillEllipse(W * 0.22, this.fieldH * 0.7, W * 0.36, 60).fillEllipse(W * 0.8, this.fieldH * 0.62, W * 0.34, 60);
+  }
+
+  /** Name, HP bar and statuses for one fighter, from its current numbers. */
+  private paint(v: View) {
+    const f = v.f;
+    const w = Math.max(70, v.size * 0.8);
+    v.label.setText(`${f.name}  Lv${f.level}`);
+    const g = v.hp.clear();
+    const y = v.size * 0.12;
+    const pct = Math.max(0, f.hp / f.maxHp);
+    g.fillStyle(0x160d07, 1).fillRoundedRect(-w / 2, y, w, 8, 4);
+    g.fillStyle(pct < 0.3 ? 0xe0533a : pct < 0.6 ? 0xe2b85c : 0x4ccf6a, 1).fillRoundedRect(-w / 2, y, Math.max(0, w * pct), 8, 4);
+    if (f.shield > 0) g.fillStyle(0x9fe6ff, 0.9).fillRect(-w / 2, y - 3, Math.min(w, (w * f.shield) / f.maxHp), 3);
+    if (f.kind === 'character' && f.side === 'ally' && f.maxMp > 0) {
+      g.fillStyle(0x160d07, 1).fillRoundedRect(-w / 2, y + 10, w, 5, 3);
+      g.fillStyle(0x4aa3ff, 1).fillRoundedRect(-w / 2, y + 10, w * (f.mp / f.maxMp), 5, 3);
+    }
+    const st = f.statuses.map((s) => `${STATUS_INFO[s.id]?.name ?? s.id} ${s.turns}`).join(' · ');
+    v.status.setText(`${f.hp}/${f.maxHp}${st ? '\n' + st : ''}`).setY(y + (f.kind === 'character' && f.side === 'ally' ? 18 : 11));
+  }
+
+  private float(id: string, text: string, color: string, big = false) {
+    const v = this.views.get(id);
+    if (!v) return;
+    const t = this.add.text(v.box.x + Phaser.Math.Between(-12, 12), v.box.y - v.size * 0.55, text, {
+      fontFamily: 'Cinzel', fontSize: big ? '30px' : '22px', fontStyle: '700', color, stroke: '#1a0f08', strokeThickness: 5,
+    }).setOrigin(0.5).setDepth(1000);
+    this.tweens.add({ targets: t, y: t.y - 46, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+  }
+
+  /** Real-time pacing (not the frame clock), so a throttled background tab still plays rounds. */
+  private wait(ms: number) { return new Promise<void>((r) => setTimeout(r, ms)); }
+  /** Await a tween, but never longer than its duration plus a margin. */
+  private tween(cfg: Phaser.Types.Tweens.TweenBuilderConfig, ms: number) {
+    return Promise.race([new Promise<void>((r) => this.tweens.add({ ...cfg, onComplete: () => r() })), this.wait(ms + 150)]);
+  }
+
+  /** Plays the server's events one by one, then snaps to the new state. */
+  private async play(events: BattleEvent[]) {
+    for (const e of events) {
+      if (!this.scene.isActive()) return;
+      switch (e.t) {
+        case 'act': {
+          const v = this.views.get(e.actor);
+          this.ui.log(`${e.name} used ${e.skill}.`, true);
+          if (v) {
+            const dx = v.f.side === 'ally' ? 26 : -26;
+            this.tweens.add({ targets: v.box, x: v.box.x + dx, duration: 110, yoyo: true, ease: 'Quad.easeOut' });
+          }
+          await this.wait(230);
+          break;
+        }
+        case 'dmg': {
+          const v = this.views.get(e.target);
+          if (v) {
+            v.f.hp = e.hp; v.f.shield = e.shield;
+            this.paint(v);
+            v.sprite.setTintFill(0xffffff);
+            this.time.delayedCall(80, () => v.sprite.clearTint());
+            this.tweens.add({ targets: v.sprite, x: { from: -6, to: 0 }, duration: 160, ease: 'Bounce.easeOut' });
+          }
+          const tag = e.mult >= 1.4 ? ' Strong!' : e.mult > 0 && e.mult <= 0.7 ? ' Resisted' : '';
+          this.float(e.target, `${e.amount}${e.crit ? '!' : ''}`, e.crit ? '#ffe066' : '#ffffff', e.crit);
+          this.ui.log(`${this.names.get(e.target)} took ${e.amount}${e.crit ? ' (critical)' : ''}.${tag}`);
+          await this.wait(260);
+          break;
+        }
+        case 'heal': {
+          const v = this.views.get(e.target);
+          if (v) { v.f.hp = e.hp; this.paint(v); }
+          this.float(e.target, `+${e.amount}`, '#6fd18a');
+          this.ui.log(`${this.names.get(e.target)} recovered ${e.amount} HP.`);
+          await this.wait(220);
+          break;
+        }
+        case 'mp': {
+          const v = this.views.get(e.target);
+          if (v) { v.f.mp = e.mp; this.paint(v); }
+          this.float(e.target, `+${e.amount} MP`, '#4aa3ff');
+          await this.wait(180);
+          break;
+        }
+        case 'miss':
+          this.float(e.target, 'Miss', '#c9b493');
+          this.ui.log(`It missed ${this.names.get(e.target)}.`);
+          await this.wait(200);
+          break;
+        case 'status': {
+          const v = this.views.get(e.target);
+          const name = STATUS_INFO[e.status]?.name ?? e.status;
+          if (v) {
+            if (e.on) { if (!v.f.statuses.some((s) => s.id === e.status)) v.f.statuses.push({ id: e.status, turns: 1 }); }
+            else v.f.statuses = v.f.statuses.filter((s) => s.id !== e.status);
+            this.paint(v);
+          }
+          if (e.on) this.float(e.target, name, STATUS_COLORS[e.status] ?? '#f5d98c');
+          this.ui.log(e.on ? `${this.names.get(e.target)} is affected by ${name}.` : `${this.names.get(e.target)}'s ${name} wore off.`);
+          await this.wait(e.on ? 200 : 60);
+          break;
+        }
+        case 'shield': {
+          const v = this.views.get(e.target);
+          if (v) { v.f.shield += e.amount; this.paint(v); }
+          this.float(e.target, `Shield ${e.amount}`, '#9fe6ff');
+          this.ui.log(`${this.names.get(e.target)} is shielded.`);
+          await this.wait(180);
+          break;
+        }
+        case 'cleanse':
+          this.float(e.target, 'Cleansed', '#fff6c8');
+          await this.wait(160);
+          break;
+        case 'skip':
+          this.float(e.actor, STATUS_INFO[e.reason]?.name ?? 'Can\'t move', STATUS_COLORS[e.reason] ?? '#c9b493');
+          this.ui.log(`${this.names.get(e.actor)} can't move (${STATUS_INFO[e.reason]?.name ?? e.reason}).`);
+          await this.wait(220);
+          break;
+        case 'tick': {
+          const v = this.views.get(e.target);
+          if (v) { v.f.hp = e.hp; this.paint(v); }
+          const harm = e.status !== 'regen';
+          this.float(e.target, `${harm ? '-' : '+'}${e.amount}`, STATUS_COLORS[e.status] ?? '#fff');
+          this.ui.log(`${this.names.get(e.target)} ${harm ? 'suffers' : 'regains'} ${e.amount} from ${STATUS_INFO[e.status]?.name ?? e.status}.`);
+          await this.wait(180);
+          break;
+        }
+        case 'faint': {
+          const v = this.views.get(e.target);
+          if (v) this.tweens.add({ targets: v.sprite, alpha: 0.3, y: 8, duration: 350, onComplete: () => v.sprite.setTint(0x555555) });
+          this.ui.log(`${this.names.get(e.target)} fainted!`, true);
+          await this.wait(380);
+          break;
+        }
+        case 'capture':
+          await this.captureAnim(e);
+          break;
+        case 'flee':
+          this.ui.log(e.success ? 'You got away safely.' : 'Couldn\'t get away!', true);
+          await this.wait(300);
+          break;
+        case 'swap':
+          this.ui.log(`${this.names.get(e.out)} switched out for ${this.names.get(e.in)}.`);
+          await this.wait(200);
+          break;
+        case 'text':
+          this.ui.log(e.text, true);
+          await this.wait(450);
+          break;
+        case 'end':
+          break;
+      }
+    }
+  }
+
+  private async captureAnim(e: Extract<BattleEvent, { t: 'capture' }>) {
+    const v = this.views.get(e.target);
+    if (!v) return;
+    const from = this.views.get('c')?.box ?? { x: 100, y: this.fieldH * 0.6 };
+    const seal = this.add.circle(from.x, from.y - 40, 13, 0xe2b85c).setStrokeStyle(3, 0x6b3d10).setDepth(1000);
+    await this.tween({ targets: seal, x: v.box.x, y: v.box.y - v.size * 0.3, duration: 420, ease: 'Sine.easeOut' }, 420);
+    this.tweens.add({ targets: v.sprite, scale: v.sprite.scale * 0.2, alpha: 0, duration: 260 });
+    await this.wait(300);
+    for (let i = 0; i < e.shakes; i++) {
+      await this.tween({ targets: seal, angle: { from: -25, to: 25 }, duration: 180, yoyo: true }, 360);
+      await this.wait(160);
+    }
+    if (e.success) {
+      seal.setFillStyle(0xf5d98c);
+      this.float(e.target, 'Bonded!', '#f5d98c', true);
+      this.ui.log(`${this.names.get(e.target)} was bonded! (${e.chance}% chance)`, true);
+      await this.wait(600);
+    } else {
+      seal.destroy();
+      v.sprite.setAlpha(1).setDisplaySize(v.size, v.size);
+      this.float(e.target, 'Broke free', '#c9b493');
+      this.ui.log(`${this.names.get(e.target)} broke free. (${e.chance}% chance)`);
+      await this.wait(300);
+    }
+    seal.destroy();
+  }
+
+  async submit(actions: Action[]) {
+    if (this.resolving) return;
+    this.resolving = true;
+    this.ui.lock(true);
+    try {
+      const r = await api.act(this.b.id, this.b.turn, actions);
+      await this.play(r.events);
+      const changedTeam = r.battle.allies.map((a) => a.id).join() !== this.b.allies.map((a) => a.id).join();
+      this.b = r.battle;
+      if (changedTeam) await this.prepareTextures(this.b);
+      if (r.battle.status !== 'active') { this.rebuild(); this.finish(r.outcome); }
+      else { this.ui.render(this.b); this.rebuild(); }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        // out of sync (another tab, a double click): reload the true battle state
+        toast(e.message);
+        const { battle } = await api.activeBattle();
+        if (battle) { this.b = battle; this.rebuild(); this.ui.render(this.b); }
+        else this.leave();
+      } else {
+        toast(e instanceof ApiError ? e.message : 'Connection problem, try again');
+        this.ui.render(this.b);
+      }
+    } finally {
+      this.resolving = false;
+      this.ui.lock(false);
+    }
+  }
+
+  private finish(outcome: Outcome | undefined) {
+    this.ui.hide();
+    const status = outcome?.status ?? this.b.status;
+    const title = { won: 'Victory!', captured: 'Bonded!', lost: 'Defeated…', fled: 'Escaped', active: '' }[status];
+    const r = outcome?.rewards;
+    const list = h('ul', { class: 'reward-list' });
+    if (r) {
+      if (r.charXp) list.append(h('li', {}, `+${r.charXp} XP for ${store.char!.name}`));
+      const petXp = Object.values(r.petXp ?? {});
+      if (petXp.length) list.append(h('li', {}, `+${Math.max(...petXp)} XP for your creatures`));
+      if (r.gold) list.append(h('li', {}, `+${r.gold} gold`));
+      for (const [id, n] of [...(r.items ?? []), ...(r.bossItems ?? [])]) list.append(h('li', {}, `+${n} ${ITEMS[id]?.name ?? id}`));
+      for (const l of r.levelUps ?? []) list.append(h('li', { style: 'color:var(--gold2)' }, `${l.name} reached level ${l.level}!`));
+      for (const c of r.caught ?? []) list.append(h('li', { style: 'color:var(--gold2)' }, `${SPECIES[c.speciesId].name} joined your ${c.location === 'team' ? 'team' : 'den'}!`));
+      for (const n of r.evolveReady ?? []) list.append(h('li', {}, `✦ ${n} is ready to evolve. Visit Sage Rowan.`));
+    }
+    const lines = (outcome?.lines ?? []).map((l) => h('p', { style: 'margin:0' }, l));
+    modal(title || 'Battle over', [...lines, list.childElementCount ? list : null], [['Continue', 'primary', () => { closeModal(); this.leave(); }]]);
+  }
+
+  async leave() {
+    store.battle = null;
+    await refreshChar();
+    this.scene.stop();
+    this.scene.wake('world');
+  }
+}
+
+// ======================================================================= command bar (HTML)
+interface Pending { kind: Action['kind']; skillId?: string; itemId?: string; need: 'enemy' | 'creature' | 'ally' | 'bench' | null }
+
+class CommandBar {
+  private el: HTMLElement;
+  private main: HTMLElement;
+  private logEl: HTMLElement;
+  private b!: BattleView;
+  private actors: Fighter[] = [];
+  private chosen: Action[] = [];
+  private pending: Pending | null = null;
+  private locked = false;
+  private keyHandler = (e: KeyboardEvent) => this.onKey(e);
+
+  constructor(stage: HTMLElement, private scene: BattleScene) {
+    this.main = h('div');
+    this.logEl = h('div', { class: 'log', 'aria-live': 'polite', 'aria-label': 'Battle log' });
+    this.el = h('section', { class: 'cmd frame', 'aria-label': 'Battle commands' }, this.main, this.logEl);
+    stage.append(this.el);
+    document.addEventListener('keydown', this.keyHandler);
+  }
+  destroy() { this.el.remove(); document.removeEventListener('keydown', this.keyHandler); }
+  get height() { return this.el.offsetHeight || 220; }
+  hide() { this.el.style.visibility = 'hidden'; }
+  lock(v: boolean) {
+    this.locked = v;
+    this.main.querySelectorAll('button').forEach((b) => b.toggleAttribute('disabled', v || b.dataset.off === '1'));
+  }
+  log(text: string, hi = false) {
+    this.logEl.append(h('p', { class: hi ? 'hi' : '' }, text));
+    while (this.logEl.childElementCount > 80) this.logEl.firstElementChild!.remove();
+    this.logEl.scrollTop = this.logEl.scrollHeight;
+  }
+
+  render(b: BattleView) {
+    this.b = b;
+    this.actors = b.allies.filter(alive);
+    this.chosen = [];
+    this.pending = null;
+    this.el.style.visibility = '';
+    this.draw();
+  }
+
+  private get actor() { return this.actors[this.chosen.length]; }
+
+  private draw() {
+    clear(this.main);
+    const a = this.actor;
+    if (!a) return;
+    const queue = h('div', { class: 'queue' }, ...this.actors.map((x, i) => h('span', { class: i === this.chosen.length ? 'cur' : '' },
+      i < this.chosen.length ? `${x.name}: ${this.describe(this.chosen[i])}` : x.name)));
+    const head = h('div', { class: 'who' }, h('h3', {}, this.pending ? this.prompt() : `${a.name}'s move`),
+      h('small', {}, a.kind === 'character' ? `HP ${a.hp}/${a.maxHp} · MP ${a.mp}/${a.maxMp}` : `HP ${a.hp}/${a.maxHp}`));
+    const grid = h('div', { class: 'acts-grid' }, ...(this.pending ? this.targetButtons() : this.optionButtons(a)));
+    const back = h('button', { class: 'btn small ghost', 'data-off': this.chosen.length || this.pending ? '0' : '1', disabled: !(this.chosen.length || this.pending), onclick: () => this.back() }, 'Back');
+    this.main.append(head, grid, h('div', { class: 'foot' }, back, queue));
+    this.scene.events.emit('cmd-resize');
+  }
+
+  private prompt() {
+    const p = this.pending!;
+    return p.need === 'bench' ? 'Swap in which creature?' : p.need === 'ally' ? 'On whom?' : p.need === 'creature' ? 'Bind which creature?' : 'Choose a target';
+  }
+
+  private describe(x: Action) {
+    const t = x.target ? ` → ${this.b.enemies.concat(this.b.allies).find((f) => f.id === x.target)?.name ?? ''}` : '';
+    if (x.kind === 'skill') return SKILLS[x.skillId!].name + t;
+    if (x.kind === 'item' || x.kind === 'capture') return ITEMS[x.itemId!].name + t;
+    if (x.kind === 'swap') return `swap ${this.b.bench.find((f) => f.id === x.swapWith)?.name ?? ''}`;
+    return x.kind + t;
+  }
+
+  private act(label: string, sub: string, color: string, onClick: () => void, off = false, title?: string) {
+    return h('button', { class: 'act', style: `--c:${color}`, 'data-off': off ? '1' : '0', disabled: off || this.locked, title, onclick: onClick }, h('b', {}, label), h('small', {}, sub));
+  }
+
+  private queuedItems(id: string) { return this.chosen.filter((c) => c.itemId === id).length; }
+
+  private optionButtons(a: Fighter) {
+    const out: HTMLElement[] = [];
+    out.push(this.act('Attack', 'Basic hit', '#8a6a3a', () => this.choose({ kind: 'attack', need: 'enemy' })));
+    for (const id of a.skills) {
+      const s = SKILLS[id];
+      if (!s || id === 'strike') continue;
+      const cd = a.cooldowns[id] ?? 0;
+      const noMp = a.kind === 'character' && a.mp < s.mp;
+      const sub = cd > 0 ? `Ready in ${cd}` : a.kind === 'character' ? `${s.mp} MP · ${s.kind === 'damage' ? `Pow ${s.power}` : s.kind}` : `${s.kind === 'damage' ? `Pow ${s.power}` : s.kind}${s.cooldown ? ` · CD ${s.cooldown}` : ''}`;
+      const need = s.target === 'enemy' ? 'enemy' : s.target === 'ally' ? 'ally' : null;
+      out.push(this.act(s.name, sub, ELEMENT_INFO[s.element].color, () => this.choose({ kind: 'skill', skillId: id, need }), cd > 0 || noMp, s.desc));
+    }
+    out.push(this.act('Defend', 'Halve damage', '#4a5a6a', () => this.choose({ kind: 'defend', need: null })));
+    const counts = store.char?.counts ?? {};
+    if (a.kind === 'character') {
+      for (const id of ['potion', 'ether']) {
+        const left = (counts[id] ?? 0) - this.queuedItems(id);
+        if ((counts[id] ?? 0) > 0) out.push(this.act(ITEMS[id].name, `${left} left`, '#2f8a6a', () => this.choose({ kind: 'item', itemId: id, need: 'ally' }), left <= 0, ITEMS[id].desc));
+      }
+      if (this.b.capturable) {
+        for (const id of ['bond_seal', 'great_seal']) {
+          if ((counts[id] ?? 0) > 0) out.push(this.act(`Throw ${ITEMS[id].name}`, `${counts[id]} left`, '#c9923a', () => this.choose({ kind: 'capture', itemId: id, need: 'creature' }), false, 'Weaken it first for a better chance'));
+        }
+      }
+      if (this.b.kind === 'wild') out.push(this.act('Flee', 'Run away', '#5a2318', () => this.choose({ kind: 'flee', need: null })));
+    } else {
+      const taken = new Set(this.chosen.map((c) => c.swapWith));
+      const free = this.b.bench.filter((f) => alive(f) && !taken.has(f.id));
+      if (this.b.bench.length) out.push(this.act('Swap', free.length ? `${free.length} on bench` : 'No one ready', '#3a6a8a', () => this.choose({ kind: 'swap', need: 'bench' }), !free.length));
+    }
+    return out;
+  }
+
+  private targetsFor(p: Pending): Fighter[] {
+    if (p.need === 'enemy') return this.b.enemies.filter(alive);
+    if (p.need === 'creature') return this.b.enemies.filter((e) => alive(e) && e.kind === 'creature');
+    if (p.need === 'ally') return this.b.allies.filter(alive);
+    if (p.need === 'bench') { const taken = new Set(this.chosen.map((c) => c.swapWith)); return this.b.bench.filter((f) => alive(f) && !taken.has(f.id)); }
+    return [];
+  }
+
+  private targetButtons() {
+    return this.targetsFor(this.pending!).map((f) => {
+      const pct = Math.round((f.hp / f.maxHp) * 100);
+      return this.act(f.name, `Lv ${f.level} · HP ${pct}%${f.element !== 'neutral' ? ' · ' + ELEMENT_INFO[f.element].name : ''}`, ELEMENT_INFO[f.element].color, () => this.pickTarget(f.id));
+    });
+  }
+
+  private choose(p: Pending) {
+    if (this.locked) return;
+    if (!p.need) { this.push({ actor: this.actor.id, kind: p.kind, skillId: p.skillId }); return; }
+    const t = this.targetsFor(p);
+    if (t.length === 1 && p.need !== 'ally') { this.pending = p; this.pickTarget(t[0].id); return; }
+    this.pending = p;
+    this.draw();
+  }
+
+  pickTarget(id: string) {
+    const p = this.pending;
+    if (!p || this.locked) return;
+    if (!this.targetsFor(p).some((f) => f.id === id)) return;
+    const a: Action = { actor: this.actor.id, kind: p.kind };
+    if (p.skillId) a.skillId = p.skillId;
+    if (p.itemId) a.itemId = p.itemId;
+    if (p.need === 'bench') a.swapWith = id; else a.target = id;
+    this.pending = null;
+    this.push(a);
+  }
+
+  private push(a: Action) {
+    this.chosen.push(a);
+    if (a.kind === 'flee') {
+      // retreat ends the round for everyone; the rest just defend
+      for (const x of this.actors.slice(this.chosen.length)) this.chosen.push({ actor: x.id, kind: 'defend' });
+    }
+    if (this.chosen.length >= this.actors.length) {
+      const actions = this.chosen;
+      clear(this.main);
+      this.main.append(h('div', { class: 'who' }, h('h3', {}, 'Resolving…')));
+      void this.scene.submit(actions);
+      return;
+    }
+    this.draw();
+  }
+
+  private back() {
+    if (this.pending) this.pending = null;
+    else this.chosen.pop();
+    this.draw();
+  }
+
+  private onKey(e: KeyboardEvent) {
+    if (this.locked || this.el.style.visibility === 'hidden' || document.querySelector('.modal-bg')) return;
+    if (e.key === 'Escape' || e.key === 'Backspace') { if (this.chosen.length || this.pending) { e.preventDefault(); this.back(); } return; }
+    const n = Number(e.key);
+    if (n >= 1 && n <= 9) {
+      const btn = this.main.querySelectorAll<HTMLButtonElement>('.act')[n - 1];
+      if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
+    }
+  }
+}
+

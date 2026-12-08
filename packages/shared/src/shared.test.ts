@@ -1,0 +1,238 @@
+import { describe, expect, it } from 'vitest';
+import {
+  elementMultiplier, ELEMENTS, SPECIES, SPECIES_IDS, SKILLS, getSpecies, skillsAtLevel,
+  creatureStats, characterStats, xpToNext, applyXp, captureChance, canEvolve,
+  Rng, createBattle, characterFighter, petFighter, wildFighter, bossFighters, resolveRound, validateActions, computeRewards,
+  SUNMEADOW, isSolid, tileAt, BOSSES, ITEMS, CLASSES,
+  type Action, type BattleState, type Fighter,
+} from './index.js';
+
+const ivs = { hp: 8, atk: 8, def: 8, spd: 8 };
+
+function setup(opts: { enemies?: Fighter[]; pets?: string[]; level?: number; seed?: number } = {}): BattleState {
+  const level = opts.level ?? 10;
+  const ch = characterFighter({ name: 'Ash', classId: 'striker', level, stats: characterStats('striker', level), hp: 999, mp: 999 });
+  const pets = (opts.pets ?? ['cindrel', 'brookit']).map((s, i) =>
+    petFighter({ instanceId: `inst${i}`, speciesId: s, level, ivs, hp: 9999 }, 'ally', `p${i}`));
+  const rng = new Rng(1);
+  return createBattle({ kind: 'wild', character: ch, pets, enemies: opts.enemies ?? [wildFighter('mossbun', 5, rng, 'e0')], seed: opts.seed ?? 42 });
+}
+const attackAll = (s: BattleState, target = s.enemies.find((e) => e.hp > 0)!.id): Action[] =>
+  s.allies.filter((f) => f.hp > 0).map((f) => ({ actor: f.id, kind: 'attack', target }));
+
+describe('data integrity', () => {
+  it('every species references real skills, passives and evolutions', () => {
+    for (const sp of Object.values(SPECIES)) {
+      for (const [sk] of sp.learnset) expect(SKILLS[sk], `${sp.id} -> ${sk}`).toBeDefined();
+      if (sp.evolvesTo) expect(SPECIES[sp.evolvesTo.species], sp.id).toBeDefined();
+    }
+    for (const c of Object.values(CLASSES)) for (const [sk] of c.skills) expect(SKILLS[sk]).toBeDefined();
+    for (const b of Object.values(BOSSES)) {
+      for (const m of b.team) {
+        if (m.speciesId) expect(SPECIES[m.speciesId]).toBeDefined();
+        for (const sk of m.skills ?? []) expect(SKILLS[sk]).toBeDefined();
+      }
+      for (const [it] of b.rewards.items) expect(ITEMS[it]).toBeDefined();
+    }
+  });
+  it('has about 40 species covering all 8 elements', () => {
+    expect(SPECIES_IDS.length).toBeGreaterThanOrEqual(40);
+    for (const el of ELEMENTS) expect(Object.values(SPECIES).some((s) => s.element === el), el).toBe(true);
+  });
+  it('encounter tables only use catchable species', () => {
+    for (const z of Object.values(SUNMEADOW.zones)) for (const [id] of z.table) expect(getSpecies(id).catchable).toBe(true);
+  });
+});
+
+describe('elements', () => {
+  it('applies the strength cycle', () => {
+    expect(elementMultiplier('fire', 'nature')).toBe(1.5);
+    expect(elementMultiplier('nature', 'fire')).toBe(0.67);
+    expect(elementMultiplier('water', 'fire')).toBe(1.5);
+    expect(elementMultiplier('light', 'dark')).toBe(1.5);
+    expect(elementMultiplier('dark', 'light')).toBe(1.5);
+    expect(elementMultiplier('fire', 'wind')).toBe(1);
+    expect(elementMultiplier('neutral', 'fire')).toBe(1);
+  });
+});
+
+describe('formulas', () => {
+  it('stats grow with level and rarity', () => {
+    const a = creatureStats('cindrel', 5, ivs);
+    const b = creatureStats('cindrel', 20, ivs);
+    expect(b.hp).toBeGreaterThan(a.hp);
+    expect(b.atk).toBeGreaterThan(a.atk);
+    expect(creatureStats('pyrrowl', 20, ivs).atk).toBeGreaterThan(b.atk);
+  });
+  it('xp curve rises and applyXp levels correctly', () => {
+    expect(xpToNext(10)).toBeGreaterThan(xpToNext(5));
+    const r = applyXp(5, 0, xpToNext(5) + xpToNext(6) + 3, 40);
+    expect(r).toEqual({ level: 7, xp: 3, gained: 2 });
+    expect(applyXp(40, 0, 1e9, 40).level).toBe(40);
+  });
+  it('capture chance is bounded and favours weak, disabled targets', () => {
+    const base = { speciesId: 'mossbun', level: 5, maxHp: 30, disabled: false, sealMult: 1, classBonus: 1 };
+    const full = captureChance({ ...base, hp: 30 });
+    const low = captureChance({ ...base, hp: 2 });
+    const asleep = captureChance({ ...base, hp: 2, disabled: true });
+    expect(low).toBeGreaterThan(full);
+    expect(asleep).toBeGreaterThanOrEqual(low);
+    expect(asleep).toBeLessThanOrEqual(0.95);
+    expect(captureChance({ ...base, speciesId: 'pyrrowl', hp: 1 })).toBe(0);
+    expect(captureChance({ ...base, speciesId: 'aurelion', hp: 1, level: 18 })).toBeLessThan(low);
+  });
+  it('evolution needs the level', () => {
+    expect(canEvolve('cindrel', 13)).toBeNull();
+    expect(canEvolve('cindrel', 14)).toBe('pyrrowl');
+    expect(canEvolve('emberat', 40)).toBeNull();
+  });
+  it('skills are capped by slots and learned by level', () => {
+    expect(skillsAtLevel('cindrel', 1)).toEqual(['tackle', 'cinder_flick']);
+    expect(skillsAtLevel('cindrel', 30, 4).length).toBe(4);
+  });
+});
+
+describe('combat engine', () => {
+  it('is deterministic for the same seed', () => {
+    const s = setup();
+    const a = resolveRound(s, attackAll(s), {});
+    const b = resolveRound(s, attackAll(s), {});
+    expect(a.events).toEqual(b.events);
+    expect(a.state).toEqual(b.state);
+  });
+  it('does not mutate the input state', () => {
+    const s = setup();
+    const copy = structuredClone(s);
+    resolveRound(s, attackAll(s), {});
+    expect(s).toEqual(copy);
+  });
+  it('wins a lopsided fight and pays rewards', () => {
+    let s = setup({ level: 20 });
+    for (let i = 0; i < 10 && s.status === 'active'; i++) s = resolveRound(s, attackAll(s), {}).state;
+    expect(s.status).toBe('won');
+    const r = computeRewards(s, 7);
+    expect(r.charXp).toBeGreaterThan(0);
+    expect(r.gold).toBeGreaterThan(0);
+    expect(Object.keys(r.petXp)).toEqual(['inst0', 'inst1']);
+  });
+  it('rejects illegal actions', () => {
+    const s = setup();
+    const ok = attackAll(s);
+    expect(validateActions(s, ok, {})).toBeNull();
+    expect(validateActions(s, ok.slice(1), {})).toMatch(/Choose an action/);
+    expect(validateActions(s, [...ok, ok[0]], {})).toMatch(/two actions|Choose/);
+    expect(validateActions(s, ok.map((a) => ({ ...a, target: 'nope' })), {})).toMatch(/living enemy/);
+    const badSkill = ok.map((a, i) => (i === 1 ? { ...a, kind: 'skill' as const, skillId: 'blaze_rush' } : a));
+    expect(validateActions(s, badSkill, {})).toMatch(/does not know/);
+    const noSeal = ok.map((a, i) => (i === 0 ? { ...a, kind: 'capture' as const, itemId: 'bond_seal' } : a));
+    expect(validateActions(s, noSeal, {})).toMatch(/No Bond Seal/);
+    expect(validateActions(s, noSeal, { bond_seal: 1 })).toBeNull();
+    expect(() => resolveRound(s, ok.slice(1), {})).toThrow();
+  });
+  it('cooldowns block reuse and MP is spent', () => {
+    const s = setup({ level: 12 });
+    s.enemies[0].maxHp = s.enemies[0].hp = 9999;
+    s.enemies[0].statuses = [{ id: 'sleep', turns: 3 }];
+    const acts: Action[] = attackAll(s).map((a) =>
+      a.actor === 'p0' ? { ...a, kind: 'skill', skillId: 'ember_spin' } : a.actor === 'c' ? { ...a, kind: 'skill', skillId: 'twin_slash' } : a);
+    const r = resolveRound(s, acts, {});
+    const pet = r.state.allies.find((f) => f.id === 'p0')!;
+    expect(pet.cooldowns.ember_spin).toBeGreaterThan(0);
+    expect(r.state.allies[0].mp).toBe(s.allies[0].mp - SKILLS.twin_slash.mp);
+    if (r.state.status === 'active') expect(validateActions(r.state, acts, {})).toMatch(/cooling down/);
+  });
+  it('capture succeeds eventually on a weak target and ends the battle', () => {
+    let captured = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const s = setup({ seed });
+      s.enemies[0].hp = 1;
+      const acts: Action[] = s.allies.map((f) =>
+        f.kind === 'character' ? { actor: f.id, kind: 'capture', itemId: 'great_seal', target: 'e0' } : { actor: f.id, kind: 'defend' });
+      const r = resolveRound(s, acts, { great_seal: 1 });
+      expect(r.used.great_seal).toBe(1);
+      if (r.state.status === 'captured') {
+        captured++;
+        expect(r.state.captured![0].speciesId).toBe('mossbun');
+        expect(r.state.captured![0].ivs).toBeDefined();
+      }
+    }
+    expect(captured).toBeGreaterThan(15);
+  });
+  it('statuses tick and expire; sleep skips turns', () => {
+    const s = setup();
+    s.enemies[0].hp = s.enemies[0].maxHp;
+    s.enemies[0].statuses = [{ id: 'poison', turns: 1 }, { id: 'sleep', turns: 1 }];
+    const acts: Action[] = s.allies.map((f) => ({ actor: f.id, kind: 'defend' }));
+    const r = resolveRound(s, acts, {});
+    expect(r.events.some((e) => e.t === 'tick' && e.status === 'poison')).toBe(true);
+    expect(r.events.some((e) => e.t === 'skip' && e.actor === 'e0')).toBe(true);
+    const e0 = r.state.enemies[0];
+    expect(e0.statuses.find((x) => x.id === 'poison')).toBeUndefined();
+    expect(e0.statuses.find((x) => x.id === 'sleep')).toBeUndefined();
+  });
+  it('shields absorb damage and healing cannot overheal', () => {
+    const s = setup();
+    const pet = s.allies[1];
+    pet.shield = 9999;
+    pet.statuses = [{ id: 'taunt', turns: 5 }];
+    const acts: Action[] = s.allies.map((f) => ({ actor: f.id, kind: 'defend' }));
+    const r = resolveRound(s, acts, {});
+    const after = r.state.allies[1];
+    expect(after.hp).toBe(pet.maxHp);
+    expect(after.shield).toBeLessThan(9999);
+  });
+  it('fainted pets are replaced from the bench', () => {
+    const s = setup({ pets: ['cindrel', 'brookit', 'sproutle', 'zapkin'] });
+    expect(s.bench.map((b) => b.id)).toEqual(['p3']);
+    s.allies[1].hp = 1;
+    s.allies[1].statuses = [{ id: 'poison', turns: 3 }];
+    const acts: Action[] = s.allies.map((f) => ({ actor: f.id, kind: 'defend' }));
+    const r = resolveRound(s, acts, {});
+    expect(r.state.allies.map((f) => f.id)).toContain('p3');
+    expect(r.events.some((e) => e.t === 'swap')).toBe(true);
+  });
+  it('boss fights cannot be fled and Ilex enters phase 2', () => {
+    const rng = new Rng(5);
+    const ch = characterFighter({ name: 'Ash', classId: 'vanguard', level: 12, stats: characterStats('vanguard', 12), hp: 999, mp: 999 });
+    const s = createBattle({ kind: 'boss', bossId: 'ilex', character: ch, pets: [], enemies: bossFighters('ilex', rng), seed: 3 });
+    expect(validateActions(s, [{ actor: 'c', kind: 'flee' }], {})).toMatch(/cannot run/);
+    s.enemies[0].hp = Math.floor(s.enemies[0].maxHp * 0.1);
+    const r = resolveRound(s, [{ actor: 'c', kind: 'defend' }], {});
+    expect(r.state.phase).toBe(2);
+    expect(s.capturable).toBe(false);
+  });
+  it('a lost fight ends as lost', () => {
+    let s = setup({ pets: [], level: 1, enemies: [wildFighter('infernox', 40, new Rng(2), 'e0')] });
+    for (let i = 0; i < 20 && s.status === 'active'; i++) s = resolveRound(s, [{ actor: 'c', kind: 'defend' }], {}).state;
+    expect(s.status).toBe('lost');
+  });
+});
+
+describe('map', () => {
+  it('every walkable tile and every NPC is reachable from spawn', () => {
+    const m = SUNMEADOW;
+    const seen = new Set<string>();
+    const q = [m.spawn];
+    seen.add(`${m.spawn.x},${m.spawn.y}`);
+    while (q.length) {
+      const { x, y } = q.shift()!;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+        if (seen.has(k) || isSolid(m, nx, ny)) continue;
+        seen.add(k);
+        q.push({ x: nx, y: ny });
+      }
+    }
+    for (let y = 0; y < m.height; y++)
+      for (let x = 0; x < m.width; x++) {
+        const t = tileAt(m, x, y);
+        if (!isSolid(m, x, y)) expect(seen.has(`${x},${y}`), `walkable ${x},${y}`).toBe(true);
+        if ('ENQWAS'.includes(t)) {
+          const adj = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has(`${x + dx},${y + dy}`));
+          expect(adj, `${t} at ${x},${y}`).toBe(true);
+        }
+      }
+    for (const k of Object.keys(m.signs)) expect(tileAt(m, +k.split(',')[0], +k.split(',')[1])).toBe('S');
+    expect(isSolid(m, m.spawn.x, m.spawn.y)).toBe(false);
+  });
+});

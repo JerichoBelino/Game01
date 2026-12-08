@@ -1,0 +1,83 @@
+import type { Appearance, BattleEvent, Fighter, Action } from '@wildbond/shared';
+
+/** Thin JSON client for the Wildbond REST API. The server decides every outcome. */
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public code?: string) {
+    super(message);
+  }
+}
+
+async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers: body !== undefined || method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+      body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'Can\'t reach the server. Is it running?');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.error ?? `Request failed (${res.status})`, data.code);
+  return data as T;
+}
+
+export interface CreatureView {
+  id: string; speciesId: string; name: string; nickname: string | null; level: number; xp: number; xpToNext: number; maxLevel: number;
+  hp: number; stats: { hp: number; atk: number; def: number; spd: number }; skills: string[];
+  location: 'team' | 'den'; teamSlot: number | null; canEvolveTo: string | null; caughtAt: string | null;
+}
+export interface CharacterView {
+  id: string; name: string; classId: 'vanguard' | 'mystic' | 'striker' | 'beastcaller'; className: string; level: number; xp: number; xpToNext: number;
+  appearance: Appearance; title: string | null; mapId: string; x: number; y: number; facing: Dir; area: string;
+  hp: number; mp: number; stats: Record<'hp' | 'mp' | 'atk' | 'def' | 'spd' | 'crit' | 'res', number>; skills: string[];
+  record: { won: number; lost: number; caught: number; steps: number };
+  flags: Record<string, boolean>; dex: { seen: string[]; caught: string[] };
+  wallet: Record<string, number>; inventory: { instanceId: string; itemId: string; qty: number }[];
+  equipment: Partial<Record<'weapon' | 'armor' | 'accessory', { instanceId: string; itemId: string }>>;
+  counts: Record<string, number>; team: CreatureView[]; den: CreatureView[];
+  activeBattleId?: string | null;
+}
+export interface BattleView {
+  id: string; kind: 'wild' | 'boss'; bossId: string | null; status: 'active' | 'won' | 'lost' | 'fled' | 'captured'; turn: number;
+  capturable: boolean; phase: number; allies: Fighter[]; bench: Fighter[]; enemies: Fighter[]; rewards: unknown;
+}
+export interface Outcome {
+  status: BattleView['status'];
+  rewards?: { charXp: number; petXp: Record<string, number>; gold: number; items: [string, number][]; levelUps: { name: string; level: number }[]; evolveReady: string[]; caught: { id: string; speciesId: string; location: string }[]; bossItems?: [string, number][] };
+  lines: string[];
+}
+export type Dir = 'up' | 'down' | 'left' | 'right';
+export interface StepResult { x: number; y: number; facing: Dir; moved: boolean; area: string; lines?: string[]; refresh?: boolean; battle?: BattleView }
+export interface InteractResult { npc?: string; lines: string[]; open?: 'evolution'; refresh?: boolean; battle?: BattleView }
+
+export const api = {
+  data: () => call<GameData>('GET', '/data'),
+  me: () => call<{ user: { id: string; email: string } | null }>('GET', '/auth/me'),
+  register: (email: string, password: string) => call<{ user: unknown }>('POST', '/auth/register', { email, password }),
+  login: (email: string, password: string) => call<{ user: unknown }>('POST', '/auth/login', { email, password }),
+  logout: () => call('POST', '/auth/logout'),
+  character: () => call<{ character: CharacterView }>('GET', '/character'),
+  createCharacter: (b: { name: string; classId: string; starter: string; appearance: Appearance }) => call<{ character: CharacterView }>('POST', '/characters', b),
+  equip: (instanceId: string) => call<{ character: CharacterView }>('POST', '/character/equip', { instanceId }),
+  unequip: (slot: string) => call<{ character: CharacterView }>('POST', '/character/unequip', { slot }),
+  useItem: (itemId: string, creatureId?: string) => call<{ message: string; character: CharacterView }>('POST', '/items/use', { itemId, creatureId }),
+  moveCreature: (id: string, location: 'team' | 'den', slot?: number) => call<{ character: CharacterView }>('POST', `/creatures/${id}/move`, { location, slot }),
+  rename: (id: string, nickname: string) => call<{ character: CharacterView }>('POST', `/creatures/${id}/rename`, { nickname }),
+  evolve: (id: string) => call<{ from: string; to: string; character: CharacterView }>('POST', `/creatures/${id}/evolve`),
+  step: (dir: Dir) => call<StepResult>('POST', '/world/step', { dir }),
+  interact: (x: number, y: number) => call<InteractResult>('POST', '/world/interact', { x, y }),
+  activeBattle: () => call<{ battle: BattleView | null }>('GET', '/battles/active'),
+  act: (id: string, turn: number, actions: Action[]) => call<{ battle: BattleView; events: BattleEvent[]; outcome?: Outcome }>('POST', `/battles/${id}/actions`, { turn, actions }),
+};
+
+export interface GameData {
+  map: {
+    id: string; name: string; width: number; height: number; tiles: string[]; spawn: { x: number; y: number }; solid: string;
+    npcs: { id: string; char: string; name: string; role: string; bossId?: string; x: number; y: number }[];
+    zones: Record<string, { name: string; minLevel: number; maxLevel: number }>;
+    areas: { name: string; x0: number; y0: number; x1: number; y1: number }[];
+  };
+}

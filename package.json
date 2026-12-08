@@ -1,0 +1,24 @@
+{
+  "name": "wildbond",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c green,cyan \"npm:dev -w @wildbond/server\" \"npm:dev -w @wildbond/client\"",
+    "db:generate": "npm run db:generate -w @wildbond/server",
+    "db:migrate": "npm run db:migrate -w @wildbond/server",
+    "db:seed": "npm run db:seed -w @wildbond/server",
+    "test": "npm run test -w @wildbond/shared && npm run test -w @wildbond/server",
+    "typecheck": "tsc -p packages/shared && tsc -p apps/server && tsc -p apps/client",
+    "build": "npm run build -w @wildbond/client",
+    "db:local": "npm run db:local -w @wildbond/server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.3"
+  }
+}
