@@ -1,24 +1,29 @@
 import Phaser from 'phaser';
-import { ELEMENT_INFO, ITEMS, SKILLS, SPECIES, STATUS_INFO, type Action, type BattleEvent, type Fighter } from '@wildbond/shared';
+import { ELEMENT_INFO, ITEMS, SKILLS, SPECIES, STATUS_INFO, type Action, type BattleEvent, type Fighter, type Skill } from '@wildbond/shared';
 import { api, ApiError, type BattleView, type Outcome } from '../api';
 import { clear, h, toast } from '../dom';
 import { store } from '../store';
 import { closeModal, modal } from '../ui/panels';
 import { refreshChar } from './world';
 import { creatureTexture, npcTexture, playerTextures } from './tex';
+import { drawArena, GRID_D, makeIso, type Iso } from './arena';
+import { auraFx, ensureFxTextures, healFx, impactFx, puffFx } from './fx';
 
 interface View {
   f: Fighter;
   box: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Image;
   hp: Phaser.GameObjects.Graphics;
+  hpText: Phaser.GameObjects.Text;
   label: Phaser.GameObjects.Text;
   status: Phaser.GameObjects.Text;
   size: number;
 }
 
-const STATUS_COLORS: Record<string, string> = { burn: '#ff8a4a', poison: '#b77cff', bleed: '#ff5a6a', stun: '#ffe066', sleep: '#9ecbff', freeze: '#a8f0ff', regen: '#6fd18a', taunt: '#f5d98c' };
+const STATUS_COLORS: Record<string, string> = { burn: '#ff8a4a', poison: '#b77cff', bleed: '#ff5a6a', stun: '#d68aff', sleep: '#9ecbff', freeze: '#a8f0ff', regen: '#6fd18a', taunt: '#f5d98c' };
 const alive = (f: Fighter) => f.hp > 0;
+const SKILL_BY_NAME = new Map(Object.values(SKILLS).map((s) => [s.name, s]));
+const hex = (c: string) => Number.parseInt(c.slice(1), 16);
 
 export class BattleScene extends Phaser.Scene {
   private b!: BattleView;
@@ -28,6 +33,8 @@ export class BattleScene extends Phaser.Scene {
   private turnTag!: HTMLElement;
   private bg!: Phaser.GameObjects.Graphics;
   private resolving = false;
+  private iso!: Iso;
+  private cur: { actor: string; skill?: Skill } | null = null;
 
   constructor() { super('battle'); }
 
@@ -38,6 +45,7 @@ export class BattleScene extends Phaser.Scene {
 
   async create() {
     const stage = this.game.canvas.parentElement!;
+    ensureFxTextures(this);
     this.bg = this.add.graphics().setDepth(-10);
     this.turnTag = h('div', { class: 'turn-tag' });
     stage.append(this.turnTag);
@@ -70,39 +78,48 @@ export class BattleScene extends Phaser.Scene {
 
   get fieldH() { return Math.max(200, this.scale.height - this.ui.height - 20); }
 
-  /** Where each fighter stands. Allies on the left, enemies on the right. */
+  /** Grid spot on the isometric floor: your side upper-left, enemies lower-right, facing each other. */
   private slot(f: Fighter, i: number, n: number) {
-    const W = this.scale.width, H = this.fieldH;
-    const top = 50;
-    const usable = H - top;
+    const D = GRID_D;
     if (f.side === 'ally') {
-      if (f.kind === 'character') return { x: W * 0.13, y: top + usable * 0.62 };
-      const k = i - 1; // pets after the character
-      return { x: W * (0.3 + (k % 2) * 0.04), y: top + usable * [0.32, 0.62, 0.92][k] - usable * 0.08 };
+      if (f.kind === 'character') return this.iso.at(1.5, D * 0.5);
+      const pets = this.b.allies.length - 1;
+      const rows = pets === 1 ? [0.5] : pets === 2 ? [0.25, 0.75] : [0.14, 0.5, 0.86];
+      return this.iso.at(3.3 + (i % 2 ? 0 : 0.3), D * rows[i - 1]);
     }
-    const rows = n === 1 ? [0.55] : n === 2 ? [0.38, 0.75] : n === 3 ? [0.28, 0.55, 0.85] : [0.22, 0.44, 0.66, 0.88];
-    return { x: W * (n > 2 && i % 2 ? 0.87 : 0.73), y: top + usable * rows[i] - usable * 0.06 };
+    const spots: [number, number][][] = [
+      [[7.3, 0.5]],
+      [[7.1, 0.28], [7.1, 0.75]],
+      [[6.9, 0.16], [8.3, 0.5], [6.9, 0.86]],
+      [[6.8, 0.12], [8.3, 0.36], [6.8, 0.62], [8.3, 0.88]],
+    ];
+    const [gx, gy] = spots[Math.min(4, n) - 1][i];
+    return this.iso.at(gx, D * gy);
   }
 
   private rebuild() {
     for (const v of this.views.values()) v.box.destroy();
     this.views.clear();
+    this.iso = makeIso(this.scale.width, this.fieldH);
     for (const f of [...this.b.allies, ...this.b.bench, ...this.b.enemies]) this.names.set(f.id, f.name);
-    const size = Math.max(70, Math.min(150, this.fieldH / 3.8, this.scale.width / 7.5));
+    const size = Phaser.Math.Clamp(this.iso.tw * 1.6, 64, 190);
+    const text = (fs: number, color = '#ffffff') => ({ fontFamily: 'Nunito', fontSize: `${fs}px`, fontStyle: '800', color, stroke: '#140b05', strokeThickness: 4, align: 'center' });
     const make = (f: Fighter, i: number, n: number) => {
       const p = this.slot(f, i, n);
-      const s = f.kind === 'character' ? size * 0.95 : size * (f.speciesId === 'aurelion' || f.speciesId === 'umbraxis' ? 1.35 : 1);
-      const sprite = this.add.image(0, 0, this.textureFor(f)).setDisplaySize(s, s).setOrigin(0.5, 0.85);
-      const shadow = this.add.ellipse(0, 0, s * 0.6, s * 0.12, 0x000000, 0.25);
-      const label = this.add.text(0, -s * 0.9, '', { fontFamily: 'Nunito', fontSize: '13px', fontStyle: '800', color: '#f6ecd9', stroke: '#1a0f08', strokeThickness: 4, align: 'center' }).setOrigin(0.5, 1);
+      const big = f.speciesId === 'aurelion' || f.speciesId === 'umbraxis' || f.speciesId === 'eonwhale';
+      const s = f.kind === 'character' ? size * 0.92 : size * (big ? 1.3 : 1);
+      const shadow = this.add.ellipse(0, 0, s * 0.62, s * 0.2, 0x000000, 0.3);
+      const sprite = this.add.image(0, 0, this.textureFor(f)).setDisplaySize(s, s).setOrigin(0.5, 0.88);
+      const label = this.add.text(0, s * 0.1 + 2, '', text(12, f.side === 'ally' ? '#ffffff' : '#ffe3a0')).setOrigin(0.5, 0);
       const hp = this.add.graphics();
-      const status = this.add.text(0, s * 0.12 + 14, '', { fontFamily: 'Nunito', fontSize: '11px', fontStyle: '800', color: '#f5d98c', stroke: '#1a0f08', strokeThickness: 3, align: 'center' }).setOrigin(0.5, 0);
-      const box = this.add.container(p.x, p.y, [shadow, sprite, label, hp, status]).setDepth(p.y);
-      sprite.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.ui.pickTarget(f.id));
-      const v: View = { f, box, sprite, hp, label, status, size: s };
+      const hpText = this.add.text(0, 0, '', text(12, '#ff9b8a')).setOrigin(0.5, 1);
+      const status = this.add.text(0, 0, '', text(13, '#d68aff')).setOrigin(0.5, 1);
+      const box = this.add.container(p.x, p.y, [shadow, sprite, label, hp, hpText, status]).setDepth(p.y);
+      sprite.setInteractive({ useHandCursor: true, pixelPerfect: false }).on('pointerdown', () => this.ui.pickTarget(f.id));
+      const v: View = { f, box, sprite, hp, hpText, label, status, size: s };
       this.views.set(f.id, v);
       this.paint(v);
-      if (!alive(f)) { sprite.setAlpha(0.3).setTint(0x555555); }
+      if (!alive(f)) sprite.setAlpha(0.3).setTint(0x555555);
     };
     this.b.allies.forEach((f, i) => make(f, i, this.b.allies.length));
     this.b.enemies.forEach((f, i) => make(f, i, this.b.enemies.length));
@@ -116,43 +133,56 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private drawBg() {
-    const W = this.scale.width, H = this.scale.height;
-    const g = this.bg.clear();
     const thicket = this.b.kind === 'boss' || store.char?.area === 'Dusk Thicket';
-    g.fillGradientStyle(thicket ? 0x2d4a5e : 0x8fd0f0, thicket ? 0x2d4a5e : 0x8fd0f0, thicket ? 0x24402f : 0xcfeec0, thicket ? 0x24402f : 0xcfeec0, 1);
-    g.fillRect(0, 0, W, H * 0.45);
-    g.fillStyle(thicket ? 0x2f5a3a : 0x7cc455, 1).fillRect(0, H * 0.45, W, H * 0.55);
-    g.fillStyle(thicket ? 0x264a30 : 0x6ab347, 1);
-    for (let i = 0; i < 14; i++) g.fillEllipse((i * 137) % W, H * 0.47 + ((i * 53) % (H * 0.5)), 90, 16);
-    g.fillStyle(0x000000, 0.12).fillEllipse(W * 0.22, this.fieldH * 0.7, W * 0.36, 60).fillEllipse(W * 0.8, this.fieldH * 0.62, W * 0.34, 60);
+    drawArena(this.bg, this.iso, this.scale.width, this.scale.height, thicket ? 'thicket' : 'meadow');
   }
 
-  /** Name, HP bar and statuses for one fighter, from its current numbers. */
+  /** Nameplate: HP number and bar over the head, statuses above that, name and level at the feet. */
   private paint(v: View) {
     const f = v.f;
-    const w = Math.max(70, v.size * 0.8);
-    v.label.setText(`${f.name}  Lv${f.level}`);
+    const w = Phaser.Math.Clamp(v.size * 0.55, 56, 100);
+    v.label.setText(`${f.name} Lv.${f.level}`);
     const g = v.hp.clear();
-    const y = v.size * 0.12;
+    const y = -v.size * 0.86 - 4;
     const pct = Math.max(0, f.hp / f.maxHp);
-    g.fillStyle(0x160d07, 1).fillRoundedRect(-w / 2, y, w, 8, 4);
-    g.fillStyle(pct < 0.3 ? 0xe0533a : pct < 0.6 ? 0xe2b85c : 0x4ccf6a, 1).fillRoundedRect(-w / 2, y, Math.max(0, w * pct), 8, 4);
-    if (f.shield > 0) g.fillStyle(0x9fe6ff, 0.9).fillRect(-w / 2, y - 3, Math.min(w, (w * f.shield) / f.maxHp), 3);
-    if (f.kind === 'character' && f.side === 'ally' && f.maxMp > 0) {
-      g.fillStyle(0x160d07, 1).fillRoundedRect(-w / 2, y + 10, w, 5, 3);
-      g.fillStyle(0x4aa3ff, 1).fillRoundedRect(-w / 2, y + 10, w * (f.mp / f.maxMp), 5, 3);
+    const mp = f.kind === 'character' && f.side === 'ally' && f.maxMp > 0;
+    g.fillStyle(0x140b05, 0.9).fillRoundedRect(-w / 2 - 2, y - 2, w + 4, mp ? 15 : 11, 3);
+    g.fillStyle(0x3a1a12, 1).fillRect(-w / 2, y, w, 7);
+    g.fillStyle(pct < 0.3 ? 0xe0533a : pct < 0.6 ? 0xe2b85c : 0x4ccf6a, 1).fillRect(-w / 2, y, w * pct, 7);
+    g.fillStyle(0xffffff, 0.25).fillRect(-w / 2, y, w * pct, 2);
+    if (f.shield > 0) g.fillStyle(0x9fe6ff, 1).fillRect(-w / 2, y - 3, Math.min(w, (w * f.shield) / f.maxHp), 2);
+    if (mp) {
+      g.fillStyle(0x0d1a33, 1).fillRect(-w / 2, y + 8, w, 4);
+      g.fillStyle(0x4aa3ff, 1).fillRect(-w / 2, y + 8, w * (f.mp / f.maxMp), 4);
     }
-    const st = f.statuses.map((s) => `${STATUS_INFO[s.id]?.name ?? s.id} ${s.turns}`).join(' · ');
-    v.status.setText(`${f.hp}/${f.maxHp}${st ? '\n' + st : ''}`).setY(y + (f.kind === 'character' && f.side === 'ally' ? 18 : 11));
+    v.hpText.setText(`${f.hp}`).setY(y - 3);
+    const down = !alive(f);
+    g.setVisible(!down);
+    v.hpText.setVisible(!down);
+    v.status.setVisible(!down);
+    const st = f.statuses.map((s) => STATUS_INFO[s.id]?.name ?? s.id);
+    const first = f.statuses[0]?.id;
+    v.status.setText(st.join(' ')).setColor(first ? STATUS_COLORS[first] ?? '#f5d98c' : '#f5d98c').setY(y - 19);
   }
 
+  /** Big pop-up number with a gradient fill, like a hit counter. */
   private float(id: string, text: string, color: string, big = false) {
     const v = this.views.get(id);
     if (!v) return;
-    const t = this.add.text(v.box.x + Phaser.Math.Between(-12, 12), v.box.y - v.size * 0.55, text, {
-      fontFamily: 'Cinzel', fontSize: big ? '30px' : '22px', fontStyle: '700', color, stroke: '#1a0f08', strokeThickness: 5,
-    }).setOrigin(0.5).setDepth(1000);
-    this.tweens.add({ targets: t, y: t.y - 46, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+    const fs = big ? 44 : 30;
+    const t = this.add.text(v.box.x + Phaser.Math.Between(-14, 14), v.box.y - v.size * 0.95, text, {
+      fontFamily: 'Cinzel', fontSize: `${fs}px`, fontStyle: '700', color, stroke: '#2a0e04', strokeThickness: big ? 7 : 6,
+    }).setOrigin(0.5).setDepth(6000).setScale(0.4);
+    if (/^[0-9]/.test(text)) {
+      const grad = t.context.createLinearGradient(0, 0, 0, t.height);
+      grad.addColorStop(0, big ? '#ffffff' : '#fff3b0');
+      grad.addColorStop(0.5, big ? '#ffd23f' : '#ffb02e');
+      grad.addColorStop(1, big ? '#ff3a2a' : '#e8561e');
+      t.setFill(grad);
+    }
+    this.tweens.add({ targets: t, scale: 1.15, duration: 120, ease: 'Back.easeOut', yoyo: false, onComplete: () => this.tweens.add({ targets: t, scale: 1, duration: 80 }) });
+    this.tweens.add({ targets: t, y: t.y - 54, alpha: 0, delay: 380, duration: 760, ease: 'Cubic.easeIn' });
+    setTimeout(() => t.destroy(), 1300);
   }
 
   /** Real-time pacing (not the frame clock), so a throttled background tab still plays rounds. */
@@ -169,22 +199,30 @@ export class BattleScene extends Phaser.Scene {
       switch (e.t) {
         case 'act': {
           const v = this.views.get(e.actor);
+          const skill = SKILL_BY_NAME.get(e.skill);
+          this.cur = { actor: e.actor, skill };
           this.ui.log(`${e.name} used ${e.skill}.`, true);
           if (v) {
-            const dx = v.f.side === 'ally' ? 26 : -26;
-            this.tweens.add({ targets: v.box, x: v.box.x + dx, duration: 110, yoyo: true, ease: 'Quad.easeOut' });
+            // lunge along the iso diagonal toward the other team
+            const dx = v.f.side === 'ally' ? 30 : -30, dy = v.f.side === 'ally' ? 15 : -15;
+            this.tweens.add({ targets: v.box, x: v.box.x + dx, y: v.box.y + dy, duration: 120, yoyo: true, ease: 'Quad.easeOut' });
+            if (skill && skill.kind !== 'damage') auraFx(this, v.box.x, v.box.y, v.size, hex(ELEMENT_INFO[skill.element].color));
+            else if (skill && skill.element !== 'neutral') auraFx(this, v.box.x, v.box.y, v.size * 0.6, hex(ELEMENT_INFO[skill.element].color));
           }
-          await this.wait(230);
+          await this.wait(skill && skill.kind === 'damage' ? 260 : 330);
           break;
         }
         case 'dmg': {
           const v = this.views.get(e.target);
           if (v) {
+            const el = this.cur?.skill?.element ?? 'neutral';
+            impactFx(this, el, v.box.x, v.box.y - v.size * 0.4, v.size);
             v.f.hp = e.hp; v.f.shield = e.shield;
             this.paint(v);
             v.sprite.setTintFill(0xffffff);
-            this.time.delayedCall(80, () => v.sprite.clearTint());
-            this.tweens.add({ targets: v.sprite, x: { from: -6, to: 0 }, duration: 160, ease: 'Bounce.easeOut' });
+            setTimeout(() => v.sprite.clearTint(), 90);
+            this.tweens.add({ targets: v.sprite, x: { from: v.f.side === 'enemy' ? 10 : -10, to: 0 }, duration: 200, ease: 'Bounce.easeOut' });
+            if (e.crit || e.amount >= v.f.maxHp * 0.3) this.cameras.main.shake(180, e.crit ? 0.009 : 0.005);
           }
           const tag = e.mult >= 1.4 ? ' Strong!' : e.mult > 0 && e.mult <= 0.7 ? ' Resisted' : '';
           this.float(e.target, `${e.amount}${e.crit ? '!' : ''}`, e.crit ? '#ffe066' : '#ffffff', e.crit);
@@ -194,7 +232,7 @@ export class BattleScene extends Phaser.Scene {
         }
         case 'heal': {
           const v = this.views.get(e.target);
-          if (v) { v.f.hp = e.hp; this.paint(v); }
+          if (v) { v.f.hp = e.hp; this.paint(v); healFx(this, v.box.x, v.box.y, v.size); }
           this.float(e.target, `+${e.amount}`, '#6fd18a');
           this.ui.log(`${this.names.get(e.target)} recovered ${e.amount} HP.`);
           await this.wait(220);
@@ -227,7 +265,7 @@ export class BattleScene extends Phaser.Scene {
         }
         case 'shield': {
           const v = this.views.get(e.target);
-          if (v) { v.f.shield += e.amount; this.paint(v); }
+          if (v) { v.f.shield += e.amount; this.paint(v); auraFx(this, v.box.x, v.box.y, v.size, 0x9fe6ff); }
           this.float(e.target, `Shield ${e.amount}`, '#9fe6ff');
           this.ui.log(`${this.names.get(e.target)} is shielded.`);
           await this.wait(180);
@@ -244,7 +282,7 @@ export class BattleScene extends Phaser.Scene {
           break;
         case 'tick': {
           const v = this.views.get(e.target);
-          if (v) { v.f.hp = e.hp; this.paint(v); }
+          if (v) { v.f.hp = e.hp; this.paint(v); puffFx(this, v.box.x, v.box.y - v.size * 0.4, hex(STATUS_COLORS[e.status] ?? '#ffffff')); }
           const harm = e.status !== 'regen';
           this.float(e.target, `${harm ? '-' : '+'}${e.amount}`, STATUS_COLORS[e.status] ?? '#fff');
           this.ui.log(`${this.names.get(e.target)} ${harm ? 'suffers' : 'regains'} ${e.amount} from ${STATUS_INFO[e.status]?.name ?? e.status}.`);
