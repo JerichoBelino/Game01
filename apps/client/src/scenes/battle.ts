@@ -5,7 +5,8 @@ import { clear, h, toast } from '../dom';
 import { store } from '../store';
 import { closeModal, modal } from '../ui/panels';
 import { refreshChar } from './world';
-import { creatureTexture, npcTexture, playerTextures } from './tex';
+import { CHIBI_ORIGIN_Y, chibiTextures, creatureTexture, npcChibi } from './tex';
+import { playerChibi } from '../art/chibi';
 import { drawArena, GRID_D, makeIso, type Iso } from './arena';
 import { auraFx, ensureFxTextures, healFx, impactFx, puffFx } from './fx';
 
@@ -65,15 +66,23 @@ export class BattleScene extends Phaser.Scene {
 
   private async prepareTextures(b: BattleView) {
     const c = store.char!;
-    if (!this.textures.exists('hero-right')) playerTextures(this, c.appearance, 128, 'hero');
+    await chibiTextures(this, this.heroPrefix(), playerChibi(c.appearance, c.classId), ['right'], [0]);
+    if (b.enemies.some((f) => !f.speciesId)) await npcChibi(this, 'W', 'left');
     const all = [...b.allies, ...b.bench, ...b.enemies];
     await Promise.all(all.filter((f) => f.speciesId).map((f) => creatureTexture(this, f.speciesId!, f.side === 'enemy')));
   }
 
   private textureFor(f: Fighter) {
     if (f.speciesId) return `cr-${f.speciesId}-${f.side === 'enemy' ? 'l' : 'r'}`;
-    if (f.side === 'ally') return 'hero-right';
-    return npcTexture(this, 'W', 'left', 128);
+    if (f.side === 'ally') return `${this.heroPrefix()}-right-0`;
+    return 'npc-W-left-0';
+  }
+
+  private heroPrefix() {
+    const c = store.char!;
+    let h = 0;
+    for (const ch of JSON.stringify([c.appearance, c.classId])) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    return `hero${(h >>> 0).toString(36)}`;
   }
 
   get fieldH() { return Math.max(200, this.scale.height - this.ui.height - 20); }
@@ -107,9 +116,10 @@ export class BattleScene extends Phaser.Scene {
     const make = (f: Fighter, i: number, n: number) => {
       const p = this.slot(f, i, n);
       const big = f.speciesId === 'aurelion' || f.speciesId === 'umbraxis' || f.speciesId === 'eonwhale';
-      const s = f.kind === 'character' ? size * 0.92 : size * (big ? 1.3 : 1);
+      const person = !f.speciesId;
+      const s = person ? size * 1.08 : size * (big ? 1.3 : 1);
       const shadow = this.add.ellipse(0, 0, s * 0.62, s * 0.2, 0x000000, 0.3);
-      const sprite = this.add.image(0, 0, this.textureFor(f)).setDisplaySize(s, s).setOrigin(0.5, 0.88);
+      const sprite = this.add.image(0, 0, this.textureFor(f)).setDisplaySize(person ? s * 0.667 : s, s).setOrigin(0.5, person ? CHIBI_ORIGIN_Y : 0.88);
       const label = this.add.text(0, s * 0.1 + 2, '', text(12, f.side === 'ally' ? '#ffffff' : '#ffe3a0')).setOrigin(0.5, 0);
       const hp = this.add.graphics();
       const hpText = this.add.text(0, 0, '', text(12, '#ff9b8a')).setOrigin(0.5, 1);

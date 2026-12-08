@@ -4,7 +4,8 @@ import { buildIsoWorld, houseProp, signProp, treeProp, TW, type IsoWorld, type P
 import { h, toast } from '../dom';
 import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen } from '../ui/panels';
-import { creatureTexture, npcTexture, playerTextures } from './tex';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, npcChibi } from './tex';
+import { NPC_CHIBI, playerChibi } from '../art/chibi';
 
 const DIRS: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const TALKABLE = 'SwBENQWA';
@@ -79,6 +80,7 @@ export class WorldScene extends Phaser.Scene {
   private iso!: IsoWorld;
 
   async create() {
+    this.npcLabels = [];
     const m = store.data.map;
     // ground: the whole isometric island painted once into one canvas texture
     this.iso = buildIsoWorld(m);
@@ -106,19 +108,26 @@ export class WorldScene extends Phaser.Scene {
       const foot = this.iso.center(hs.x + hs.w - 0.5, hs.y + hs.h - 0.5); // bottom corner of the footprint
       place(`house-${hs.w}x${hs.h}`, houseProp(hs.w, hs.h), foot.x, foot.y, foot.y - 2);
     }
-    for (const n of m.npcs) {
-      if (n.char === 'A') continue;
+    await Promise.all(m.npcs.filter((n) => n.char !== 'A').map(async (n) => {
+      const key = await npcChibi(this, n.char);
       const c = this.iso.center(n.x, n.y);
-      this.add.image(c.x, c.y + 2, npcTexture(this, n.char)).setOrigin(0.5, 0.93).setDepth(c.y);
-    }
+      this.add.image(c.x, c.y + 2, key).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(c.y);
+      const info = NPC_CHIBI[n.char];
+      const labels = [this.add.text(c.x, c.y - 88, n.name, nameStyle('#8dff6a')).setOrigin(0.5, 1).setDepth(200000)];
+      if (info) labels.push(this.add.text(c.x, c.y - 104, `« ${info.title} »`, nameStyle('#ffd86a', 11)).setOrigin(0.5, 1).setDepth(200000));
+      this.npcLabels.push({ x: c.x, y: c.y, labels });
+    }));
 
-    this.makePlayerLook();
     const c = store.char!;
     this.px = c.x;
     this.py = c.y;
     this.facing = c.facing ?? 'down';
+    await this.makePlayerLook();
     const p0 = this.iso.center(c.x, c.y);
-    this.player = this.add.image(p0.x, p0.y + 2, `pl-${this.facing}`).setOrigin(0.5, 0.93).setDepth(p0.y + 1);
+    this.player = this.add.image(p0.x, p0.y + 2, this.frameKey(this.facing, 0)).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(p0.y + 1);
+    this.nameTag = this.add.text(0, 0, '', nameStyle('#ffffff')).setOrigin(0.5, 1).setDepth(200001);
+    this.titleTag = this.add.text(0, 0, '', nameStyle('#ffd23f', 12)).setOrigin(0.5, 1).setDepth(200001);
+    this.refreshTags();
     this.cameras.main.setBounds(0, -120, this.iso.width, this.iso.height + 120);
     this.cameras.main.startFollow(this.player, true, 0.2, 0.2, 0, 20);
     this.cameras.main.setBackgroundColor('#2a4a5e');
@@ -134,7 +143,7 @@ export class WorldScene extends Phaser.Scene {
     this.overlay.onAction = act;
 
     this.events.on(Phaser.Scenes.Events.WAKE, () => this.syncFromStore());
-    const off = store.onChange(() => this.makePlayerLook());
+    const off = store.onChange(() => { void this.makePlayerLook(); this.refreshTags(); });
     this.events.once(Phaser.Scenes.Events.DESTROY, off);
 
     // the legendary in the thicket (async art load last, so nothing above waits on it)
@@ -160,14 +169,44 @@ export class WorldScene extends Phaser.Scene {
     this.moving = false;
   }
 
-  private makePlayerLook() {
-    const a = store.char?.appearance;
-    if (!a) return;
-    const key = JSON.stringify(a);
+  private plPrefix = 'pl';
+  private npcLabels: { x: number; y: number; labels: Phaser.GameObjects.Text[] }[] = [];
+  private nameTag?: Phaser.GameObjects.Text;
+  private titleTag?: Phaser.GameObjects.Text;
+
+  private frameKey(dir: Dir, frame: number) { return `${this.plPrefix}-${dir}-${frame}`; }
+
+  /** Builds the player's chibi frames from their appearance and class (rebuilt if either changes). */
+  private async makePlayerLook() {
+    const c = store.char;
+    if (!c) return;
+    const key = JSON.stringify([c.appearance, c.classId]);
     if (key === this.lookKey) return;
     this.lookKey = key;
-    playerTextures(this, a);
-    this.player?.setTexture(`pl-${this.facing}`);
+    let hsh = 0;
+    for (const ch of key) hsh = (hsh * 31 + ch.charCodeAt(0)) | 0;
+    const prefix = `pl${(hsh >>> 0).toString(36)}`;
+    await chibiTextures(this, prefix, playerChibi(c.appearance, c.classId));
+    this.plPrefix = prefix;
+    this.player?.setTexture(this.frameKey(this.facing, 0));
+  }
+
+  private refreshTags() {
+    const c = store.char;
+    if (!c || !this.nameTag || !this.titleTag) return;
+    this.nameTag.setText(`${c.name}  Lv.${c.level}`);
+    this.titleTag.setText(c.title ? `« ${c.title} »` : '');
+    this.placeTags();
+  }
+  private placeTags() {
+    if (!this.player || !this.nameTag || !this.titleTag) return;
+    this.nameTag.setPosition(this.player.x, this.player.y - 90);
+    this.titleTag.setPosition(this.player.x, this.player.y - 106);
+    // Fade NPC labels the player is standing over, so the two sets don't pile up.
+    for (const n of this.npcLabels) {
+      const near = Math.abs(n.x - this.player.x) < 110 && Math.abs(n.y - this.player.y) < 40;
+      for (const t of n.labels) t.setAlpha(near ? 0.18 : 1);
+    }
   }
 
   private blocked() {
@@ -175,6 +214,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   update() {
+    this.placeTags();
     if (!this.player || this.blocked()) return;
     const k = this.keys;
     const dir: Dir | null = (k.UP.isDown || k.W.isDown) ? 'up' : (k.DOWN.isDown || k.S.isDown) ? 'down'
@@ -191,7 +231,7 @@ export class WorldScene extends Phaser.Scene {
   private async step(dir: Dir) {
     this.moving = true;
     this.facing = dir;
-    this.player.setTexture(`pl-${dir}`);
+    this.player.setTexture(this.frameKey(dir, 0));
     const [dx, dy] = DIRS[dir];
     const nx = this.px + dx, ny = this.py + dy;
     if (this.solid(nx, ny)) {
@@ -200,7 +240,9 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const tween = Promise.race([
-      new Promise<void>((res) => { const to = this.iso.center(nx, ny); this.tweens.add({ targets: this.player, x: to.x, y: to.y + 2, duration: 170, onUpdate: () => this.player.setDepth(this.player.y - 1), onComplete: () => res() }); }),
+      new Promise<void>((res) => { const to = this.iso.center(nx, ny); this.tweens.add({ targets: this.player, x: to.x, y: to.y + 2, duration: 170,
+        onUpdate: (tw) => { this.player.setDepth(this.player.y - 1).setTexture(this.frameKey(dir, tw.progress > 0.15 && tw.progress < 0.75 ? 1 : 0)); },
+        onComplete: () => { this.player.setTexture(this.frameKey(dir, 0)); res(); } }); }),
       new Promise<void>((res) => setTimeout(res, 300)),
     ]);
     try {
@@ -258,6 +300,10 @@ export class WorldScene extends Phaser.Scene {
       this.scene.run('battle', { battle: b });
     }, 260);
   }
+}
+
+function nameStyle(color: string, size = 13): Phaser.Types.GameObjects.Text.TextStyle {
+  return { fontFamily: 'Nunito', fontSize: `${size}px`, fontStyle: '800', color, stroke: '#140b05', strokeThickness: 4 };
 }
 
 export async function refreshChar() {
