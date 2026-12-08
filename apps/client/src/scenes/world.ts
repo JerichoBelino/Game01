@@ -1,14 +1,12 @@
 import Phaser from 'phaser';
 import { api, ApiError, type BattleView, type Dir } from '../api';
-import { seedTiles, TILE_PAINTERS } from '../art/tiles';
+import { buildIsoWorld, houseProp, signProp, treeProp, TW, type IsoWorld, type Prop } from '../art/isoWorld';
 import { h, toast } from '../dom';
 import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen } from '../ui/panels';
 import { creatureTexture, npcTexture, playerTextures } from './tex';
 
-export const TILE = 48;
 const DIRS: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const NPC_GROUND: Record<string, string> = { W: 'G', A: 'G' };
 const TALKABLE = 'SwBENQWA';
 
 /** Shared HTML overlays for the world (dialog box, area tag, touch pad). */
@@ -78,37 +76,40 @@ export class WorldScene extends Phaser.Scene {
 
   init(data: { overlay: WorldOverlay }) { this.overlay = data.overlay; }
 
+  private iso!: IsoWorld;
+
   async create() {
     const m = store.data.map;
-    // ground: paint the whole map once into a single canvas texture
-    seedTiles(7);
-    const cv = document.createElement('canvas');
-    cv.width = m.width * TILE;
-    cv.height = m.height * TILE;
-    const g = cv.getContext('2d')!;
+    // ground: the whole isometric island painted once into one canvas texture
+    this.iso = buildIsoWorld(m);
+    if (this.textures.exists('map')) this.textures.remove('map');
+    this.textures.addCanvas('map', this.iso.ground);
+    this.add.image(0, 0, 'map').setOrigin(0).setDepth(-1000);
+
+    // props stand on their tiles and sort by screen y, so the player walks behind and in front of them
+    const place = (key: string, prop: Prop, x: number, y: number, depthY?: number) => {
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, prop.canvas);
+      return this.add.image(x, y, key).setOrigin(prop.ax / prop.canvas.width, prop.ay / prop.canvas.height).setDepth(depthY ?? y);
+    };
     for (let y = 0; y < m.height; y++) {
       for (let x = 0; x < m.width; x++) {
-        let t = m.tiles[y][x];
-        if (t === 'B') t = m.tiles[y - 1]?.[x] === 'B' ? 'Bwall' : 'Broof';
-        else if (!TILE_PAINTERS[t]) t = NPC_GROUND[t] ?? '.';
-        g.save();
-        g.translate(x * TILE, y * TILE);
-        TILE_PAINTERS[t](g, TILE);
-        g.restore();
+        const t = m.tiles[y][x];
+        const c = this.iso.center(x, y);
+        if (t === 'T') {
+          const dark = x >= 26 && y <= 9;
+          const v = (x * 7 + y * 13) % 3;
+          place(`tree-${dark ? 'd' : 'l'}${v}`, treeProp(dark, v), c.x, c.y + 4);
+        } else if (t === 'S') place('sign', signProp(), c.x, c.y + 4);
       }
     }
-    if (this.textures.exists('map')) this.textures.remove('map');
-    this.textures.addCanvas('map', cv);
-    this.add.image(0, 0, 'map').setOrigin(0);
-
+    for (const hs of this.iso.houses) {
+      const foot = this.iso.center(hs.x + hs.w - 0.5, hs.y + hs.h - 0.5); // bottom corner of the footprint
+      place(`house-${hs.w}x${hs.h}`, houseProp(hs.w, hs.h), foot.x, foot.y, foot.y - 2);
+    }
     for (const n of m.npcs) {
-      if (n.char === 'A') {
-        const key = await creatureTexture(this, 'aurelion', true, 96);
-        this.add.image(n.x * TILE + TILE / 2, n.y * TILE + TILE, key).setOrigin(0.5, 0.92).setDisplaySize(TILE * 1.6, TILE * 1.6).setDepth(n.y);
-        this.add.text(n.x * TILE + TILE / 2, n.y * TILE - TILE * 0.7, '!', { fontFamily: 'Cinzel', fontSize: '20px', color: '#f5d98c', stroke: '#2a1a10', strokeThickness: 4 }).setOrigin(0.5).setDepth(50);
-      } else {
-        this.add.image(n.x * TILE, n.y * TILE, npcTexture(this, n.char)).setOrigin(0).setDepth(n.y);
-      }
+      if (n.char === 'A') continue;
+      const c = this.iso.center(n.x, n.y);
+      this.add.image(c.x, c.y + 2, npcTexture(this, n.char)).setOrigin(0.5, 0.93).setDepth(c.y);
     }
 
     this.makePlayerLook();
@@ -116,10 +117,11 @@ export class WorldScene extends Phaser.Scene {
     this.px = c.x;
     this.py = c.y;
     this.facing = c.facing ?? 'down';
-    this.player = this.add.image(this.px * TILE, this.py * TILE, `pl-${this.facing}`).setOrigin(0).setDepth(this.py + 0.5);
-    this.cameras.main.setBounds(0, 0, m.width * TILE, m.height * TILE);
-    this.cameras.main.startFollow(this.player, true, 0.2, 0.2, -TILE / 2, -TILE / 2);
-    this.cameras.main.setBackgroundColor('#1a0f08');
+    const p0 = this.iso.center(c.x, c.y);
+    this.player = this.add.image(p0.x, p0.y + 2, `pl-${this.facing}`).setOrigin(0.5, 0.93).setDepth(p0.y + 1);
+    this.cameras.main.setBounds(0, -120, this.iso.width, this.iso.height + 120);
+    this.cameras.main.startFollow(this.player, true, 0.2, 0.2, 0, 20);
+    this.cameras.main.setBackgroundColor('#2a4a5e');
     this.overlay.setArea(c.area);
 
     const kb = this.input.keyboard!;
@@ -134,6 +136,15 @@ export class WorldScene extends Phaser.Scene {
     this.events.on(Phaser.Scenes.Events.WAKE, () => this.syncFromStore());
     const off = store.onChange(() => this.makePlayerLook());
     this.events.once(Phaser.Scenes.Events.DESTROY, off);
+
+    // the legendary in the thicket (async art load last, so nothing above waits on it)
+    const a = m.npcs.find((n) => n.char === 'A');
+    if (a) {
+      const key = await creatureTexture(this, 'aurelion', true, 128);
+      const ac = this.iso.center(a.x, a.y);
+      this.add.image(ac.x, ac.y + 4, key).setOrigin(0.5, 0.9).setDisplaySize(TW * 1.5, TW * 1.5).setDepth(ac.y);
+      this.add.text(ac.x, ac.y - TW * 1.3, '!', { fontFamily: 'Cinzel', fontSize: '22px', color: '#f5d98c', stroke: '#2a1a10', strokeThickness: 4 }).setOrigin(0.5).setDepth(100000);
+    }
   }
 
   /** Re-place the player from the server state (after a battle, a loss teleports you home). */
@@ -142,7 +153,8 @@ export class WorldScene extends Phaser.Scene {
     if (!c || !this.player) return;
     this.px = c.x;
     this.py = c.y;
-    this.player.setPosition(c.x * TILE, c.y * TILE).setDepth(c.y + 0.5);
+    const p = this.iso.center(c.x, c.y);
+    this.player.setPosition(p.x, p.y + 2).setDepth(p.y + 1);
     this.overlay.setArea(c.area);
     this.overlay.show(true);
     this.moving = false;
@@ -188,15 +200,14 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const tween = Promise.race([
-      new Promise<void>((res) => this.tweens.add({ targets: this.player, x: nx * TILE, y: ny * TILE, duration: 150, onComplete: () => res() })),
+      new Promise<void>((res) => { const to = this.iso.center(nx, ny); this.tweens.add({ targets: this.player, x: to.x, y: to.y + 2, duration: 170, onUpdate: () => this.player.setDepth(this.player.y - 1), onComplete: () => res() }); }),
       new Promise<void>((res) => setTimeout(res, 300)),
     ]);
-    this.player.setDepth(ny + 0.5);
     try {
       const [r] = await Promise.all([api.step(dir), tween]);
       this.px = r.x;
       this.py = r.y;
-      if (r.x !== nx || r.y !== ny) this.player.setPosition(r.x * TILE, r.y * TILE);
+      if (r.x !== nx || r.y !== ny) { const p = this.iso.center(r.x, r.y); this.player.setPosition(p.x, p.y + 2).setDepth(p.y + 1); }
       this.overlay.setArea(r.area);
       if (r.refresh) void refreshChar();
       if (r.battle) { this.startBattle(r.battle); return; }
