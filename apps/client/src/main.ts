@@ -3,7 +3,7 @@ import type { ClassId } from '@wildbond/shared';
 import './styles/theme.css';
 import { api, ApiError } from './api';
 import { portraitSvg } from './art/portrait';
-import { bar, clear, h, svg } from './dom';
+import { clear, h, svg } from './dom';
 import { store } from './store';
 import { BattleScene } from './scenes/battle';
 import { WorldOverlay, WorldScene } from './scenes/world';
@@ -14,6 +14,7 @@ import { ChatBox } from './ui/chat';
 import { socialHooks } from './ui/social';
 import { EventBanner, watchAchievements } from './ui/live';
 import { refreshDrawer } from './ui/panels';
+import { icon } from './ui/icons';
 
 const root = document.getElementById('app')!;
 let game: Phaser.Game | null = null;
@@ -49,39 +50,47 @@ async function startGame() {
   clear(root);
   const stage = h('div', { class: 'stage' });
   const hud = h('header', { class: 'hud' });
-  root.append(h('div', { class: 'game' }, hud, stage));
+  root.append(h('div', { class: 'game' }, stage, hud));
   initPanels(stage);
 
   const navBtns = new Map<DrawerKind, HTMLButtonElement>();
-  const nav = h('nav', { 'aria-label': 'Panels' }, ...NAV.map(([k, label, key]) => {
-    const b = h('button', { 'aria-pressed': 'false', onclick: () => toggleDrawer(k) }, label, h('kbd', {}, key));
+  const dockBtn = (name: string, label: string, key: string | null, onclick: () => void) =>
+    h('button', { class: 'dk', title: key ? `${label} (${key})` : label, 'aria-label': label, onclick },
+      h('span', { class: 'dk-orb' }, icon(name)), h('span', { class: 'dk-label' }, label), key ? h('kbd', {}, key) : '');
+  const nav = h('nav', { class: 'dock', 'aria-label': 'Panels' }, ...NAV.map(([k, label, key]) => {
+    const b = dockBtn(k, label, key, () => toggleDrawer(k)) as HTMLButtonElement;
+    b.setAttribute('aria-pressed', 'false');
     navBtns.set(k, b);
     return b;
-  }), h('button', { onclick: logout }, 'Log out'));
+  }), dockBtn('logout', 'Log out', null, logout));
   watchDrawer((k) => navBtns.forEach((b, key) => b.setAttribute('aria-pressed', String(key === k))));
   // a dot on Social when a friend request or trade is waiting for an answer
   const socialBadge = h('span', { class: 'badge', hidden: true });
-  navBtns.get('social')!.append(socialBadge);
+  navBtns.get('social')!.querySelector('.dk-orb')!.append(socialBadge);
   net.on('social', () => { const n = net.pending(); socialBadge.hidden = !n; socialBadge.textContent = String(n); });
 
+  const pct = (a: number, b: number) => `${Math.max(0, Math.min(100, (a / Math.max(1, b)) * 100))}%`;
+  const meter = (kind: string, cur: number, max: number, text: string) =>
+    h('div', { class: `pm ${kind}` }, h('i', { style: `width:${pct(cur, max)}` }), h('span', {}, text));
+  const coin = (name: string, title: string, v: number | string) => h('span', { title }, icon(name), String(v));
   const renderHud = () => {
     const c = store.char!;
     const keep = nav;
     clear(hud);
     hud.append(
-      h('div', { class: 'pf', 'aria-hidden': 'true' }, svg(portraitSvg(c.appearance, c.classId as ClassId, 52))),
-      h('div', { class: 'who' },
-        h('b', {}, c.name, ' ', h('small', { class: 'muted', style: 'font:800 12px Nunito' }, `Lv ${c.level} ${c.className}`)),
-        h('div', { class: 'bars' },
-          'HP', bar('hp', c.hp, c.stats.hp), h('span', { class: 'num' }, `${c.hp}/${c.stats.hp}`),
-          'MP', bar('mp', c.mp, c.stats.mp), h('span', { class: 'num' }, `${c.mp}/${c.stats.mp}`),
-          'XP', bar('xp', c.xp, c.xpToNext || 1), h('span', { class: 'num' }, `${c.xp}/${c.xpToNext || '—'}`))),
+      h('div', { class: 'plate' },
+        h('div', { class: 'pf', 'aria-hidden': 'true' }, svg(portraitSvg(c.appearance, c.classId as ClassId, 72)), h('b', { class: 'lv' }, String(c.level))),
+        h('div', { class: 'who' },
+          h('div', { class: 'nm' }, h('b', {}, c.name), h('small', {}, c.className)),
+          meter('hp', c.hp, c.stats.hp, `${c.hp} / ${c.stats.hp}`),
+          meter('mp', c.mp, c.stats.mp, `${c.mp} / ${c.stats.mp}`),
+          h('div', { class: 'pm xp', title: `XP ${c.xp}/${c.xpToNext || '—'}` }, h('i', { style: `width:${pct(c.xp, c.xpToNext || 1)}` })))),
       h('div', { class: 'res' },
-        h('span', { title: 'Gold' }, `🪙 ${c.wallet.gold ?? 0}`),
-        h('span', { title: 'Gems' }, `💎 ${c.wallet.gems ?? 0}`),
-        h('span', { title: 'Bond Seals' }, `◎ ${c.counts.bond_seal ?? 0}`),
-        h('span', { title: 'Healing Draughts' }, `✚ ${c.counts.potion ?? 0}`),
-        h('span', { title: 'Team' }, `🐾 ${c.team.filter((p) => p.hp > 0).length}/${c.team.length}`)),
+        coin('gold', 'Gold', c.wallet.gold ?? 0),
+        coin('gems', 'Gems', c.wallet.gems ?? 0),
+        coin('seal', 'Bond Seals', c.counts.bond_seal ?? 0),
+        coin('potion', 'Healing Draughts', c.counts.potion ?? 0),
+        coin('team', 'Team ready', `${c.team.filter((p) => p.hp > 0).length}/${c.team.length}`)),
       keep);
   };
   renderHud();

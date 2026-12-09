@@ -235,7 +235,7 @@ export class WorldScene extends Phaser.Scene {
       if (!shade.active) return;
       shade.setSize(this.scale.width, this.scale.height);
       const hr = new Date().getHours() + new Date().getMinutes() / 60;
-      const [color, alpha] = hr < 5 || hr >= 20.5 ? [0x0b1a4a, 0.38] : hr < 7 ? [0xff9a5a, 0.16] : hr >= 18 ? [0xff7a3a, hr >= 19.5 ? 0.24 : 0.14] : [0x000000, 0];
+      const [color, alpha] = hr < 5 || hr >= 20.5 ? [0x1a2a5a, 0.18] : hr < 7 ? [0xff9a5a, 0.1] : hr >= 18 ? [0xff7a3a, hr >= 19.5 ? 0.14 : 0.08] : [0x000000, 0];
       shade.setFillStyle(color, alpha);
     };
     apply();

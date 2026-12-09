@@ -24,7 +24,7 @@ let sd = 3;
 const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
 
 const GROUND_OF: Record<string, string> = { T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', K: '.', D: '.', W: 'G', A: 'G', O: '.', C: '.', F: '.', P: 'd', Y: 'p' };
-const TUFTS: Record<string, [string, string, number]> = { g: ['#3d8b32', '#6cc451', 9], h: ['#2f7a2c', '#5bb043', 11], G: ['#1d4d33', '#3a7a4e', 11], k: ['#8a9a46', '#c4c46a', 12] };
+const TUFTS: Record<string, [string, string, number]> = { g: ['#3a6420', '#6a9a3a', 11], h: ['#3a5e1e', '#8aa848', 13], G: ['#16301a', '#2f5a36', 13], k: ['#7a7a3a', '#b8b06a', 12] };
 
 export function buildIsoWorld(m: MapLike): IsoWorld {
   const W = m.width, H = m.height;
@@ -46,12 +46,12 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
   for (let x = 0; x < W; x++) {
     const t = top(x, H - 1);
     const l = { x: t.x - TW / 2, y: t.y + TH / 2 }, b = { x: t.x, y: t.y + TH };
-    quad(g, l, b, CLIFF, '#6b4a2a', '#5a3d22');
+    quad(g, l, b, CLIFF, '#4a3622', '#33251a');
   }
   for (let y = 0; y < H; y++) {
     const t = top(W - 1, y);
     const b = { x: t.x, y: t.y + TH }, r = { x: t.x + TW / 2, y: t.y + TH / 2 };
-    quad(g, b, r, CLIFF, '#8a6a3c', '#75582f');
+    quad(g, b, r, CLIFF, '#5e4630', '#46331f');
   }
 
   // ground diamonds: the square tile painters, projected onto each diamond
@@ -90,11 +90,50 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
   // healing spring basin, drawn flat in screen space
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m.tiles[y][x] === 'H') {
     const c = center(x, y);
-    ell(g, c.x, c.y + 3, TW * 0.42, TH * 0.42, '#7d848c');
-    ell(g, c.x, c.y, TW * 0.4, TH * 0.38, '#c5cbd1');
-    ell(g, c.x, c.y + 1, TW * 0.31, TH * 0.27, '#4fd0e0');
-    ell(g, c.x - 6, c.y - 2, TW * 0.1, TH * 0.06, '#e6fdff');
+    ell(g, c.x, c.y + 4, TW * 0.44, TH * 0.44, 'rgba(0,0,0,.35)');
+    ell(g, c.x, c.y + 2, TW * 0.42, TH * 0.42, '#5e5a52');
+    ell(g, c.x, c.y, TW * 0.4, TH * 0.38, '#9a9488');
+    const wg = g.createRadialGradient(c.x - 6, c.y - 2, 1, c.x, c.y, TW * 0.32);
+    wg.addColorStop(0, '#9af0ff'); wg.addColorStop(0.5, '#3ab0c8'); wg.addColorStop(1, '#1a6a80');
+    g.fillStyle = wg; g.beginPath(); g.ellipse(c.x, c.y + 1, TW * 0.31, TH * 0.27, 0, 0, 7); g.fill();
+    ell(g, c.x - 6, c.y - 2, TW * 0.1, TH * 0.05, 'rgba(230,253,255,.8)');
   }
+
+  // grass creeping over the edges of cobbled paths
+  const isPath = (x: number, y: number) => m.tiles[y]?.[x] === ',';
+  g.lineCap = 'round';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!isPath(x, y)) continue;
+    const t = top(x, y);
+    const corners = [t, { x: t.x + TW / 2, y: t.y + TH / 2 }, { x: t.x, y: t.y + TH }, { x: t.x - TW / 2, y: t.y + TH / 2 }];
+    const sides: [number, number, number, number][] = [[0, 1, x, y - 1], [1, 2, x + 1, y], [2, 3, x, y + 1], [3, 0, x - 1, y]];
+    for (const [i, j, nx, ny] of sides) {
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H || isPath(nx, ny)) continue;
+      const A = corners[i], B = corners[j];
+      for (let k = 0; k < 9; k++) {
+        const u = rnd(), px = A.x + (B.x - A.x) * u, py = A.y + (B.y - A.y) * u;
+        const ix = (t.x - px) * 0.12, iy = (t.y + TH / 2 - py) * 0.12;
+        g.strokeStyle = ['#4e7a2c', '#5f8c38', '#3f6a22'][k % 3]; g.lineWidth = 1.3;
+        g.beginPath(); g.moveTo(px - ix, py - iy); g.lineTo(px + ix * (1 + rnd()), py + iy * (1 + rnd()) - 3); g.stroke();
+      }
+    }
+  }
+  // soft light and shade blotches across the whole island, so tiles never read as a grid
+  g.save();
+  g.beginPath();
+  const c0 = top(0, 0), c1 = top(W, 0), c2 = top(W, H), c3 = top(0, H);
+  g.moveTo(c0.x, c0.y); g.lineTo(c1.x, c1.y); g.lineTo(c2.x, c2.y); g.lineTo(c3.x, c3.y); g.closePath(); g.clip();
+  for (let i = 0; i < (W * H) / 6; i++) {
+    const p = top(rnd() * W, rnd() * H), r = TW * (0.8 + rnd() * 2);
+    const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+    const dark = rnd() < 0.55;
+    gr.addColorStop(0, dark ? 'rgba(20,30,10,.16)' : 'rgba(255,240,190,.08)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+  }
+  const lg = g.createLinearGradient(c3.x, c0.y, c1.x, c2.y);
+  lg.addColorStop(0, 'rgba(255,230,170,.08)'); lg.addColorStop(1, 'rgba(10,20,30,.18)');
+  g.fillStyle = lg; g.fillRect(0, 0, width, height);
+  g.restore();
 
   // cottages: each block of 'B' tiles becomes one building
   const houses: IsoWorld['houses'] = [];
@@ -109,92 +148,175 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
 }
 
 function quad(g: G, a: { x: number; y: number }, b: { x: number; y: number }, d: number, c1: string, c2: string) {
-  g.fillStyle = c1;
+  // earthen cliff face: gradient, rock strata, then a grassy lip with blades hanging over
+  const gr = g.createLinearGradient(0, Math.min(a.y, b.y), 0, Math.max(a.y, b.y) + d);
+  gr.addColorStop(0, c1); gr.addColorStop(1, '#140d08');
+  g.fillStyle = gr;
   g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(b.x, b.y + d); g.lineTo(a.x, a.y + d); g.closePath(); g.fill();
-  g.fillStyle = c2;
-  g.beginPath(); g.moveTo(a.x, a.y + d * 0.55); g.lineTo(b.x, b.y + d * 0.55); g.lineTo(b.x, b.y + d * 0.62); g.lineTo(a.x, a.y + d * 0.62); g.closePath(); g.fill();
-  g.fillStyle = '#4f9a3a';
+  g.strokeStyle = c2; g.lineWidth = 1.5;
+  for (const k of [0.35, 0.6, 0.82]) { g.beginPath(); g.moveTo(a.x, a.y + d * k + (rnd() - 0.5) * 3); g.lineTo(b.x, b.y + d * k + (rnd() - 0.5) * 3); g.stroke(); }
+  for (let i = 0; i < 3; i++) {
+    const k = rnd(), x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k + d * (0.3 + rnd() * 0.5);
+    g.fillStyle = 'rgba(120,100,80,.35)'; g.beginPath(); g.ellipse(x, y, 4 + rnd() * 4, 2 + rnd() * 2, 0, 0, 7); g.fill();
+  }
+  g.fillStyle = '#3d6424';
   g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(b.x, b.y + 4); g.lineTo(a.x, a.y + 4); g.closePath(); g.fill();
+  g.lineCap = 'round';
+  for (let i = 0; i < 14; i++) {
+    const k = rnd(), x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k + 3;
+    g.strokeStyle = ['#4f7a2c', '#3a6020', '#6a9438'][i % 3]; g.lineWidth = 1.3;
+    g.beginPath(); g.moveTo(x, y - 2); g.lineTo(x + (rnd() - 0.5) * 4, y + 4 + rnd() * 6); g.stroke();
+  }
 }
 function ell(g: G, x: number, y: number, rx: number, ry: number, c: string) {
   g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill();
 }
 function tuft(g: G, x: number, y: number, h: number, a: string, b: string) {
-  g.fillStyle = a;
-  for (const i of [-1, 0, 1]) { g.beginPath(); g.moveTo(x + i * h * 0.22 - h * 0.1, y); g.lineTo(x + i * h * 0.45, y - h * (i ? 0.8 : 1)); g.lineTo(x + i * h * 0.22 + h * 0.1, y); g.fill(); }
-  g.fillStyle = b;
-  g.beginPath(); g.moveTo(x - h * 0.05, y); g.lineTo(x + h * 0.08, y - h * 0.75); g.lineTo(x + h * 0.12, y); g.fill();
+  g.lineCap = 'round';
+  for (let i = 0; i < 7; i++) {
+    const dx = (i - 3) * h * 0.09, lean = (i - 3) * h * 0.12 + (rnd() - 0.5) * h * 0.2;
+    g.strokeStyle = i % 2 ? a : b; g.lineWidth = 1.2 + rnd() * 0.6;
+    g.beginPath(); g.moveTo(x + dx, y); g.quadraticCurveTo(x + dx + lean * 0.3, y - h * 0.6, x + dx + lean, y - h * (0.75 + rnd() * 0.35)); g.stroke();
+  }
 }
 
 // ------------------------------------------------------------------ props (each returns a canvas + its foot anchor)
 export interface Prop { canvas: HTMLCanvasElement; ax: number; ay: number }
 
 export function treeProp(dark: boolean, variant: number): Prop {
-  const w = 76, h = 108, ax = 38, ay = 98;
+  const w = 96, h = 130, ax = 48, ay = 118;
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const g = cv.getContext('2d')!;
-  ell(g, ax + 4, ay, 26, 10, 'rgba(0,0,0,.25)');
-  g.fillStyle = dark ? '#4a3222' : '#7a4e2a';
-  g.fillRect(ax - 5, ay - 34, 10, 34);
-  const [c1, c2, c3] = dark ? ['#143826', '#1f4d33', '#2f6a45'] : [['#2c6633', '#3d8a3e', '#69ad4e'], ['#2f6a2a', '#45923a', '#7cbd55'], ['#285e3a', '#3a8048', '#5fa85a']][variant % 3];
-  const s = 1 + (variant % 2) * 0.08;
-  ell(g, ax, ay - 52 * s, 30 * s, 30 * s, c1);
-  ell(g, ax - 12, ay - 48 * s, 18 * s, 16 * s, c1);
-  ell(g, ax + 12, ay - 46 * s, 18 * s, 16 * s, c1);
-  ell(g, ax - 6, ay - 60 * s, 22 * s, 20 * s, c2);
-  ell(g, ax - 11, ay - 68 * s, 10 * s, 8 * s, c3);
+  let ts = 17 + variant * 31 + (dark ? 7 : 0);
+  const r = () => (ts = (ts * 16807) % 2147483647) / 2147483647;
+  // ground shadow
+  const sh = g.createRadialGradient(ax + 6, ay, 0, ax + 6, ay, 34);
+  sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = sh; g.beginPath(); g.ellipse(ax + 6, ay, 34, 12, 0, 0, 7); g.fill();
+  // trunk with roots and bark
+  const tg = g.createLinearGradient(ax - 7, 0, ax + 7, 0);
+  tg.addColorStop(0, dark ? '#4a3a2e' : '#7a5636'); tg.addColorStop(1, dark ? '#1e1610' : '#36230f');
+  g.fillStyle = tg;
+  g.beginPath(); g.moveTo(ax - 12, ay); g.quadraticCurveTo(ax - 6, ay - 6, ax - 6, ay - 22); g.lineTo(ax - 5, ay - 46); g.lineTo(ax + 5, ay - 46); g.lineTo(ax + 6, ay - 22); g.quadraticCurveTo(ax + 6, ay - 6, ax + 13, ay); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1;
+  for (let i = 0; i < 4; i++) { const x = ax - 4 + i * 2.6; g.beginPath(); g.moveTo(x, ay - 4); g.lineTo(x + (r() - 0.5) * 2, ay - 40); g.stroke(); }
+  // foliage: many clustered leaf masses, darker underneath, lit from the upper left
+  const [d0, d1, d2, d3] = dark ? ['#0e2416', '#173a22', '#24502f', '#3a6a40']
+    : [['#1f3d18', '#2f5a22', '#4a7a2e', '#7aa448'], ['#243f16', '#365e1e', '#55822e', '#8aac4a'], ['#1c3a22', '#2c5530', '#457a40', '#72a05a']][variant % 3];
+  const sc = 1 + (variant % 2) * 0.08;
+  const blobs: [number, number, number][] = [];
+  for (let i = 0; i < 16; i++) {
+    const a = r() * Math.PI * 2, d = r() * 26 * sc;
+    blobs.push([ax + Math.cos(a) * d, ay - 70 * sc + Math.sin(a) * d * 0.75, (14 + r() * 10) * sc]);
+  }
+  blobs.sort((p, q) => q[1] - p[1]);
+  for (const [x, y, rad] of blobs) { g.fillStyle = d0; g.beginPath(); g.arc(x + 2, y + 4, rad, 0, 7); g.fill(); }
+  for (const [x, y, rad] of blobs) {
+    const lg = g.createRadialGradient(x - rad * 0.4, y - rad * 0.5, 1, x, y, rad);
+    lg.addColorStop(0, d3); lg.addColorStop(0.45, d2); lg.addColorStop(1, d1);
+    g.fillStyle = lg; g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill();
+  }
+  // leaf speckles and a few highlight flecks
+  for (let i = 0; i < 70; i++) {
+    const [x, y, rad] = blobs[Math.floor(r() * blobs.length)];
+    const a = r() * 7, d = r() * rad;
+    g.fillStyle = r() < 0.6 ? 'rgba(0,0,0,.18)' : d3;
+    g.beginPath(); g.ellipse(x + Math.cos(a) * d, y + Math.sin(a) * d, 2.2, 1.3, a, 0, 7); g.fill();
+  }
   return { canvas: cv, ax, ay };
 }
 
-/** A cottage covering w×h tiles. Anchor = the footprint's bottom corner. */
+/** A timber-framed cottage covering w×h tiles: stone footing, plaster walls, shingled roof. Anchor = footprint bottom corner. */
 export function houseProp(w: number, h: number): Prop {
-  const wallH = 46, roofH = 44, over = 6;
-  const cw = ((w + h) * TW) / 2 + over * 2, ch = ((w + h) * TH) / 2 + wallH + roofH + over;
+  const wallH = 50, roofH = 52, over = 10, foot = 8;
+  const cw = ((w + h) * TW) / 2 + over * 2 + 10, ch = ((w + h) * TH) / 2 + wallH + roofH + over + 20;
   const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
   const g = cv.getContext('2d')!;
-  const fx = over + (h * TW) / 2, fy = wallH + roofH; // footprint top corner
+  const fx = over + 5 + (h * TW) / 2, fy = wallH + roofH + 16;
   const T = { x: fx, y: fy }, R = { x: fx + (w * TW) / 2, y: fy + (w * TH) / 2 }, B = { x: fx + ((w - h) * TW) / 2, y: fy + ((w + h) * TH) / 2 }, L = { x: fx - (h * TW) / 2, y: fy + (h * TH) / 2 };
-  const up = (p: { x: number; y: number }, d: number) => ({ x: p.x, y: p.y - d });
-  const poly = (c: string, ...pts: { x: number; y: number }[]) => { g.fillStyle = c; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath(); g.fill(); };
-  poly('rgba(0,0,0,.22)', { x: L.x + 6, y: L.y + 4 }, { x: B.x + 6, y: B.y + 4 }, { x: R.x + 10, y: R.y + 4 }, R, B, L);
-  // walls
-  poly('#e8d4ae', L, B, up(B, wallH), up(L, wallH));
-  poly('#d2b98c', B, R, up(R, wallH), up(B, wallH));
-  // timber beams
-  g.strokeStyle = '#7a4e2a'; g.lineWidth = 3;
+  type Pt = { x: number; y: number };
+  const up = (p: Pt, d: number) => ({ x: p.x, y: p.y - d });
+  const lerp = (a: Pt, b: Pt, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+  const poly = (c: string | CanvasGradient, ...pts: Pt[]) => { g.fillStyle = c; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath(); g.fill(); };
+  const line = (c: string, wd: number, a: Pt, b: Pt) => { g.strokeStyle = c; g.lineWidth = wd; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); };
+  // shadow on the ground
+  g.save(); g.filter = 'blur(4px)';
+  poly('rgba(0,0,0,.4)', { x: L.x + 6, y: L.y + 6 }, { x: B.x + 10, y: B.y + 6 }, { x: R.x + 18, y: R.y + 4 }, R, B, L);
+  g.restore();
+  // stone footing
+  poly('#5a544a', L, B, up(B, foot), up(L, foot));
+  poly('#45403a', B, R, up(R, foot), up(B, foot));
+  for (const [a, b] of [[L, B], [B, R]] as const) for (let k = 0.08; k < 1; k += 0.16) { const p = lerp(a, b, k); line('rgba(0,0,0,.35)', 1, up(p, 0), up(p, foot)); }
+  // plaster walls with gradient (left face lit, right face shaded)
+  const lw = g.createLinearGradient(L.x, 0, B.x, 0); lw.addColorStop(0, '#efe0bf'); lw.addColorStop(1, '#d6c29a');
+  const rw = g.createLinearGradient(B.x, 0, R.x, 0); rw.addColorStop(0, '#b8a27a'); rw.addColorStop(1, '#9a8660');
+  poly(lw, up(L, foot), up(B, foot), up(B, wallH), up(L, wallH));
+  poly(rw, up(B, foot), up(R, foot), up(R, wallH), up(B, wallH));
+  // timber frame: posts, rails and cross braces
   for (const [a, b] of [[L, B], [B, R]] as const) {
-    g.beginPath(); g.moveTo(a.x, a.y - wallH * 0.98); g.lineTo(b.x, b.y - wallH * 0.98); g.stroke();
-    g.beginPath(); g.moveTo(a.x, a.y - 2); g.lineTo(b.x, b.y - 2); g.stroke();
+    line('#4a2e18', 3.2, up(a, wallH - 1), up(b, wallH - 1));
+    line('#4a2e18', 3, up(a, foot + 1), up(b, foot + 1));
+    line('#4a2e18', 2.4, up(a, wallH * 0.55), up(b, wallH * 0.55));
+    const n = Math.max(2, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 34));
+    for (let i = 0; i <= n; i++) line('#4a2e18', 3, up(lerp(a, b, i / n), foot), up(lerp(a, b, i / n), wallH));
+    for (let i = 0; i < n; i++) if (i % 2 === 0) line('#5a381e', 2, up(lerp(a, b, i / n), wallH * 0.55), up(lerp(a, b, (i + 1) / n), wallH - 2));
   }
-  g.beginPath(); g.moveTo(B.x, B.y); g.lineTo(B.x, B.y - wallH); g.stroke();
-  // door on the left face, windows on both
-  const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
-  const d1 = lerp(L, B, 0.42), d2 = lerp(L, B, 0.62);
-  poly('#6b3f1e', d1, d2, up(d2, 28), up(d1, 28));
-  g.fillStyle = '#e2b85c'; g.beginPath(); g.arc(d2.x - 4, d2.y - 13, 1.8, 0, 7); g.fill();
-  for (const [a, b, k1, k2] of [[L, B, 0.12, 0.3], [B, R, 0.2, 0.42], [B, R, 0.58, 0.8]] as const) {
+  // windows: frame, warm glow, mullions and shutters
+  for (const [a, b, k1, k2] of [[L, B, 0.12, 0.3], [B, R, 0.18, 0.38], [B, R, 0.6, 0.8]] as const) {
     const p1 = lerp(a, b, k1), p2 = lerp(a, b, k2);
-    poly('#4a2f1c', up(p1, 20), up(p2, 20), up(p2, 36), up(p1, 36));
-    poly('#8fd0f2', up(p1, 22), up(p2, 22), up(p2, 34), up(p1, 34));
+    poly('#3a2414', up(p1, 18), up(p2, 18), up(p2, 38), up(p1, 38));
+    const wg = g.createLinearGradient(0, p1.y - 36, 0, p1.y - 20); wg.addColorStop(0, '#ffe7a0'); wg.addColorStop(1, '#d88a2a');
+    poly(wg, up(lerp(p1, p2, 0.1), 20), up(lerp(p1, p2, 0.9), 20), up(lerp(p1, p2, 0.9), 36), up(lerp(p1, p2, 0.1), 36));
+    line('#3a2414', 1.4, up(lerp(p1, p2, 0.5), 20), up(lerp(p1, p2, 0.5), 36));
+    line('#3a2414', 1.4, up(lerp(p1, p2, 0.1), 28), up(lerp(p1, p2, 0.9), 28));
+    poly('#6a3a22', up(lerp(p1, p2, -0.35), 17), up(lerp(p1, p2, -0.02), 17), up(lerp(p1, p2, -0.02), 39), up(lerp(p1, p2, -0.35), 39));
+    poly('#6a3a22', up(lerp(p1, p2, 1.02), 17), up(lerp(p1, p2, 1.35), 17), up(lerp(p1, p2, 1.35), 39), up(lerp(p1, p2, 1.02), 39));
   }
-  // hipped roof with overhang
-  const o = (p: { x: number; y: number }, dx: number, dy: number) => ({ x: p.x + dx, y: p.y - wallH + dy });
+  // arched door with iron studs and a lantern
+  const d1 = lerp(L, B, 0.44), d2 = lerp(L, B, 0.66);
+  const dm = lerp(d1, d2, 0.5);
+  g.fillStyle = '#2a180c';
+  g.beginPath(); g.moveTo(d1.x, d1.y - foot); g.lineTo(d1.x, d1.y - 30); g.quadraticCurveTo(dm.x, dm.y - 44, d2.x, d2.y - 30); g.lineTo(d2.x, d2.y - foot); g.closePath(); g.fill();
+  const dg = g.createLinearGradient(d1.x, 0, d2.x, 0); dg.addColorStop(0, '#7a4a26'); dg.addColorStop(1, '#4a2c14');
+  g.fillStyle = dg;
+  g.beginPath(); g.moveTo(d1.x + 2, d1.y - foot); g.lineTo(d1.x + 2, d1.y - 29); g.quadraticCurveTo(dm.x, dm.y - 41, d2.x - 2, d2.y - 29); g.lineTo(d2.x - 2, d2.y - foot); g.closePath(); g.fill();
+  g.fillStyle = '#c9963c'; g.beginPath(); g.arc(d2.x - 5, d2.y - 20, 1.6, 0, 7); g.fill();
+  const lan = up(lerp(L, B, 0.76), 34);
+  const lgl = g.createRadialGradient(lan.x, lan.y, 0, lan.x, lan.y, 16); lgl.addColorStop(0, 'rgba(255,200,100,.7)'); lgl.addColorStop(1, 'rgba(255,200,100,0)');
+  g.fillStyle = lgl; g.fillRect(lan.x - 16, lan.y - 16, 32, 32);
+  g.fillStyle = '#2a1a0c'; g.fillRect(lan.x - 3, lan.y - 4, 6, 8); g.fillStyle = '#ffd27a'; g.fillRect(lan.x - 2, lan.y - 3, 4, 5);
+  // hipped roof with overhang: shingle rows on each face
+  const o = (p: Pt, dx: number, dy: number) => ({ x: p.x + dx, y: p.y - wallH + dy });
   const rT = o(T, 0, -over), rR = o(R, over * 1.6, 0), rB = o(B, 0, over), rL = o(L, -over * 1.6, 0);
   const apex = { x: (rT.x + rB.x) / 2, y: (rT.y + rB.y) / 2 - roofH };
-  poly('#a33c27', rL, rT, apex);
-  poly('#c4513a', rT, rR, apex);
-  poly('#b8452e', rL, rB, apex);
-  poly('#d96a4a', rB, rR, apex);
-  g.strokeStyle = 'rgba(80,20,10,.35)'; g.lineWidth = 1;
-  for (let k = 0.2; k < 1; k += 0.2) {
-    for (const [a, b] of [[rL, rB], [rB, rR]] as const) {
-      const p = lerp(a, b, k);
-      g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x + (apex.x - p.x) * 0.92, p.y + (apex.y - p.y) * 0.92); g.stroke();
+  const faces: [Pt, Pt, string, string][] = [[rL, rT, '#8a3a1c', '#5a220e'], [rT, rR, '#a2481f', '#6a2a10'], [rL, rB, '#c4622a', '#8a3a16'], [rB, rR, '#a84e22', '#6e2e10']];
+  for (const [a, b, c1, c2] of faces) {
+    const fg = g.createLinearGradient(apex.x, apex.y, (a.x + b.x) / 2, (a.y + b.y) / 2); fg.addColorStop(0, c2); fg.addColorStop(1, c1);
+    poly(fg, a, b, apex);
+    // scalloped shingle rows
+    g.save(); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(apex.x, apex.y); g.closePath(); g.clip();
+    for (let k = 0.1; k < 1; k += 0.1) {
+      const p = lerp(a, apex, k), q = lerp(b, apex, k);
+      const n = Math.max(4, Math.round(Math.hypot(q.x - p.x, q.y - p.y) / 7));
+      for (let i = 0; i < n; i++) {
+        const c = lerp(p, q, (i + (Math.round(k * 10) % 2 ? 0.5 : 0)) / n);
+        g.fillStyle = 'rgba(40,10,0,.32)'; g.beginPath(); g.ellipse(c.x, c.y + 1.5, 3.6, 2.4, 0, 0, Math.PI); g.fill();
+        g.fillStyle = 'rgba(255,190,130,.14)'; g.beginPath(); g.ellipse(c.x - 0.8, c.y - 0.4, 2.2, 1, 0, Math.PI, 0); g.fill();
+      }
     }
+    g.restore();
   }
-  // chimney
-  const cpt = lerp(rT, rR, 0.45);
-  poly('#8a5a3a', { x: cpt.x - 5, y: cpt.y - 18 }, { x: cpt.x + 5, y: cpt.y - 18 }, { x: cpt.x + 5, y: cpt.y + 2 }, { x: cpt.x - 5, y: cpt.y + 2 });
+  // ridge lines and eaves
+  g.lineCap = 'round';
+  for (const c of [rL, rT, rR, rB]) line('#3a1608', 2.4, c, apex);
+  line('#2a1208', 3, rL, rB); line('#2a1208', 3, rB, rR);
+  // stone chimney with a wisp of smoke
+  const cp = lerp(rT, rR, 0.42);
+  const cx = cp.x, cy = cp.y - 6;
+  poly('#6a645a', { x: cx - 7, y: cy - 30 }, { x: cx + 1, y: cy - 30 }, { x: cx + 1, y: cy + 8 }, { x: cx - 7, y: cy + 8 });
+  poly('#4a463e', { x: cx + 1, y: cy - 30 }, { x: cx + 7, y: cy - 28 }, { x: cx + 7, y: cy + 10 }, { x: cx + 1, y: cy + 8 });
+  poly('#3a3630', { x: cx - 8, y: cy - 32 }, { x: cx + 8, y: cy - 30 }, { x: cx + 8, y: cy - 27 }, { x: cx - 8, y: cy - 29 });
+  for (let i = 0; i < 3; i++) { const sg = g.createRadialGradient(cx + i * 3, cy - 38 - i * 7, 0, cx + i * 3, cy - 38 - i * 7, 7 + i * 2); sg.addColorStop(0, 'rgba(210,210,210,.35)'); sg.addColorStop(1, 'rgba(210,210,210,0)'); g.fillStyle = sg; g.fillRect(cx - 20, cy - 70, 50, 50); }
   return { canvas: cv, ax: B.x, ay: B.y };
 }
 
