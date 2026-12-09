@@ -87,7 +87,7 @@ async function completeQuest(tx: Tx, c: CharacterRow, def: QuestDef): Promise<st
     .where(and(eq(questProgress.characterId, c.id), eq(questProgress.questId, def.id), eq(questProgress.status, 'active'))).returning();
   if (!locked) throw new HttpError(409, 'Quest already handed in');
   const cx = applyXp(c.level, c.xp, r.xp, MAX_CHAR_LEVEL);
-  await tx.update(characters).set({ level: cx.level, xp: cx.xp, ...(r.title ? { title: r.title } : {}), updatedAt: sql`now()` }).where(eq(characters.id, c.id));
+  await tx.update(characters).set({ level: cx.level, xp: cx.xp, ...(r.title ? { title: r.title } : {}), ...(r.flag ? { flags: { ...c.flags, [r.flag]: true } } : {}), updatedAt: sql`now()` }).where(eq(characters.id, c.id));
   if (cx.gained) await healCharacter(tx, { ...c, level: cx.level });
   if (r.gold) await changeCurrency(tx, c.id, 'gold', r.gold, ref);
   for (const [itemId, qty] of r.items ?? []) await addItem(tx, c.id, itemId, qty, ref);

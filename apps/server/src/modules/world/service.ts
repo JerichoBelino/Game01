@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { areaName, BOSSES, findChar, getMap, isSolid, MAPS, randomSeed, Rng, tileAt, getSpecies, type MapDef } from '@wildbond/shared';
+import { areaName, BOSSES, BOSS_CORE, findChar, getMap, isSolid, MAPS, randomSeed, Rng, tileAt, getSpecies, type MapDef } from '@wildbond/shared';
 import type { Db, Tx } from '../../db/client.js';
 import { characterStats as statsT, characters } from '../../db/schema.js';
 import { HttpError } from '../../middleware/errors.js';
@@ -204,9 +204,9 @@ async function npcRole(tx: Tx, c: CharacterRow, npc: MapDef['npcs'][number], rem
   // bosses
   const boss = BOSSES[npc.bossId!];
   if (boss.requiresFlag && !c.flags[boss.requiresFlag]) {
-    return { npc: npc.name, lines: ['A wall of blinding light blocks the way. Perhaps the Warden knows how to pass.'] };
+    return { npc: npc.name, lines: [boss.id === 'tidewyrm' ? 'Something huge shifts beneath the reef, then sinks out of sight. The harbor folk may know more.' : 'A wall of blinding light blocks the way. Perhaps the Warden knows how to pass.'] };
   }
-  if (npc.bossId === 'aurelion' && c.flags.caught_aurelion) return { npc: npc.name, lines: ['Only warm sunlight remains here now.'] };
+  if (BOSS_CORE[boss.id] && c.flags[`caught_${boss.id}`]) return { npc: npc.name, lines: [boss.id === 'tidewyrm' ? 'The tidepool lies still and clear.' : 'Only warm sunlight remains here now.'] };
   const team = await teamOf(tx, c.id);
   if (!team.some((p) => p.hp > 0)) return { npc: npc.name, lines: ['Your team is too tired to fight. Rest at the spring first.'] };
   const b = await startBossBattle(tx, c, boss.id);

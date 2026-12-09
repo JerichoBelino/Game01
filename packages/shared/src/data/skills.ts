@@ -66,6 +66,10 @@ const RAW: Record<string, Omit<Skill, 'id'>> = {
   // Water
   splash_shot: d({ name: 'Splash Shot', element: 'water', kind: 'damage', target: 'enemy', power: 45, desc: 'A quick jet of water.' }),
   tide_lash: d({ name: 'Tide Lash', element: 'water', kind: 'damage', target: 'enemy', power: 70, accuracy: 95, cooldown: 2, effects: [{ status: 'spd_down', chance: 0.3, turns: 2 }], desc: 'A heavy wave; may slow.' }),
+  brine_spray: d({ name: 'Brine Spray', element: 'water', kind: 'damage', target: 'all_enemies', power: 40, accuracy: 95, cooldown: 2, effects: [{ status: 'def_down', chance: 0.2, turns: 2 }], desc: 'Stinging salt spray; may lower DEF.' }),
+  maelstrom: d({ name: 'Maelstrom', element: 'water', kind: 'damage', target: 'all_enemies', power: 75, accuracy: 85, cooldown: 4, effects: [{ status: 'spd_down', chance: 0.4, turns: 2 }], desc: 'A whirlpool swallows the field; may slow.' }),
+  jelly_sting: d({ name: 'Jelly Sting', element: 'lightning', kind: 'damage', target: 'enemy', power: 55, cooldown: 2, effects: [{ status: 'stun', chance: 0.2, turns: 1 }, { status: 'poison', chance: 0.3, turns: 3 }], desc: 'Charged tendrils; may stun or poison.' }),
+  coral_spike: d({ name: 'Coral Spike', element: 'earth', kind: 'damage', target: 'enemy', power: 65, accuracy: 95, cooldown: 2, effects: [{ status: 'bleed', chance: 0.35, turns: 3 }], desc: 'A jagged coral spear; may cause bleeding.' }),
   riptide: d({ name: 'Riptide', element: 'water', kind: 'damage', target: 'all_enemies', power: 50, accuracy: 90, cooldown: 3, desc: 'Drags every enemy under.' }),
   frost_bite: d({ name: 'Frost Bite', element: 'water', kind: 'damage', target: 'enemy', power: 55, accuracy: 90, cooldown: 3, effects: [{ status: 'freeze', chance: 0.3, turns: 1 }], desc: 'Freezing jaws; may freeze.' }),
   soothing_rain: d({ name: 'Soothing Rain', element: 'water', kind: 'heal', target: 'all_allies', power: 18, cooldown: 4, desc: 'Heals the team for 18% of max HP.' }),

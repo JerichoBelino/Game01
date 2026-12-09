@@ -71,13 +71,30 @@ export function creatureSvg(speciesId: string, opts: { flip?: boolean; size?: nu
   if (L.wings === 'moth') o += `<g fill="${c3}" opacity=".9"><ellipse cx="${hx - 22}" cy="${by - 4}" rx="20" ry="30" transform="rotate(-28 ${hx - 22} ${by - 4})"/><ellipse cx="${hx + 20}" cy="${by - 6}" rx="17" ry="27" transform="rotate(24 ${hx + 20} ${by - 6})" opacity=".75"/></g><g fill="#fff" opacity=".6"><circle cx="${hx - 28}" cy="${by - 14}" r="5"/><circle cx="${hx + 24}" cy="${by - 16}" r="4"/></g>`;
   if (L.wings === 'bird') o += `<path d="M${60 - bw * .2},${by - bh * .3} C${60 - bw - 18},${by - bh - 24} ${60 - bw - 26},${by - 4} ${60 - bw - 8},${by + 6} C${60 - bw},${by + 2} ${60 - bw * .4},${by + 2} ${60 - bw * .2},${by - bh * .3}Z" fill="${c3}"/><path d="M${60 - bw - 4},${by - 6} l-10,6 M${60 - bw - 2},${by - 14} l-12,2" stroke="${shade(c3, .3)}" stroke-width="2" stroke-linecap="round"/>`;
   if (L.wings === 'bat') o += `<path d="M${hx - 6},${by - bh * .6} L${hx - 52},${by - bh - 30} L${hx - 44},${by - 8} L${hx - 34},${by - 18} L${hx - 26},${by - 2} L${hx - 16},${by - 10}Z" fill="${shade(c3, -.2)}"/><path d="M${hx + 6},${by - bh * .6} L${hx + 46},${by - bh - 26} L${hx + 40},${by - 8} L${hx + 30},${by - 16} L${hx + 22},${by - 2}Z" fill="${shade(c3, -.35)}" opacity=".85"/>`;
-  o += tail(L.tail, 60 - bw + 4, by - 2, c1, c3, dk);
-  o += `<ellipse cx="${60 - bw * .5}" cy="106" rx="${bw * .28}" ry="5" fill="${dk}"/><ellipse cx="${60 + bw * .55}" cy="106" rx="${bw * .28}" ry="5" fill="${dk}"/>`;
-  o += `<ellipse cx="60" cy="${by}" rx="${bw}" ry="${bh}" fill="url(#${g})"/><ellipse cx="66" cy="${by + bh * .2}" rx="${bw * .55}" ry="${bh * .62}" fill="${c2}"/>`;
-  if (L.shell) o += `<path d="M${60 - bw * .95},${by + 2} C${60 - bw},${by - bh * 1.7} ${60 + bw * .7},${by - bh * 1.7} ${60 + bw * .55},${by - 2}Z" fill="${c3}"/><path d="M${60 - bw * .6},${by - bh * .5} q${bw * .4},-${bh * .7} ${bw * .9},0 M${60 - bw * .3},${by + 1} l${bw * .25},-${bh * .9}" stroke="${shade(c3, -.3)}" stroke-width="2" fill="none"/>`;
-  if (L.mark === 'stripe') o += [0, 1, 2].map((i) => `<path d="M${60 - bw * .75 + i * 7},${by - bh * .8} q-5,${bh * .5} 0,${bh * .9}" stroke="${dk}" stroke-width="3.5" fill="none" stroke-linecap="round"/>`).join('');
-  if (L.mark === 'spot') o += `<g fill="${c2}" opacity=".85"><circle cx="${60 - bw * .55}" cy="${by - bh * .3}" r="3.5"/><circle cx="${60 - bw * .3}" cy="${by - bh * .6}" r="2.6"/><circle cx="${60 - bw * .72}" cy="${by + bh * .1}" r="2.4"/></g>`;
-  if (L.mark === 'star') o += `<path d="M${60 - bw * .5},${by - bh * .55} l2,4 4.5,.6 -3.3,3 .8,4.5 -4,-2.2 -4,2.2 .8,-4.5 -3.3,-3 4.5,-.6Z" fill="#fff6c8"/>`;
+  if (L.coil) {
+    // serpent: a tail hump arching out of the water, then the neck rising to the head, fins along the back
+    const w1 = bw * .5, w2 = bw * .66, ny = (hy + hr * .5).toFixed(1);
+    const hump = 'M20,99 C22,68 44,66 47,93';
+    const neck = `M47,93 C50,110 74,106 ${hx},${ny}`;
+    o += `<ellipse cx="54" cy="103" rx="${bw + 14}" ry="7" fill="${c2}" opacity=".5"/>`;
+    o += tail(L.tail, 22, 98, c1, c3, dk);
+    o += [[26, 75], [34, 69], [42, 72]].map(([x, y]) => `<path d="M${x - 5},${y + 4} L${x},${y - 9} L${x + 6},${y + 4}Z" fill="${c3}"/>`).join('');
+    o += [[60, 96], [70, 84]].map(([x, y]) => `<path d="M${x + 4},${y - 3} L${x + 14},${y - 8} L${x + 8},${y + 4}Z" fill="${c3}"/>`).join('');
+    for (const [d, w] of [[hump, w1], [neck, w2]] as [string, number][]) {
+      o += `<path d="${d}" stroke="${dk}" stroke-width="${w + 3}" fill="none" stroke-linecap="round"/>`;
+      o += `<path d="${d}" stroke="url(#${g})" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+      o += `<path d="${d}" stroke="${c2}" stroke-width="${w * .32}" fill="none" stroke-linecap="round" opacity=".75" transform="translate(2.5 3)"/>`;
+    }
+    o += `<path d="M30,100 q14,-6 28,0 M58,104 q10,-4 20,0" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".8"/>`;
+  } else {
+    o += tail(L.tail, 60 - bw + 4, by - 2, c1, c3, dk);
+    o += `<ellipse cx="${60 - bw * .5}" cy="106" rx="${bw * .28}" ry="5" fill="${dk}"/><ellipse cx="${60 + bw * .55}" cy="106" rx="${bw * .28}" ry="5" fill="${dk}"/>`;
+    o += `<ellipse cx="60" cy="${by}" rx="${bw}" ry="${bh}" fill="url(#${g})"/><ellipse cx="66" cy="${by + bh * .2}" rx="${bw * .55}" ry="${bh * .62}" fill="${c2}"/>`;
+    if (L.shell) o += `<path d="M${60 - bw * .95},${by + 2} C${60 - bw},${by - bh * 1.7} ${60 + bw * .7},${by - bh * 1.7} ${60 + bw * .55},${by - 2}Z" fill="${c3}"/><path d="M${60 - bw * .6},${by - bh * .5} q${bw * .4},-${bh * .7} ${bw * .9},0 M${60 - bw * .3},${by + 1} l${bw * .25},-${bh * .9}" stroke="${shade(c3, -.3)}" stroke-width="2" fill="none"/>`;
+    if (L.mark === 'stripe') o += [0, 1, 2].map((i) => `<path d="M${60 - bw * .75 + i * 7},${by - bh * .8} q-5,${bh * .5} 0,${bh * .9}" stroke="${dk}" stroke-width="3.5" fill="none" stroke-linecap="round"/>`).join('');
+    if (L.mark === 'spot') o += `<g fill="${c2}" opacity=".85"><circle cx="${60 - bw * .55}" cy="${by - bh * .3}" r="3.5"/><circle cx="${60 - bw * .3}" cy="${by - bh * .6}" r="2.6"/><circle cx="${60 - bw * .72}" cy="${by + bh * .1}" r="2.4"/></g>`;
+    if (L.mark === 'star') o += `<path d="M${60 - bw * .5},${by - bh * .55} l2,4 4.5,.6 -3.3,3 .8,4.5 -4,-2.2 -4,2.2 .8,-4.5 -3.3,-3 4.5,-.6Z" fill="#fff6c8"/>`;
+  }
   if (L.mane) o += Array.from({ length: 9 }, (_, i) => {
     const a = (-150 + i * 37.5) * Math.PI / 180;
     const px = hx + Math.cos(a) * hr * 1.05, py = hy + Math.sin(a) * hr * 1.05;

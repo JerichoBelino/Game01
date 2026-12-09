@@ -54,4 +54,20 @@ export const BOSSES: Record<string, BossDef> = {
     repeatable: true,
     rewards: { gold: 500, items: [['great_seal', 1]] },
   },
+  tidewyrm: {
+    id: 'tidewyrm',
+    name: 'Tidewyrm',
+    intro: ['The tidepool churns. A serpent of green water and gold fins rises from the reef!', 'Jellume and Sparkeel circle it, crackling. The storm has a heart, and this is it.'],
+    victory: ['The Tidewyrm sinks back under the reef. The sea goes quiet… for now.'],
+    defeat: ['A wave knocks you flat. You wake up by the harbor spring.'],
+    team: [{ speciesId: 'tidewyrm', level: 22 }, { speciesId: 'jellume', level: 18 }, { speciesId: 'sparkeel', level: 18 }],
+    capturable: true,
+    flag: 'beat_tidewyrm',
+    requiresFlag: 'tides_calmed',
+    repeatable: true,
+    rewards: { gold: 800, items: [['great_seal', 2], ['ether', 2]] },
+  },
 };
+
+/** The creature at the heart of a boss fight (the one that can be bound in phase 2). */
+export const BOSS_CORE: Record<string, string> = { aurelion: 'aurelion', tidewyrm: 'tidewyrm' };

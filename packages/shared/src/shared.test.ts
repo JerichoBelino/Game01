@@ -4,7 +4,7 @@ import {
   creatureStats, characterStats, xpToNext, applyXp, captureChance, canEvolve,
   Rng, createBattle, characterFighter, petFighter, wildFighter, bossFighters, resolveRound, validateActions, computeRewards,
   SUNMEADOW, MAPS, isSolid, tileAt, BOSSES, ITEMS, CLASSES,
-  QUESTS, applyQuestEvents, questReady, questAvailable, initialProgress, npcQuestMark, objectiveNeed,
+  QUESTS, BOSS_CORE, applyQuestEvents, questReady, questAvailable, initialProgress, npcQuestMark, objectiveNeed,
   type Action, type BattleState, type Fighter,
 } from './index.js';
 
@@ -206,6 +206,32 @@ describe('combat engine', () => {
     let s = setup({ pets: [], level: 1, enemies: [wildFighter('infernox', 40, new Rng(2), 'e0')] });
     for (let i = 0; i < 20 && s.status === 'active'; i++) s = resolveRound(s, [{ actor: 'c', kind: 'defend' }], {}).state;
     expect(s.status).toBe('lost');
+  });
+});
+
+describe('tidewyrm boss', () => {
+  const start = () => {
+    const ch = characterFighter({ name: 'Ash', classId: 'striker', level: 20, stats: characterStats('striker', 20), hp: 999, mp: 999 });
+    const pets: Fighter[] = [];
+    return createBattle({ kind: 'boss', bossId: 'tidewyrm', character: ch, pets, enemies: bossFighters('tidewyrm', new Rng(5)), seed: 9 });
+  };
+  it('is the only bondable enemy, and only in phase 2', () => {
+    const s = start();
+    const wyrm = s.enemies.find((e) => e.speciesId === BOSS_CORE.tidewyrm)!;
+    const escort = s.enemies.find((e) => e.speciesId !== 'tidewyrm')!;
+    const seal = (target: string): Action[] => [{ actor: 'c', kind: 'capture', target, itemId: 'great_seal' }];
+    expect(validateActions(s, seal(wyrm.id), { great_seal: 5 })).toMatch(/too strong/);
+    s.phase = 2;
+    expect(validateActions(s, seal(escort.id), { great_seal: 5 })).toMatch(/Only the boss/);
+    expect(validateActions(s, seal(wyrm.id), { great_seal: 5 })).toBeNull();
+  });
+  it('enters phase 2 below half HP', () => {
+    const s = start();
+    const wyrm = s.enemies.find((e) => e.speciesId === 'tidewyrm')!;
+    wyrm.hp = Math.floor(wyrm.maxHp * 0.45);
+    const r = resolveRound(s, [{ actor: 'c', kind: 'defend' }], {});
+    expect(r.state.phase).toBe(2);
+    expect(r.events.some((e) => e.t === 'text' && /Tidewyrm/.test(e.text))).toBe(true);
   });
 });
 

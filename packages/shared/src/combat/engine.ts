@@ -2,7 +2,7 @@ import { elementMultiplier, type SkillElement } from '../elements.js';
 import { getSkill, SKILLS, type Skill, type StatusId } from '../data/skills.js';
 import { getSpecies, PASSIVES, skillsAtLevel } from '../data/creatures.js';
 import { CLASSES, classSkillsAt, type ClassId, type ClassStats } from '../data/classes.js';
-import { BOSSES } from '../data/bosses.js';
+import { BOSSES, BOSS_CORE } from '../data/bosses.js';
 import { getItem } from '../data/items.js';
 import { RARITY_INFO } from '../rarities.js';
 import { captureChance, creatureStats, goldYield, rollIvs, xpYield, ACTIVE_PETS, type Ivs } from '../formulas.js';
@@ -184,6 +184,7 @@ export function validateActions(state: BattleState, actions: Action[], inv: Inve
         if ((inv[a.itemId!] ?? 0) < 1) return `No ${it.name} left`;
         const t = state.enemies.find((e) => e.id === a.target && alive(e));
         if (!t || t.kind !== 'creature') return 'Pick a creature to bind';
+        if (state.kind === 'boss' && t.speciesId !== BOSS_CORE[state.bossId ?? '']) return 'Only the boss itself can be bound';
         break;
       }
       case 'swap': {
@@ -556,6 +557,16 @@ function bossScript(ctx: Ctx) {
       addShield(ctx, a, Math.round(a.maxHp * 0.15));
       addStatus(ctx, a, 'atk_up', 3);
       a.cooldowns = {};
+    }
+  }
+  if (state.bossId === 'tidewyrm') {
+    const w = state.enemies.find((e) => e.speciesId === 'tidewyrm');
+    if (w && w.hp < w.maxHp * 0.5) {
+      state.phase = 2;
+      ctx.ev.push({ t: 'text', text: 'The Tidewyrm coils and the tide surges back! Its scales split open: now it can be bound.' });
+      for (const e of state.enemies.filter(alive)) addStatus(ctx, e, 'spd_up', 3);
+      addShield(ctx, w, Math.round(w.maxHp * 0.12));
+      w.cooldowns = {};
     }
   }
 }

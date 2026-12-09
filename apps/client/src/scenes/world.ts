@@ -6,11 +6,11 @@ import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen } from '../ui/panels';
 import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, npcChibi } from './tex';
 import { NPC_CHIBI, playerChibi } from '../art/chibi';
-import { npcQuestMark } from '@wildbond/shared';
+import { BOSS_CORE, npcQuestMark } from '@wildbond/shared';
 import { announceQuests, QuestTracker, questOfferModal, travelModal } from '../ui/quests';
 
 const DIRS: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const TALKABLE = 'SwBENQWAOCFP';
+const TALKABLE = 'SwBENQWAOCFPY';
 
 /** Shared HTML overlays for the world (dialog box, area tag, touch pad). */
 export class WorldOverlay {
@@ -124,7 +124,7 @@ export class WorldScene extends Phaser.Scene {
       const foot = this.iso.center(hs.x + hs.w - 0.5, hs.y + hs.h - 0.5); // bottom corner of the footprint
       place(`house-${hs.w}x${hs.h}`, houseProp(hs.w, hs.h), foot.x, foot.y, foot.y - 2);
     }
-    await Promise.all(m.npcs.filter((n) => n.char !== 'A').map(async (n) => {
+    await Promise.all(m.npcs.filter((n) => !(n.bossId && BOSS_CORE[n.bossId])).map(async (n) => {
       const key = await npcChibi(this, n.char);
       const c = this.iso.center(n.x, n.y);
       this.add.image(c.x, c.y + 2, key).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(c.y);
@@ -175,12 +175,14 @@ export class WorldScene extends Phaser.Scene {
       this.events.once(Phaser.Scenes.Events.DESTROY, off);
     }
 
-    // the legendary in the thicket (async art load last, so nothing above waits on it)
-    const a = m.npcs.find((n) => n.char === 'A');
-    if (a) {
-      const key = await creatureTexture(this, 'aurelion', true, 128);
+    // boss creatures waiting on the map (async art load last, so nothing above waits on it)
+    for (const a of m.npcs.filter((n) => n.bossId && BOSS_CORE[n.bossId])) {
+      const key = await creatureTexture(this, BOSS_CORE[a.bossId!], true, 128);
+      if (!this.sys.isActive()) return;
       const ac = this.iso.center(a.x, a.y);
-      this.add.image(ac.x, ac.y + 4, key).setOrigin(0.5, 0.9).setDisplaySize(TW * 1.5, TW * 1.5).setDepth(ac.y);
+      const img = this.add.image(ac.x, ac.y + 4, key).setOrigin(0.5, 0.9).setDisplaySize(TW * 1.5, TW * 1.5).setDepth(ac.y);
+      if (store.char?.flags[`caught_${a.bossId}`]) img.setAlpha(0.25);
+      if (a.char === 'Y') this.tweens.add({ targets: img, y: img.y - 4, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
       this.add.text(ac.x, ac.y - TW * 1.3, '!', { fontFamily: 'Cinzel', fontSize: '22px', color: '#f5d98c', stroke: '#2a1a10', strokeThickness: 4 }).setOrigin(0.5).setDepth(100000);
     }
   }

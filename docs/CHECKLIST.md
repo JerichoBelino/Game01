@@ -2,7 +2,7 @@
 
 Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not started (planned phase in brackets)
 
-"Tested" means one of: **U** shared unit tests (`packages/shared/src/shared.test.ts`, 27 tests), **A** API tests against a real PostgreSQL test database (`apps/server/src/tests/api.test.ts`, 16 tests), **B** played end to end in the browser on 2026-12-09.
+"Tested" means one of: **U** shared unit tests (`packages/shared/src/shared.test.ts`, 29 tests), **A** API tests against a real PostgreSQL test database (`apps/server/src/tests/api.test.ts`, 17 tests), **B** played end to end in the browser on 2026-12-09.
 
 ## 1. Character system
 | Feature | Status | Tested |
@@ -19,7 +19,7 @@ Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not 
 ## 2. Creature system
 | Feature | Status | Tested |
 |---|---|---|
-| 43 original species across 8 elements and 6 rarities, code-drawn art | ✅ | U, B |
+| 51 original species across 8 elements and 6 rarities, code-drawn art (8 found only on Saltwind Coast: Seapup→Brinewolf, Skerrow→Squallbeak, Jellume→Stormedusa, Coralisk, Tidewyrm) | ✅ | U, B |
 | Starter choice (Cindrel, Brookit, Sproutle) | ✅ | A, B |
 | Individual values (IVs), rarity stat multipliers, max level per rarity | ✅ | U |
 | 17 passives, 4–6 skills per species learned by level | ✅ | U, B |
@@ -37,7 +37,7 @@ Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not 
 | Statuses: burn, poison, bleed, stun, sleep, freeze, ATK/DEF/SPD up/down, regen, taunt, shields | ✅ | U, B |
 | Cooldowns (pets) and MP costs (character) | ✅ | U, A |
 | Enemy AI (heals allies, uses support, picks good damage) | ✅ | U, B |
-| Bosses with phases: Warden Ilex, Aurelion (capturable in phase 2) | ✅ Ilex · 🟡 Aurelion (unit-tested engine only) | U, B |
+| Bosses with phases: Warden Ilex, Aurelion and the Tidewyrm (both bondable in phase 2; only the boss itself, not its escorts) | ✅ Ilex · 🟡 Aurelion, Tidewyrm (engine unit-tested, Tidewyrm fight opened in the browser but not played through) | U, A, B |
 | Capture with seals; odds rise as HP falls | ✅ | U, A, B |
 | Rewards: XP, gold, drops, paid once in the same transaction | ✅ | A, B |
 | Server-authoritative: turn check, tampered actions rejected, row lock + version | ✅ | A |
@@ -57,13 +57,13 @@ Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not 
 | Roads between maps (level-gated: Lv 10 for the coast) | ✅ | U, A, B |
 | Waystones: attune on touch, fast travel between attuned stones | ✅ | A, B |
 | Day/night tint from the player's local clock | 🟡 (built, seen in the evening only) |
-| Coast battle arena (sand, sea, white walls) | 🟡 (built, not yet seen in a battle) |
-| New coast-only species | ⬜ (coast uses existing species at higher levels) |
+| Coast battle arena (sand, sea, white walls) | ✅ | B |
+| Coast-only species in the dunes and tidepools; Tidewyrm boss unlocked by the story | ✅ | U, A, B |
 
 ## 5–12. Later phases
 | Feature | Status |
 |---|---|
-| Quests: 5 main, 3 side, 2 daily (UTC reset); defeat / catch / boss / talk / reach objectives | ✅ | U, A, B |
+| Quests: 6 main, 4 side, 2 daily (UTC reset); defeat / catch / boss / talk / reach objectives | ✅ | U, A, B |
 | Quest offers at NPCs, ❗/❓ markers, tracker, quest log (J), abandon, rewards paid once with ledger rows | ✅ | A, B |
 | Shop, crafting, enhancement, gacha/summons, gems | ⬜ (5) |
 | Multiplayer: see other players, chat, friends, trade, guilds (Socket.IO) — tables exist | ⬜ (6) |

@@ -23,7 +23,7 @@ export interface IsoWorld {
 let sd = 3;
 const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
 
-const GROUND_OF: Record<string, string> = { T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', W: 'G', A: 'G', O: '.', C: '.', F: '.', P: 'd' };
+const GROUND_OF: Record<string, string> = { T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', W: 'G', A: 'G', O: '.', C: '.', F: '.', P: 'd', Y: 'p' };
 const TUFTS: Record<string, [string, string, number]> = { g: ['#3d8b32', '#6cc451', 9], h: ['#2f7a2c', '#5bb043', 11], G: ['#1d4d33', '#3a7a4e', 11], k: ['#8a9a46', '#c4c46a', 12] };
 
 export function buildIsoWorld(m: MapLike): IsoWorld {

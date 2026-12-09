@@ -18,6 +18,8 @@ export interface CreatureLook {
   shell?: boolean;
   mane?: boolean;
   aura?: 'light' | 'dark' | 'storm';
+  /** serpent body: drawn as a coiled chain instead of a round body with feet */
+  coil?: boolean;
   sz?: number;
 }
 
@@ -260,6 +262,43 @@ const S: Record<string, Raw> = {
     learnset: [['tackle', 1], ['shadow_claw', 1], ['toxic_spore', 5], ['lullaby', 10], ['hex_mark', 15]],
     look: { c1: '#6a4a8a', c2: '#efe4ff', c3: '#c8a8f0', hr: 24, bw: 22, bh: 16, ears: 'none', tail: 'none', crest: 'spike', mark: 'spot' },
     desc: 'A mushroom that glows purple and puts pests to sleep.' },
+
+  // ---------- Saltwind Coast (found only on the coast) ----------
+  seapup: { name: 'Seapup', element: 'water', rarity: 'common', stage: 1, base: [56, 50, 50, 52], passive: 'thick_hide', xpYield: 58, catchable: true,
+    learnset: [['tackle', 1], ['splash_shot', 1], ['hunker', 6], ['brine_spray', 12], ['frost_bite', 16], ['tide_lash', 22]],
+    evolvesTo: { species: 'brinewolf', level: 22 },
+    look: { c1: '#8fa6b8', c2: '#eef4f8', c3: '#5a7388', hr: 22, bw: 26, bh: 20, ears: 'round', tail: 'fin', mark: 'spot' },
+    desc: 'A round-eyed pup that sunbathes on harbor rocks and barks at gulls.' },
+  brinewolf: { name: 'Brinewolf', element: 'water', rarity: 'uncommon', stage: 2, base: [80, 78, 70, 74], passive: 'tidecall', xpYield: 130, catchable: false,
+    learnset: [['tackle', 1], ['splash_shot', 1], ['brine_spray', 1], ['frost_bite', 16], ['tide_lash', 22], ['riptide', 28]],
+    look: { c1: '#3f6a8a', c2: '#dfeaf2', c3: '#2a4a64', hr: 22, bw: 32, bh: 22, ears: 'point', tail: 'fin', mane: true, mark: 'stripe', sz: 1.1 },
+    desc: 'Runs the surf in packs. Its howl can be heard over a storm.' },
+  skerrow: { name: 'Skerrow', element: 'wind', rarity: 'common', stage: 1, base: [42, 54, 38, 76], passive: 'quick_feet', xpYield: 52, catchable: true,
+    learnset: [['tackle', 1], ['gust', 1], ['brine_spray', 9], ['razor_wing', 13], ['sky_dive', 20]],
+    evolvesTo: { species: 'squallbeak', level: 20 },
+    look: { c1: '#f2f4f6', c2: '#ffffff', c3: '#f2a33a', hr: 19, bw: 20, bh: 17, ears: 'none', tail: 'feather', wings: 'bird', beak: true, mark: 'tip' },
+    desc: 'A cheeky gull that steals snacks right out of tamers\' bags.' },
+  squallbeak: { name: 'Squallbeak', element: 'wind', rarity: 'uncommon', stage: 2, base: [62, 80, 54, 100], passive: 'galeborn', xpYield: 120, catchable: false,
+    learnset: [['gust', 1], ['razor_wing', 1], ['tailwind', 20], ['sky_dive', 20], ['cyclone', 26]],
+    look: { c1: '#d8dee6', c2: '#ffffff', c3: '#3a4a64', hr: 20, bw: 24, bh: 19, ears: 'none', tail: 'feather', wings: 'bird', beak: true, crest: 'plume', aura: 'storm', sz: 1.1 },
+    desc: 'Rides the leading edge of every squall, screaming with joy.' },
+  jellume: { name: 'Jellume', element: 'lightning', rarity: 'uncommon', stage: 1, base: [52, 60, 46, 62], passive: 'static_skin', xpYield: 70, catchable: true,
+    learnset: [['static_nip', 1], ['splash_shot', 1], ['jelly_sting', 10], ['arc_bolt', 15], ['overcharge', 19], ['chain_spark', 24]],
+    evolvesTo: { species: 'stormedusa', level: 26 },
+    look: { c1: '#c9a6f0', c2: '#f6ecff', c3: '#ffe96b', hr: 24, bw: 18, bh: 14, ears: 'antenna', tail: 'wisp', mark: 'spot' },
+    desc: 'Drifts in the tidepools glowing softly. Don\'t step on it.' },
+  stormedusa: { name: 'Stormedusa', element: 'lightning', rarity: 'rare', stage: 2, base: [72, 86, 64, 84], passive: 'storm_heart', xpYield: 150, catchable: false,
+    learnset: [['static_nip', 1], ['jelly_sting', 1], ['arc_bolt', 1], ['chain_spark', 24], ['thunder_fang', 26], ['soothing_rain', 30]],
+    look: { c1: '#8a5ad8', c2: '#efe2ff', c3: '#ffe96b', hr: 26, bw: 22, bh: 16, ears: 'antenna', tail: 'wisp', crest: 'crown', aura: 'storm', sz: 1.15 },
+    desc: 'A crowned jellyfish that calls lightning down into the sea.' },
+  coralisk: { name: 'Coralisk', element: 'earth', rarity: 'rare', stage: 1, base: [66, 72, 84, 44], passive: 'stoneskin', xpYield: 110, catchable: true,
+    learnset: [['tackle', 1], ['pebble_toss', 1], ['stone_skin', 8], ['coral_spike', 13], ['rock_slam', 18], ['quake_stomp', 25]],
+    look: { c1: '#f07a6a', c2: '#ffe0d6', c3: '#ffb84a', hr: 19, bw: 30, bh: 18, ears: 'horn', tail: 'rock', crest: 'spike', shell: true },
+    desc: 'A lizard that grows a reef on its back. Very proud of it.' },
+  tidewyrm: { name: 'Tidewyrm', element: 'water', rarity: 'epic', stage: 1, base: [112, 96, 82, 78], passive: 'tidecall', xpYield: 320, catchable: true,
+    learnset: [['tackle', 1], ['tide_lash', 1], ['maelstrom', 1], ['jelly_sting', 1], ['bubble_guard', 1], ['riptide', 30]],
+    look: { c1: '#1f6a8a', c2: '#bfeaf0', c3: '#ffd23a', hr: 21, bw: 34, bh: 20, ears: 'fin', tail: 'fin', crest: 'spike', aura: 'storm', coil: true, sz: 1.25 },
+    desc: 'A sea serpent that sleeps beneath the Saltwind reef. Storms follow it.' },
 
   // ---------- Legendary & Mythical ----------
   aurelion: { name: 'Aurelion', element: 'light', rarity: 'legendary', stage: 1, base: [120, 104, 96, 90], passive: 'radiance', xpYield: 400, catchable: true,

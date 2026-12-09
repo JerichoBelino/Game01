@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import {
-  applyXp, BOSSES, bossFighters, characterFighter, computeRewards, createBattle, maxLevelFor, MAX_CHAR_LEVEL, petFighter,
+  applyXp, BOSSES, BOSS_CORE, bossFighters, characterFighter, computeRewards, createBattle, maxLevelFor, MAX_CHAR_LEVEL, petFighter,
   randomSeed, resolveRound, Rng, getMap, validateActions, wildFighter, getSpecies, creatureStats, canEvolve,
   type Action, type BattleState, type ClassId, type EncounterZone, type Fighter, type Rewards,
 } from '@wildbond/shared';
@@ -63,7 +63,7 @@ export async function startBossBattle(tx: Tx, c: CharacterRow, bossId: string) {
   if (!boss) throw new HttpError(404, 'Unknown boss');
   if (boss.requiresFlag && !c.flags[boss.requiresFlag]) throw new HttpError(409, 'Something holds you back. You are not ready yet.');
   if (!boss.repeatable && c.flags[boss.flag]) throw new HttpError(409, 'Already done');
-  if (bossId === 'aurelion' && c.flags.caught_aurelion) throw new HttpError(409, 'Aurelion already travels with you.');
+  if (BOSS_CORE[bossId] && c.flags[`caught_${bossId}`]) throw new HttpError(409, `${boss.name} already travels with you.`);
   const { ch, pets } = await allyFighters(tx, c);
   const seed = randomSeed();
   const state = createBattle({ kind: 'boss', bossId, character: ch, pets, enemies: bossFighters(bossId, new Rng(seed ^ 0xabcdef)), seed });
@@ -182,7 +182,7 @@ async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
   for (const f of state.captured ?? []) {
     const row = await giveCreature(tx, characterId, {
       speciesId: f.speciesId!, level: f.level, ivs: f.ivs ?? { hp: 0, atk: 0, def: 0, spd: 0 }, hp: f.hp,
-      caughtAt: state.kind === 'boss' ? 'Dusk Thicket (legendary)' : getMap(c.mapId).name,
+      caughtAt: state.kind === 'boss' ? `${getMap(c.mapId).name} (boss)` : getMap(c.mapId).name,
     });
     caught.push({ id: row.id, speciesId: row.speciesId, location: row.location });
   }
@@ -194,14 +194,15 @@ async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
   if (b.bossId) {
     const boss = BOSSES[b.bossId];
     const first = !c.flags[boss.flag];
-    const flags = { ...c.flags, [boss.flag]: true, ...(b.bossId === 'aurelion' && caught.length ? { caught_aurelion: true } : {}) };
+    const flags = { ...c.flags, [boss.flag]: true, ...(caught.some((x) => x.speciesId === BOSS_CORE[b.bossId!]) ? { [`caught_${b.bossId}`]: true } : {}) };
     await tx.update(characters).set({ flags, ...(b.bossId === 'ilex' && first ? { title: 'Grove Champion' } : {}) }).where(eq(characters.id, characterId));
     if (first) {
       bossItems = boss.rewards.items;
       await changeCurrency(tx, characterId, 'gold', boss.rewards.gold, { kind: 'boss_reward', refType: 'battle', refId: b.id });
       for (const [itemId, qty] of boss.rewards.items) await addItem(tx, characterId, itemId, qty, { kind: 'boss_reward', refType: 'battle', refId: b.id });
     }
-    lines.push(...(caught.length ? [`${getSpecies(caught[0].speciesId).name} accepts your bond!`] : boss.victory));
+    const core = caught.find((x) => x.speciesId === BOSS_CORE[b.bossId!]);
+    lines.push(...(core ? [`${getSpecies(core.speciesId).name} accepts your bond!`] : boss.victory));
   }
   const defeated = state.enemies.filter((e) => e.hp <= 0 && e.speciesId).map((e) => e.speciesId!);
   const quests = await questEvents(tx, characterId, battleQuestEvents(c.mapId, defeated, caught.map((x) => x.speciesId), b.bossId));

@@ -115,7 +115,7 @@ export class BattleScene extends Phaser.Scene {
     const text = (fs: number, color = '#ffffff') => ({ fontFamily: 'Nunito', fontSize: `${fs}px`, fontStyle: '800', color, stroke: '#140b05', strokeThickness: 4, align: 'center' });
     const make = (f: Fighter, i: number, n: number) => {
       const p = this.slot(f, i, n);
-      const big = f.speciesId === 'aurelion' || f.speciesId === 'umbraxis' || f.speciesId === 'eonwhale';
+      const big = ['aurelion', 'umbraxis', 'eonwhale', 'tidewyrm'].includes(f.speciesId ?? '');
       const person = !f.speciesId;
       const s = person ? size * 1.08 : size * (big ? 1.3 : 1);
       const shadow = this.add.ellipse(0, 0, s * 0.62, s * 0.2, 0x000000, 0.3);
@@ -143,7 +143,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private drawBg() {
-    const thicket = this.b.kind === 'boss' || store.char?.area === 'Dusk Thicket';
+    const thicket = (this.b.kind === 'boss' && this.b.bossId !== 'tidewyrm') || store.char?.area === 'Dusk Thicket';
     const coast = store.data.maps[store.char?.mapId ?? '']?.theme === 'coast';
     drawArena(this.bg, this.iso, this.scale.width, this.scale.height, thicket ? 'thicket' : coast ? 'coast' : 'meadow');
   }

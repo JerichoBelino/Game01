@@ -1,7 +1,7 @@
 /**
  * Saltwind Coast: the second region, a harbor town between dunes and tidepools.
  * Legend: T tree, P palm, . grass, , boardwalk, d sand, k dune grass (encounters), p tidepool shallows (encounters),
- * w sea, B house, H healing spring, S sign, O waystone, C Harbormaster Coral, F Fisher Tamsin.
+ * w sea, B house, H healing spring, S sign, O waystone, C Harbormaster Coral, F Fisher Tamsin, Y Tidewyrm (boss).
  */
 import type { MapDef } from './types.js';
 
@@ -12,7 +12,7 @@ const RAW = [
   'TP...kkkkkk..,,,,,,,,,,,,,ddddddwwww',
   'T.......,....,.......H....dddpppdwww',
   'T..S....,....,.......,....ddppppppww',
-  ',,,,,,,,,..O.,,,,,,,,,..C.dpppppppww',
+  ',,,,,,,,,..O.,,,,,,,,,..C.dppppppYww',
   'T............,.......,.....ddppppdww',
   'TP...BB......,...F...,......dddddwww',
   'T....BB......,.......,,,,,,,,ddddwww',
@@ -31,18 +31,19 @@ export const SALTWIND: MapDef = {
   width: RAW[0].length,
   height: RAW.length,
   spawn: { x: 21, y: 5 },
-  solid: 'TPwBSOCF',
+  solid: 'TPwBSOCFY',
   zones: {
     k: { id: 'dunes', name: 'Seagrass Dunes', minLevel: 12, maxLevel: 16, rate: 0.13, maxGroup: 3,
-      table: [['gustling', 4], ['puffnip', 3], ['zapkin', 3], ['gritmole', 2], ['pebbun', 2], ['kilnback', 1]] },
+      table: [['seapup', 4], ['skerrow', 4], ['gustling', 2], ['puffnip', 2], ['zapkin', 2], ['gritmole', 1], ['kilnback', 1]] },
     p: { id: 'tidepools', name: 'Tidepools', minLevel: 13, maxLevel: 17, rate: 0.15, maxGroup: 3,
-      table: [['puddlop', 4], ['shellnook', 3], ['sparkeel', 2], ['brookit', 1], ['zapkin', 2]] },
+      table: [['jellume', 4], ['shellnook', 3], ['puddlop', 2], ['seapup', 2], ['sparkeel', 2], ['coralisk', 1], ['brookit', 1]] },
   },
   npcs: [
     { id: 'coral', char: 'C', name: 'Harbormaster Coral', role: 'villager',
       lines: ['Harbormaster Coral: Welcome to Saltwind! Ships come and go, storms come and stay.', 'Harbormaster Coral: The tidepools east of the pier are thick with Water creatures. Bring Lightning or Nature.'] },
     { id: 'tamsin', char: 'F', name: 'Fisher Tamsin', role: 'villager',
       lines: ['Fisher Tamsin: Quiet morning. The dunes hum when the wind picks up — that\'s the Gustlings.', 'Fisher Tamsin: If you hear crackling in the shallows, that\'s a Sparkeel. Mind your fingers.'] },
+    { id: 'tidewyrm', char: 'Y', name: 'Tidewyrm', role: 'boss', bossId: 'tidewyrm' },
   ],
   signs: {
     '3,5': ['Saltwind Coast. West road: back to Sunmeadow.', 'Tidepools to the east, dunes to the south.'],

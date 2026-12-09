@@ -316,3 +316,30 @@ describe('travel', () => {
     await agent.post('/api/world/travel').send({ to: 'nowhere' }).expect(404);
   });
 });
+
+describe('tidewyrm', () => {
+  it('stays hidden until Storm-Tossed Tides is handed in, then starts a boss fight', async () => {
+    const { agent, character } = await newPlayer('Seafarer');
+    const wyrm = findChar(SALTWIND, 'Y')!;
+    await place(character.id, 'saltwind', wyrm.x - 1, wyrm.y, { level: 16 });
+    const locked = await agent.post('/api/world/interact').send({ x: wyrm.x, y: wyrm.y }).expect(200);
+    expect(locked.body.battle).toBeUndefined();
+
+    // hand in the storm quest at Coral: it sets the story flag
+    await db.insert(questProgress).values({ characterId: character.id, questId: 'main_storm_tides', status: 'active', progress: { have: [4, 4] } });
+    for (const q of ['main_first_steps', 'main_a_bond', 'main_warden', 'main_coast_road']) {
+      await db.insert(questProgress).values({ characterId: character.id, questId: q, status: 'completed', progress: { have: [] } });
+    }
+    const coral = findChar(SALTWIND, 'C')!;
+    await place(character.id, 'saltwind', coral.x - 1, coral.y);
+    const done = await agent.post('/api/world/interact').send({ x: coral.x, y: coral.y }).expect(200);
+    expect(done.body.lines.join(' ')).toContain('Storm-Tossed Tides');
+    expect((await charRow(character.id)).flags.tides_calmed).toBe(true);
+    expect((await charRow(character.id)).title).toBe('Tidewalker');
+
+    await place(character.id, 'saltwind', wyrm.x - 1, wyrm.y);
+    const fight = await agent.post('/api/world/interact').send({ x: wyrm.x, y: wyrm.y }).expect(200);
+    expect(fight.body.battle.bossId).toBe('tidewyrm');
+    expect(fight.body.battle.enemies.map((e: { speciesId: string }) => e.speciesId)).toContain('tidewyrm');
+  });
+});

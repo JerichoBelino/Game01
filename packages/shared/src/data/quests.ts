@@ -21,7 +21,7 @@ export type QuestEvent =
   | { kind: 'talk'; npc: string }
   | { kind: 'reach'; map: string };
 
-export interface QuestRewards { xp: number; gold: number; items?: [string, number][]; title?: string }
+export interface QuestRewards { xp: number; gold: number; items?: [string, number][]; title?: string; /** story flag set on hand-in */ flag?: string }
 
 export interface QuestDef {
   id: string;
@@ -93,7 +93,16 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
       { kind: 'defeat', count: 4, element: 'water', map: 'saltwind', text: 'Defeat Water creatures on the coast' },
       { kind: 'defeat', count: 4, element: 'lightning', map: 'saltwind', text: 'Defeat Lightning creatures on the coast' },
     ],
-    rewards: { xp: 900, gold: 500, items: [['great_seal', 2]], title: 'Tidewalker' },
+    rewards: { xp: 900, gold: 500, items: [['great_seal', 2]], title: 'Tidewalker', flag: 'tides_calmed' },
+  }),
+  q({
+    id: 'main_maelstrom', kind: 'main', title: 'Eye of the Maelstrom', giver: 'coral', turnIn: 'coral', minLevel: 15, requires: ['main_storm_tides'],
+    summary: 'The storms have a source: a Tidewyrm stirring beneath the reef. Face it in the eastern tidepools.',
+    offer: ['Harbormaster Coral: The creatures are calmer, but the storms keep coming. The old sailors were right — a Tidewyrm sleeps under the reef.', 'Harbormaster Coral: It surfaces in the far eastern tidepools. Weaken it enough and… some say it can even be bonded.'],
+    reminder: ['Harbormaster Coral: The far eastern tidepools, past the pier. Bring Lightning and Nature, and plenty of draughts.'],
+    complete: ['Harbormaster Coral: Clear skies over Saltwind! Whatever you did out there, the whole harbor saw it.'],
+    objectives: [{ kind: 'boss', boss: 'tidewyrm', text: 'Defeat the Tidewyrm' }],
+    rewards: { xp: 1500, gold: 800, items: [['great_seal', 3], ['potion', 3]], title: 'Stormbreaker' },
   }),
   // ------------------------------------------------------------------ side quests
   q({
@@ -122,6 +131,15 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     complete: ['Fisher Tamsin: Healthy shells, bright eyes. The pools are doing well. Take these.'],
     objectives: [{ kind: 'catch', count: 2, element: 'water', text: 'Bond with Water creatures' }],
     rewards: { xp: 350, gold: 300, items: [['great_seal', 2]] },
+  }),
+  q({
+    id: 'side_new_faces', kind: 'side', title: 'New Faces on the Shore', giver: 'tamsin', turnIn: 'tamsin', minLevel: 12, requires: ['side_tidepool_census'],
+    summary: 'Tamsin has spotted creatures that live nowhere but Saltwind. Bond with one of them.',
+    offer: ['Fisher Tamsin: Seapups, Skerrows, Jellumes, Coralisks… you won\'t find them anywhere else. Bond with one for my notebook?'],
+    reminder: ['Fisher Tamsin: Seapups and Skerrows in the dunes, Jellumes and the odd Coralisk in the tidepools.'],
+    complete: ['Fisher Tamsin: A true Saltwind native! My notebook is nearly full.'],
+    objectives: [{ kind: 'catch', count: 1, species: ['seapup', 'skerrow', 'jellume', 'coralisk'], text: 'Bond with a creature native to Saltwind' }],
+    rewards: { xp: 400, gold: 250, items: [['great_seal', 1], ['ether', 1]] },
   }),
   // ------------------------------------------------------------------ daily quests (reset at midnight UTC)
   q({
