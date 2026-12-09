@@ -23,6 +23,7 @@ export const createCharacterSchema = z.object({
 });
 
 export const stepSchema = z.object({ dir: z.enum(['up', 'down', 'left', 'right']) });
+export const travelSchema = z.object({ to: z.string().max(32) });
 export const interactSchema = z.object({ x: z.number().int().min(0).max(500), y: z.number().int().min(0).max(500) });
 
 export const actionSchema = z.object({

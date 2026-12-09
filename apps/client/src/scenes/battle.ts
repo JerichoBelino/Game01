@@ -144,7 +144,8 @@ export class BattleScene extends Phaser.Scene {
 
   private drawBg() {
     const thicket = this.b.kind === 'boss' || store.char?.area === 'Dusk Thicket';
-    drawArena(this.bg, this.iso, this.scale.width, this.scale.height, thicket ? 'thicket' : 'meadow');
+    const coast = store.data.maps[store.char?.mapId ?? '']?.theme === 'coast';
+    drawArena(this.bg, this.iso, this.scale.width, this.scale.height, thicket ? 'thicket' : coast ? 'coast' : 'meadow');
   }
 
   /** Nameplate: HP number and bar over the head, statuses above that, name and level at the feet. */
@@ -400,6 +401,7 @@ export class BattleScene extends Phaser.Scene {
       for (const n of r.evolveReady ?? []) list.append(h('li', {}, `✦ ${n} is ready to evolve. Visit Sage Rowan.`));
     }
     const lines = (outcome?.lines ?? []).map((l) => h('p', { style: 'margin:0' }, l));
+    for (const q of outcome?.quests ?? []) lines.push(h('p', { style: `margin:0;font-weight:800;color:${q.ready ? '#7fe0ff' : '#f2c25c'}` }, `📜 ${q.text}`));
     modal(title || 'Battle over', [...lines, list.childElementCount ? list : null], [['Continue', 'primary', () => { closeModal(); this.leave(); }]]);
   }
 

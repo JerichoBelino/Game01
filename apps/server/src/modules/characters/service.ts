@@ -1,12 +1,13 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
-  characterStats, classSkillsAt, CLASSES, getItem, rollIvs, Rng, randomSeed, SUNMEADOW, areaName, xpToNext, MAX_CHAR_LEVEL,
+  characterStats, classSkillsAt, CLASSES, getItem, rollIvs, Rng, randomSeed, SUNMEADOW, getMap, areaName, xpToNext, MAX_CHAR_LEVEL,
   type ClassId, type ClassStats, type Appearance,
 } from '@wildbond/shared';
 import type { Db, Tx } from '../../db/client.js';
 import {
   battles, characterEquipment, characterStats as statsT, characters, creatureStorage, itemInstances,
 } from '../../db/schema.js';
+import { questLog, questStates } from '../quests/service.js';
 import { HttpError } from '../../middleware/errors.js';
 import { addItem, changeCurrency, inventoryCounts, wallet } from '../economy/service.js';
 import { creatureView, giveCreature, listCreatures } from '../creatures/service.js';
@@ -82,6 +83,7 @@ export async function characterState(db: Db, characterId: string) {
       .from(characterEquipment).innerJoin(itemInstances, eq(itemInstances.id, characterEquipment.itemInstanceId))
       .where(eq(characterEquipment.characterId, characterId));
     const equippedIds = new Set(equipRows.map((e) => e.instanceId));
+    const qs = await questStates(tx, characterId);
     const invRows = await tx.select({ id: itemInstances.id, itemId: itemInstances.itemId, qty: itemInstances.qty })
       .from(itemInstances).where(eq(itemInstances.ownerId, characterId));
     return {
@@ -98,7 +100,8 @@ export async function characterState(db: Db, characterId: string) {
       x: c.x,
       y: c.y,
       facing: c.facing,
-      area: areaName(SUNMEADOW, c.x, c.y),
+      area: areaName(getMap(c.mapId), c.x, c.y),
+      mapName: getMap(c.mapId).name,
       hp: Math.min(st.hp, stats.hp),
       mp: Math.min(st.mp, stats.mp),
       stats,
@@ -113,6 +116,8 @@ export async function characterState(db: Db, characterId: string) {
       team: creatures.filter((x) => x.location === 'team'),
       den: creatures.filter((x) => x.location === 'den'),
       activeBattleId: active?.id ?? null,
+      questStates: qs,
+      quests: questLog(qs),
     };
   });
 }

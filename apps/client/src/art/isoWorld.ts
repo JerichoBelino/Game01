@@ -23,8 +23,8 @@ export interface IsoWorld {
 let sd = 3;
 const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
 
-const GROUND_OF: Record<string, string> = { T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', W: 'G', A: 'G' };
-const TUFTS: Record<string, [string, string, number]> = { g: ['#3d8b32', '#6cc451', 9], h: ['#2f7a2c', '#5bb043', 11], G: ['#1d4d33', '#3a7a4e', 11] };
+const GROUND_OF: Record<string, string> = { T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', W: 'G', A: 'G', O: '.', C: '.', F: '.', P: 'd' };
+const TUFTS: Record<string, [string, string, number]> = { g: ['#3d8b32', '#6cc451', 9], h: ['#2f7a2c', '#5bb043', 11], G: ['#1d4d33', '#3a7a4e', 11], k: ['#8a9a46', '#c4c46a', 12] };
 
 export function buildIsoWorld(m: MapLike): IsoWorld {
   const W = m.width, H = m.height;
@@ -70,7 +70,7 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
       g.scale(1.03, 1.03);
       TILE_PAINTERS[kind](g, S);
       g.restore();
-      if (kind === 'w') { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(t.x - 8 + rnd() * 10, t.y + TH * 0.45, 10, 2); }
+      if (kind === 'w' || kind === 'p') { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(t.x - 8 + rnd() * 10, t.y + TH * 0.45, 10, 2); }
     }
   }
   // upright grass tufts in encounter zones, drawn back-to-front
@@ -206,4 +206,47 @@ export function signProp(): Prop {
   g.fillStyle = '#c98f52'; g.beginPath(); g.roundRect(5, 6, 30, 16, 3); g.fill();
   g.fillStyle = '#8a5a2b'; g.fillRect(10, 11, 20, 2); g.fillRect(10, 16, 14, 2);
   return { canvas: cv, ax: 20, ay: 41 };
+}
+
+/** A leaning coconut palm. */
+export function palmProp(variant: number): Prop {
+  const w = 90, h = 120, ax = 40, ay = 110;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax + 6, ay, 22, 8, 'rgba(0,0,0,.22)');
+  const lean = variant % 2 ? 1 : -1;
+  const topX = ax + lean * 14, topY = ay - 72;
+  g.strokeStyle = '#8a6a3a'; g.lineWidth = 8; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(ax, ay - 2); g.quadraticCurveTo(ax + lean * 2, ay - 40, topX, topY); g.stroke();
+  g.strokeStyle = '#6e5230'; g.lineWidth = 2;
+  for (let i = 1; i < 7; i++) { const t = i / 7; const x = ax + (topX - ax) * t * t, y = ay - 2 + (topY - ay + 2) * t; g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + 4, y + 1); g.stroke(); }
+  const leaf = (ang: number, len: number, c: string) => {
+    g.fillStyle = c; g.beginPath(); g.moveTo(topX, topY);
+    const ex = topX + Math.cos(ang) * len, ey = topY + Math.sin(ang) * len * 0.6 + len * 0.25;
+    g.quadraticCurveTo(topX + Math.cos(ang - 0.3) * len * 0.6, topY + Math.sin(ang - 0.3) * len * 0.5 - 10, ex, ey);
+    g.quadraticCurveTo(topX + Math.cos(ang + 0.3) * len * 0.5, topY + Math.sin(ang + 0.3) * len * 0.4, topX, topY);
+    g.fill();
+  };
+  for (const [a, l, c] of [[3.4, 36, '#2f7a3a'], [-0.2, 36, '#2f7a3a'], [4.2, 30, '#3d9446'], [5.3, 30, '#3d9446'], [2.6, 32, '#4aa852'], [0.6, 32, '#4aa852']] as [number, number, string][]) leaf(a, l, c);
+  ell(g, topX - 3, topY + 4, 4, 4, '#6e4a24'); ell(g, topX + 4, topY + 5, 4, 4, '#7d5630');
+  return { canvas: cv, ax, ay };
+}
+
+/** A carved standing stone with a glowing rune, used for fast travel. */
+export function waystoneProp(): Prop {
+  const w = 60, h = 92, ax = 30, ay = 84;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax, ay, 22, 8, 'rgba(0,0,0,.25)');
+  ell(g, ax, ay - 2, 20, 8, '#8a8f96');
+  g.fillStyle = '#9aa3ad';
+  g.beginPath(); g.moveTo(ax - 13, ay - 4); g.lineTo(ax - 10, ay - 58); g.lineTo(ax, ay - 70); g.lineTo(ax + 10, ay - 58); g.lineTo(ax + 13, ay - 4); g.closePath(); g.fill();
+  g.fillStyle = '#7b848e';
+  g.beginPath(); g.moveTo(ax + 2, ay - 4); g.lineTo(ax + 2, ay - 66); g.lineTo(ax + 10, ay - 58); g.lineTo(ax + 13, ay - 4); g.closePath(); g.fill();
+  const grad = g.createRadialGradient(ax - 2, ay - 38, 1, ax - 2, ay - 38, 18);
+  grad.addColorStop(0, 'rgba(120,230,255,.9)'); grad.addColorStop(1, 'rgba(120,230,255,0)');
+  g.fillStyle = grad; g.fillRect(ax - 22, ay - 58, 40, 40);
+  g.strokeStyle = '#d8fbff'; g.lineWidth = 2.5; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(ax - 2, ay - 48); g.lineTo(ax - 2, ay - 28); g.moveTo(ax - 8, ay - 42); g.lineTo(ax - 2, ay - 36); g.lineTo(ax + 4, ay - 42); g.stroke();
+  return { canvas: cv, ax, ay };
 }

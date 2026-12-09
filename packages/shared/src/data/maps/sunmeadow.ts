@@ -1,41 +1,10 @@
 /**
  * Sunmeadow: the starting region.
  * Legend: T tree, . grass, , path, f flowers, g/h tall grass (encounters), G dark thicket grass (encounters),
- * w water, B cottage, H healing spring, S sign, and NPC letters E (Evolution Master), N (Elder),
+ * w water, B cottage, H healing spring, S sign, O waystone, and NPC letters E (Evolution Master), N (Elder),
  * Q (Quartermaster), W (Warden Ilex, boss), A (Aurelion, legendary boss).
  */
-export interface EncounterZone {
-  id: string;
-  name: string;
-  minLevel: number;
-  maxLevel: number;
-  /** 0..1 chance per step */
-  rate: number;
-  maxGroup: number;
-  table: [string, number][];
-}
-
-export interface NpcDef {
-  id: string;
-  char: string;
-  name: string;
-  role: 'evolution' | 'elder' | 'quartermaster' | 'boss';
-  bossId?: string;
-}
-
-export interface MapDef {
-  id: string;
-  name: string;
-  tiles: string[];
-  width: number;
-  height: number;
-  spawn: { x: number; y: number };
-  solid: string;
-  zones: Record<string, EncounterZone>;
-  npcs: NpcDef[];
-  signs: Record<string, string[]>;
-  areas: { name: string; x0: number; y0: number; x1: number; y1: number }[];
-}
+import type { MapDef } from './types.js';
 
 const RAW = [
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
@@ -46,14 +15,14 @@ const RAW = [
   'T.....,..N.....,......ww..TTGGGGGGGT',
   'T..H..,........,.....wwww..TTGGGGGTT',
   'T.....,..E..Q..,.....wwww...TGGAGGGT',
-  'T..f..,........,......ww.....GGGGGGT',
+  'T.Of..,........,......ww.....GGGGGGT',
   'TTTT..,,,,,,,,,,,,,,,,,,,,,,,,GGGGGT',
   'Tgggg.,..........,.........TTTTTTTTT',
   'Tgggg.,..TT......,..hhhhhh.........T',
   'Tgggg.S..TT......,..hhhhhh....ww...T',
   'T.....,..........,..hhhhhh...wwww..T',
   'T..gggg..........,..........wwww...T',
-  'T..gggg...f......,,,,,,,,,,,,,,,...T',
+  'T..gggg...f......,,,,,,,,,,,,,,,,,,,',
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
 ];
 const W = Math.max(...RAW.map((r) => r.length));
@@ -66,7 +35,7 @@ export const SUNMEADOW: MapDef = {
   width: W,
   height: tiles.length,
   spawn: { x: 4, y: 7 },
-  solid: 'TwBSENQWA',
+  solid: 'TwBSENQWAO',
   zones: {
     g: { id: 'meadow_west', name: 'West Meadow', minLevel: 2, maxLevel: 5, rate: 0.12, maxGroup: 1,
       table: [['mossbun', 4], ['emberat', 3], ['puddlop', 3], ['pebbun', 3], ['gustling', 3], ['zapkin', 2]] },
@@ -83,7 +52,7 @@ export const SUNMEADOW: MapDef = {
     { id: 'aurelion', char: 'A', name: 'Aurelion', role: 'boss', bossId: 'aurelion' },
   ],
   signs: {
-    '22,3': ['North meadow. The grass rustles with wild creatures.', 'East: the Dusk Thicket. Warden Ilex keeps watch there.'],
+    '22,3': ['North meadow. The grass rustles with wild creatures.', 'East: the Dusk Thicket. Warden Ilex keeps watch there.', 'South-east: the coast road to Saltwind (Lv 10+).'],
     '6,12': ['Tamer tip: weaken a creature and put it to sleep or stun it before throwing a seal.', 'Rarer creatures are much harder to bind.'],
   },
   areas: [
@@ -93,24 +62,7 @@ export const SUNMEADOW: MapDef = {
     { name: 'West Meadow', x0: 0, y0: 10, x1: 16, y1: 15 },
     { name: 'North Meadow', x0: 13, y0: 1, x1: 25, y1: 9 },
   ],
+  warps: { '35,15': { map: 'saltwind', x: 1, y: 6, facing: 'right', minLevel: 10 } },
+  waystone: { x: 2, y: 8, name: 'Sunmeadow Village' },
+  theme: 'meadow',
 };
-
-export const MAPS: Record<string, MapDef> = { sunmeadow: SUNMEADOW };
-
-export function tileAt(map: MapDef, x: number, y: number): string {
-  return map.tiles[y]?.[x] ?? 'T';
-}
-export function isSolid(map: MapDef, x: number, y: number): boolean {
-  return map.solid.includes(tileAt(map, x, y));
-}
-export function areaName(map: MapDef, x: number, y: number): string {
-  for (const a of map.areas) if (x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1) return a.name;
-  return map.name;
-}
-export function findChar(map: MapDef, ch: string): { x: number; y: number } | null {
-  for (let y = 0; y < map.height; y++) {
-    const x = map.tiles[y].indexOf(ch);
-    if (x >= 0) return { x, y };
-  }
-  return null;
-}

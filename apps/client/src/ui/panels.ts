@@ -4,9 +4,10 @@ import { creatureSvg } from '../art/creatureArt';
 import { portraitSvg } from '../art/portrait';
 import { bar, chip, clear, h, svg, toast } from '../dom';
 import { store } from '../store';
+import { questPanel } from './quests';
 
-export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex';
-const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex' };
+export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex' | 'quests';
+const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex', quests: 'Quests' };
 
 let stageEl: HTMLElement;
 let drawerEl: HTMLElement | null = null;
@@ -54,6 +55,7 @@ function renderDrawer() {
   if (current === 'pets') body.append(...petsPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'bag') body.append(...bagPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'dex') body.append(...dexPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
+  if (current === 'quests') body.append(...questPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   const el = h('aside', { class: 'drawer frame', 'aria-label': TITLES[current] },
     h('header', {}, h('h2', {}, TITLES[current]), h('button', { class: 'x', 'aria-label': 'Close', onclick: closeDrawer }, '✕')),
     body);
@@ -249,7 +251,8 @@ export function modal(title: string, body: (Node | null)[], buttons: [string, 'p
   modalEl = h('div', { class: 'modal-bg' }, h('div', { class: 'modal frame', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h2', {}, title), ...body, first));
   stageEl.append(modalEl);
   store.busy = true;
-  (first.querySelector('button') as HTMLButtonElement | null)?.focus();
+  // focus after the key that opened it is released, so a held Space/Enter can't click the first button
+  setTimeout(() => (first.querySelector('button') as HTMLButtonElement | null)?.focus(), 250);
 }
 export function closeModal() {
   modalEl?.remove();

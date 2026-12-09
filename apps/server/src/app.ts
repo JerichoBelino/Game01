@@ -8,7 +8,7 @@ import type { Redis } from 'ioredis';
 import {
   registerSchema, loginSchema, createCharacterSchema, stepSchema, interactSchema, battleActionsSchema,
   moveCreatureSchema, renameCreatureSchema, useItemSchema, SPECIES, SKILLS, CLASSES, ITEMS, STATUS_INFO, PASSIVES,
-  creatureStats, getItem, findChar, SUNMEADOW, BOSSES,
+  creatureStats, getItem, findChar, SUNMEADOW, BOSSES, QUESTS, travelSchema,
 } from '@wildbond/shared';
 import type { Db } from './db/client.js';
 import { characterStats as statsT, creatureInstances, users } from './db/schema.js';
@@ -18,7 +18,8 @@ import { requireCharacter, requireJson, requireUser, Sessions } from './middlewa
 import { body } from './middleware/validate.js';
 import { characterState, createCharacter, equipItem, fullStats, lockCharacter, unequipSlot } from './modules/characters/service.js';
 import { evolveCreature, moveCreature } from './modules/creatures/service.js';
-import { interact, mapView, step } from './modules/world/service.js';
+import { allMapViews, interact, step, travel } from './modules/world/service.js';
+import { abandonQuest, acceptQuest } from './modules/quests/service.js';
 import { activeBattle, battleView, getBattle, submitRound } from './modules/battles/service.js';
 import { removeItem } from './modules/economy/service.js';
 import { activeBattleGuard } from './modules/world/guards.js';
@@ -47,7 +48,7 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   // ---------------------------------------------------------- static game data
   api.get('/data', (_req, res) => {
     res.set('Cache-Control', 'public, max-age=300');
-    res.json({ species: SPECIES, skills: SKILLS, classes: CLASSES, items: ITEMS, statuses: STATUS_INFO, passives: PASSIVES, bosses: Object.fromEntries(Object.entries(BOSSES).map(([k, b]) => [k, { id: b.id, name: b.name }])), map: mapView() });
+    res.json({ species: SPECIES, skills: SKILLS, classes: CLASSES, items: ITEMS, statuses: STATUS_INFO, passives: PASSIVES, bosses: Object.fromEntries(Object.entries(BOSSES).map(([k, b]) => [k, { id: b.id, name: b.name }])), maps: allMapViews(), quests: QUESTS });
   });
 
   // ---------------------------------------------------------- auth
@@ -153,7 +154,7 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
       const c = await lockCharacter(tx, req.characterId!);
       await activeBattleGuard(tx, c.id);
       const sage = findChar(SUNMEADOW, 'E')!;
-      if (Math.abs(c.x - sage.x) + Math.abs(c.y - sage.y) > 2) throw new HttpError(409, 'Visit Sage Rowan to evolve creatures');
+      if (c.mapId !== SUNMEADOW.id || Math.abs(c.x - sage.x) + Math.abs(c.y - sage.y) > 2) throw new HttpError(409, 'Visit Sage Rowan to evolve creatures');
       return evolveCreature(tx, c.id, String(req.params.id));
     });
     res.json({ from: result.from, to: result.to, character: await characterState(db, req.characterId!) });
@@ -167,6 +168,29 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   api.post('/world/interact', requireUser, needChar, h(async (req, res) => {
     const { x, y } = body(req, interactSchema);
     res.json(await interact(db, req.characterId!, x, y));
+  }));
+
+  api.post('/world/travel', requireUser, needChar, h(async (req, res) => {
+    const { to } = body(req, travelSchema);
+    const r = await travel(db, req.characterId!, to);
+    res.json({ ...r, character: await characterState(db, req.characterId!) });
+  }));
+
+  // ---------------------------------------------------------- quests
+  api.post('/quests/:id/accept', requireUser, needChar, h(async (req, res) => {
+    const def = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      return acceptQuest(tx, c, String(req.params.id));
+    });
+    res.json({ message: `New quest: ${def.title}`, character: await characterState(db, req.characterId!) });
+  }));
+  api.post('/quests/:id/abandon', requireUser, needChar, h(async (req, res) => {
+    await db.transaction(async (tx) => {
+      await lockCharacter(tx, req.characterId!);
+      await abandonQuest(tx, req.characterId!, String(req.params.id));
+    });
+    res.json({ message: 'Quest abandoned', character: await characterState(db, req.characterId!) });
   }));
 
   // ---------------------------------------------------------- battles

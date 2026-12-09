@@ -192,3 +192,24 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; color: var(-
   .drawer { top: 0; right: 0; bottom: 0; width: 100%; border-radius: 0; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::after { animation-duration: .01s !important; transition-duration: .01s !important; } }
+
+/* ---------------------------------------------------------------- quests */
+.qtrack { position: absolute; left: 12px; top: 44px; z-index: 3; width: min(240px, 46vw); background: rgba(26, 15, 8, .78); border: 1px solid var(--edge); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; pointer-events: none; }
+.qtrack .qtitle { font: 700 13px Cinzel, serif; color: var(--gold2); display: flex; justify-content: space-between; align-items: center; }
+.qtrack .qt { display: grid; gap: 1px; }
+.qtrack .qt b { font-size: 13px; color: #fff3d6; }
+.qtrack .qt small { font-size: 12px; color: #d9c7a4; }
+.qtrack .qt.ready small { color: #7fe0ff; font-weight: 800; }
+.qkind { display: inline-block; font: 800 11px Nunito, sans-serif; padding: 1px 8px; border-radius: 999px; color: #1a0f08; background: var(--c); }
+.qlist { display: grid; gap: 10px; }
+.qcard { border: 1px solid var(--edge); border-radius: 10px; padding: 10px 12px; background: rgba(0, 0, 0, .18); display: grid; gap: 6px; }
+.qcard.ready { border-color: #7fe0ff; box-shadow: 0 0 0 1px rgba(127, 224, 255, .35) inset; }
+.qcard header { display: flex; gap: 8px; align-items: center; justify-content: flex-start; padding: 0; border: 0; }
+.qcard p { margin: 0; }
+.qcard .btn { justify-self: start; }
+.qobj { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 14px; }
+.qobj li span { color: var(--gold2); font-weight: 800; }
+.qobj li.ok { color: #9be07a; }
+.qready { color: #7fe0ff; font-weight: 800; }
+.qreward { margin: 0; font-size: 13px; color: #e8d6b0; }
+.qdone { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }

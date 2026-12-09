@@ -3,7 +3,8 @@ import {
   elementMultiplier, ELEMENTS, SPECIES, SPECIES_IDS, SKILLS, getSpecies, skillsAtLevel,
   creatureStats, characterStats, xpToNext, applyXp, captureChance, canEvolve,
   Rng, createBattle, characterFighter, petFighter, wildFighter, bossFighters, resolveRound, validateActions, computeRewards,
-  SUNMEADOW, isSolid, tileAt, BOSSES, ITEMS, CLASSES,
+  SUNMEADOW, MAPS, isSolid, tileAt, BOSSES, ITEMS, CLASSES,
+  QUESTS, applyQuestEvents, questReady, questAvailable, initialProgress, npcQuestMark, objectiveNeed,
   type Action, type BattleState, type Fighter,
 } from './index.js';
 
@@ -208,31 +209,96 @@ describe('combat engine', () => {
   });
 });
 
-describe('map', () => {
-  it('every walkable tile and every NPC is reachable from spawn', () => {
-    const m = SUNMEADOW;
-    const seen = new Set<string>();
-    const q = [m.spawn];
-    seen.add(`${m.spawn.x},${m.spawn.y}`);
-    while (q.length) {
-      const { x, y } = q.shift()!;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
-        if (seen.has(k) || isSolid(m, nx, ny)) continue;
-        seen.add(k);
-        q.push({ x: nx, y: ny });
-      }
-    }
-    for (let y = 0; y < m.height; y++)
-      for (let x = 0; x < m.width; x++) {
-        const t = tileAt(m, x, y);
-        if (!isSolid(m, x, y)) expect(seen.has(`${x},${y}`), `walkable ${x},${y}`).toBe(true);
-        if ('ENQWAS'.includes(t)) {
-          const adj = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has(`${x + dx},${y + dy}`));
-          expect(adj, `${t} at ${x},${y}`).toBe(true);
+describe('maps', () => {
+  for (const m of Object.values(MAPS)) {
+    it(`${m.id}: every walkable tile, NPC, waystone and warp is reachable from spawn`, () => {
+      const seen = new Set<string>();
+      const q = [m.spawn];
+      seen.add(`${m.spawn.x},${m.spawn.y}`);
+      while (q.length) {
+        const { x, y } = q.shift()!;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+          if (seen.has(k) || nx < 0 || ny < 0 || nx >= m.width || ny >= m.height || isSolid(m, nx, ny)) continue;
+          seen.add(k);
+          q.push({ x: nx, y: ny });
         }
       }
-    for (const k of Object.keys(m.signs)) expect(tileAt(m, +k.split(',')[0], +k.split(',')[1])).toBe('S');
-    expect(isSolid(m, m.spawn.x, m.spawn.y)).toBe(false);
+      for (const r of m.tiles) expect(r.length).toBe(m.width);
+      const talkable = 'SO' + m.npcs.map((n) => n.char).join('');
+      for (let y = 0; y < m.height; y++)
+        for (let x = 0; x < m.width; x++) {
+          const t = tileAt(m, x, y);
+          if (!isSolid(m, x, y)) expect(seen.has(`${x},${y}`), `walkable ${x},${y}`).toBe(true);
+          if (talkable.includes(t)) {
+            const adj = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has(`${x + dx},${y + dy}`));
+            expect(adj, `${t} at ${x},${y}`).toBe(true);
+          }
+        }
+      for (const n of m.npcs) expect(m.tiles.some((r) => r.includes(n.char)), n.id).toBe(true);
+      for (const k of Object.keys(m.signs)) expect(tileAt(m, +k.split(',')[0], +k.split(',')[1])).toBe('S');
+      if (m.waystone) expect(tileAt(m, m.waystone.x, m.waystone.y)).toBe('O');
+      expect(isSolid(m, m.spawn.x, m.spawn.y)).toBe(false);
+      for (const [k, w] of Object.entries(m.warps)) {
+        expect(seen.has(k), `warp ${k}`).toBe(true);
+        expect(isSolid(MAPS[w.map], w.x, w.y), `warp target ${k}`).toBe(false);
+        expect(Object.keys(MAPS[w.map].warps).includes(`${w.x},${w.y}`), 'landing on a warp would bounce').toBe(false);
+      }
+      for (const z of Object.values(m.zones)) for (const [id] of z.table) expect(getSpecies(id).catchable).toBe(true);
+    });
+  }
+});
+
+describe('quests', () => {
+  const npcIds = new Set(Object.values(MAPS).flatMap((m) => m.npcs.map((n) => n.id)));
+  it('quest data is consistent', () => {
+    for (const d of Object.values(QUESTS)) {
+      expect(npcIds.has(d.giver), d.id).toBe(true);
+      expect(npcIds.has(d.turnIn), d.id).toBe(true);
+      for (const r of d.requires ?? []) expect(QUESTS[r], `${d.id} requires ${r}`).toBeTruthy();
+      for (const [it] of d.rewards.items ?? []) expect(ITEMS[it], it).toBeTruthy();
+      for (const o of d.objectives) {
+        if (o.kind === 'boss') expect(BOSSES[o.boss]).toBeTruthy();
+        if (o.kind === 'reach') expect(MAPS[o.map]).toBeTruthy();
+        if (o.kind === 'talk') expect(npcIds.has(o.npc)).toBe(true);
+        if ((o.kind === 'defeat' || o.kind === 'catch') && o.species) for (const s of o.species) expect(SPECIES[s], s).toBeTruthy();
+      }
+    }
+  });
+  it('counts matching events, caps at the target and ignores the rest', () => {
+    const d = QUESTS.side_pest_patrol;
+    let have = [0];
+    have = applyQuestEvents(d, have, [{ kind: 'defeat', speciesId: 'emberat', element: 'fire', map: 'sunmeadow' }, { kind: 'defeat', speciesId: 'mossbun', element: 'nature', map: 'sunmeadow' }])!;
+    expect(have).toEqual([1]);
+    expect(applyQuestEvents(d, have, [{ kind: 'catch', speciesId: 'emberat', element: 'fire', map: 'sunmeadow' }])).toBeNull();
+    const ev = { kind: 'defeat', speciesId: 'emberat', element: 'fire', map: 'sunmeadow' } as const;
+    have = applyQuestEvents(d, have, [ev, ev, ev, ev])!;
+    expect(have).toEqual([objectiveNeed(d.objectives[0])]);
+    expect(questReady(d, have)).toBe(true);
+  });
+  it('element and map filters apply; talk only counts after earlier objectives', () => {
+    const storm = QUESTS.main_storm_tides;
+    expect(applyQuestEvents(storm, [0, 0], [{ kind: 'defeat', speciesId: 'puddlop', element: 'water', map: 'sunmeadow' }])).toBeNull();
+    expect(applyQuestEvents(storm, [0, 0], [{ kind: 'defeat', speciesId: 'puddlop', element: 'water', map: 'saltwind' }])).toEqual([1, 0]);
+    const road = QUESTS.main_coast_road;
+    expect(applyQuestEvents(road, [0, 0], [{ kind: 'talk', npc: 'coral' }])).toBeNull();
+    expect(applyQuestEvents(road, [0, 0], [{ kind: 'reach', map: 'saltwind' }, { kind: 'talk', npc: 'coral' }])).toEqual([1, 1]);
+  });
+  it('availability follows level, prerequisites and the daily reset', () => {
+    expect(questAvailable(QUESTS.main_first_steps, 1, {})).toBe(true);
+    expect(questAvailable(QUESTS.main_a_bond, 5, {})).toBe(false);
+    expect(questAvailable(QUESTS.main_a_bond, 5, { main_first_steps: { status: 'completed', have: [3] } })).toBe(true);
+    expect(questAvailable(QUESTS.main_warden, 3, { main_a_bond: { status: 'completed', have: [1] } })).toBe(false);
+    const done = { daily_patrol: { status: 'completed' as const, have: [6], day: '2026-12-09' } };
+    expect(questAvailable(QUESTS.daily_patrol, 10, done, '2026-12-09')).toBe(false);
+    expect(questAvailable(QUESTS.daily_patrol, 10, done, '2026-12-10')).toBe(true);
+    expect(questAvailable(QUESTS.side_pest_patrol, 10, { side_pest_patrol: { status: 'completed', have: [3] } })).toBe(false);
+  });
+  it('a boss already beaten counts on accept, and NPC marks show ! then ?', () => {
+    expect(initialProgress(QUESTS.main_warden, { beat_ilex: true })).toEqual([1]);
+    expect(initialProgress(QUESTS.main_warden, {})).toEqual([0]);
+    expect(npcQuestMark('maple', 1, {})).toBe('!');
+    expect(npcQuestMark('maple', 1, { main_first_steps: { status: 'active', have: [1] } })).toBe(null);
+    expect(npcQuestMark('maple', 1, { main_first_steps: { status: 'active', have: [3] } })).toBe('?');
   });
 });

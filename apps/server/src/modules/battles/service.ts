@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import {
   applyXp, BOSSES, bossFighters, characterFighter, computeRewards, createBattle, maxLevelFor, MAX_CHAR_LEVEL, petFighter,
-  randomSeed, resolveRound, Rng, SUNMEADOW, validateActions, wildFighter, getSpecies, creatureStats, canEvolve,
+  randomSeed, resolveRound, Rng, getMap, validateActions, wildFighter, getSpecies, creatureStats, canEvolve,
   type Action, type BattleState, type ClassId, type EncounterZone, type Fighter, type Rewards,
 } from '@wildbond/shared';
 import type { Db, Tx } from '../../db/client.js';
@@ -10,6 +10,7 @@ import { HttpError } from '../../middleware/errors.js';
 import { addItem, changeCurrency, inventoryCounts, removeItem } from '../economy/service.js';
 import { giveCreature, healAllCreatures, markSeen, teamOf } from '../creatures/service.js';
 import { fullStats, healCharacter, lockCharacter, type CharacterRow } from '../characters/service.js';
+import { battleQuestEvents, questEvents, type QuestUpdate } from '../quests/service.js';
 
 type BattleRow = typeof battles.$inferSelect;
 
@@ -84,6 +85,7 @@ export interface Outcome {
   status: BattleState['status'];
   rewards?: Rewards & { levelUps: { name: string; level: number }[]; evolveReady: string[]; caught: { id: string; speciesId: string; location: string }[]; bossItems?: [string, number][] };
   lines: string[];
+  quests?: QuestUpdate[];
 }
 
 /** Resolves one round. Everything happens in a single transaction with the battle row locked. */
@@ -135,7 +137,8 @@ async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
     const [gold] = await tx.execute<{ amount: number }>(sql`SELECT amount FROM currencies WHERE character_id = ${characterId} AND kind = 'gold'`);
     const lost = Math.floor(Number(gold?.amount ?? 0) * 0.1);
     if (lost > 0) await changeCurrency(tx, characterId, 'gold', -lost, { kind: 'defeat_penalty', refType: 'battle', refId: b.id });
-    await tx.update(characters).set({ x: SUNMEADOW.spawn.x, y: SUNMEADOW.spawn.y, facing: 'down', stepsSinceEncounter: 0 }).where(eq(characters.id, characterId));
+    const home = getMap(c.mapId).spawn;
+    await tx.update(characters).set({ x: home.x, y: home.y, facing: 'down', stepsSinceEncounter: 0 }).where(eq(characters.id, characterId));
     await healAllCreatures(tx, characterId);
     await healCharacter(tx, c);
     if (b.bossId) lines.push(...BOSSES[b.bossId].defeat);
@@ -179,7 +182,7 @@ async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
   for (const f of state.captured ?? []) {
     const row = await giveCreature(tx, characterId, {
       speciesId: f.speciesId!, level: f.level, ivs: f.ivs ?? { hp: 0, atk: 0, def: 0, spd: 0 }, hp: f.hp,
-      caughtAt: state.kind === 'boss' ? 'Dusk Thicket (legendary)' : SUNMEADOW.name,
+      caughtAt: state.kind === 'boss' ? 'Dusk Thicket (legendary)' : getMap(c.mapId).name,
     });
     caught.push({ id: row.id, speciesId: row.speciesId, location: row.location });
   }
@@ -200,5 +203,7 @@ async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
     }
     lines.push(...(caught.length ? [`${getSpecies(caught[0].speciesId).name} accepts your bond!`] : boss.victory));
   }
-  return { status: state.status, rewards: { ...r, levelUps, evolveReady, caught, bossItems }, lines };
+  const defeated = state.enemies.filter((e) => e.hp <= 0 && e.speciesId).map((e) => e.speciesId!);
+  const quests = await questEvents(tx, characterId, battleQuestEvents(c.mapId, defeated, caught.map((x) => x.speciesId), b.bossId));
+  return { status: state.status, rewards: { ...r, levelUps, evolveReady, caught, bossItems }, lines, quests };
 }

@@ -2,7 +2,7 @@
 
 Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not started (planned phase in brackets)
 
-"Tested" means one of: **U** shared unit tests (`packages/shared/src/shared.test.ts`, 21 tests), **A** API tests against a real PostgreSQL test database (`apps/server/src/tests/api.test.ts`, 12 tests), **B** played end to end in the browser on 2026-12-09.
+"Tested" means one of: **U** shared unit tests (`packages/shared/src/shared.test.ts`, 27 tests), **A** API tests against a real PostgreSQL test database (`apps/server/src/tests/api.test.ts`, 16 tests), **B** played end to end in the browser on 2026-12-09.
 
 ## 1. Character system
 | Feature | Status | Tested |
@@ -13,8 +13,8 @@ Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not 
 | Level and XP (cap 60), stats grow per class | ✅ | U, B |
 | Class skills unlocked by level, spent with MP | ✅ | U, B |
 | Equipment slots (weapon, armor, accessory) with stat bonuses; starter gear worn on creation | ✅ | B |
-| Titles (Grove Champion from Ilex) | ✅ | B |
-| Stat point allocation, skill trees, more titles | ⬜ (4) |
+| Titles (Grove Champion from Ilex, Tidewalker from the main story) | ✅ | A, B |
+| Stat point allocation, skill trees | ⬜ (later) |
 
 ## 2. Creature system
 | Feature | Status | Tested |
@@ -53,12 +53,18 @@ Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not 
 | Server-rolled encounters by zone and level range | ✅ | A, B |
 | NPCs: Elder Maple (hints), Sage Rowan (evolution), Quartermaster Bram (top-ups), healing spring | ✅ | A, B |
 | Touch d-pad and A button on phones | 🟡 (built, not played on a phone) |
-| More regions, fast travel, day/night | ⬜ (4) |
+| Second region: Saltwind Coast (harbor, Seagrass Dunes Lv 12–16, Tidepools Lv 13–17, Coral, Tamsin, spring) | ✅ | U (reachability), A, B |
+| Roads between maps (level-gated: Lv 10 for the coast) | ✅ | U, A, B |
+| Waystones: attune on touch, fast travel between attuned stones | ✅ | A, B |
+| Day/night tint from the player's local clock | 🟡 (built, seen in the evening only) |
+| Coast battle arena (sand, sea, white walls) | 🟡 (built, not yet seen in a battle) |
+| New coast-only species | ⬜ (coast uses existing species at higher levels) |
 
 ## 5–12. Later phases
 | Feature | Status |
 |---|---|
-| Quests (main, side, daily) — tables exist | ⬜ (4) |
+| Quests: 5 main, 3 side, 2 daily (UTC reset); defeat / catch / boss / talk / reach objectives | ✅ | U, A, B |
+| Quest offers at NPCs, ❗/❓ markers, tracker, quest log (J), abandon, rewards paid once with ledger rows | ✅ | A, B |
 | Shop, crafting, enhancement, gacha/summons, gems | ⬜ (5) |
 | Multiplayer: see other players, chat, friends, trade, guilds (Socket.IO) — tables exist | ⬜ (6) |
 | Dungeons, world events, achievements — tables exist | ⬜ (7) |

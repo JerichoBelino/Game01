@@ -1,14 +1,16 @@
 import Phaser from 'phaser';
-import { api, ApiError, type BattleView, type Dir } from '../api';
-import { buildIsoWorld, houseProp, signProp, treeProp, TW, type IsoWorld, type Prop } from '../art/isoWorld';
+import { api, ApiError, type BattleView, type Dir, type MapView } from '../api';
+import { buildIsoWorld, houseProp, palmProp, signProp, treeProp, TW, waystoneProp, type IsoWorld, type Prop } from '../art/isoWorld';
 import { h, toast } from '../dom';
 import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen } from '../ui/panels';
 import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, npcChibi } from './tex';
 import { NPC_CHIBI, playerChibi } from '../art/chibi';
+import { npcQuestMark } from '@wildbond/shared';
+import { announceQuests, QuestTracker, questOfferModal, travelModal } from '../ui/quests';
 
 const DIRS: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const TALKABLE = 'SwBENQWA';
+const TALKABLE = 'SwBENQWAOCFP';
 
 /** Shared HTML overlays for the world (dialog box, area tag, touch pad). */
 export class WorldOverlay {
@@ -18,9 +20,11 @@ export class WorldOverlay {
   private done: (() => void) | null = null;
   held: Dir | null = null;
   onAction: () => void = () => {};
+  tracker: QuestTracker;
 
   constructor(private stage: HTMLElement) {
     stage.append(this.area);
+    this.tracker = new QuestTracker(stage);
     const pad = h('div', { class: 'pad', 'aria-label': 'Movement pad' });
     for (const [d, cls, sym] of [['up', 'u', '▲'], ['left', 'l', '◀'], ['right', 'r', '▶'], ['down', 'd', '▼']] as const) {
       const b = h('button', { class: cls, 'aria-label': `Move ${d}` }, sym);
@@ -60,6 +64,7 @@ export class WorldOverlay {
   }
   show(v: boolean) {
     for (const el of this.stage.querySelectorAll<HTMLElement>('.area-tag, .pad, .abtn')) el.style.visibility = v ? '' : 'hidden';
+    this.tracker.show(v);
   }
 }
 
@@ -80,8 +85,14 @@ export class WorldScene extends Phaser.Scene {
   private iso!: IsoWorld;
 
   async create() {
+    // (re)start: forget objects from the previous map until they are rebuilt below
+    this.player = undefined as unknown as Phaser.GameObjects.Image;
+    this.nameTag = this.titleTag = undefined;
+    this.moving = true;
     this.npcLabels = [];
-    const m = store.data.map;
+    this.marks = [];
+    const m = this.map();
+    this.mapId = m.id;
     // ground: the whole isometric island painted once into one canvas texture
     this.iso = buildIsoWorld(m);
     if (this.textures.exists('map')) this.textures.remove('map');
@@ -98,10 +109,15 @@ export class WorldScene extends Phaser.Scene {
         const t = m.tiles[y][x];
         const c = this.iso.center(x, y);
         if (t === 'T') {
-          const dark = x >= 26 && y <= 9;
+          const dark = m.id === 'sunmeadow' && x >= 26 && y <= 9;
           const v = (x * 7 + y * 13) % 3;
           place(`tree-${dark ? 'd' : 'l'}${v}`, treeProp(dark, v), c.x, c.y + 4);
         } else if (t === 'S') place('sign', signProp(), c.x, c.y + 4);
+        else if (t === 'P') { const v = (x * 5 + y) % 2; place(`palm-${v}`, palmProp(v), c.x, c.y + 4); }
+        else if (t === 'O') {
+          place('waystone', waystoneProp(), c.x, c.y + 4);
+          if (m.waystone) this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 74, m.waystone.name, nameStyle('#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+        }
       }
     }
     for (const hs of this.iso.houses) {
@@ -116,7 +132,11 @@ export class WorldScene extends Phaser.Scene {
       const labels = [this.add.text(c.x, c.y - 88, n.name, nameStyle('#8dff6a')).setOrigin(0.5, 1).setDepth(200000)];
       if (info) labels.push(this.add.text(c.x, c.y - 104, `« ${info.title} »`, nameStyle('#ffd86a', 11)).setOrigin(0.5, 1).setDepth(200000));
       this.npcLabels.push({ x: c.x, y: c.y, labels });
+      const mark = this.add.text(c.x, c.y - (info ? 120 : 104), '', { fontFamily: 'Cinzel', fontSize: '26px', fontStyle: '900', color: '#ffd23f', stroke: '#2a1a10', strokeThickness: 5 }).setOrigin(0.5, 1).setDepth(200002);
+      this.tweens.add({ targets: mark, y: mark.y - 5, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      this.marks.push({ id: n.id, text: mark });
     }));
+    this.refreshMarks();
 
     const c = store.char!;
     this.px = c.x;
@@ -130,10 +150,14 @@ export class WorldScene extends Phaser.Scene {
     this.refreshTags();
     this.cameras.main.setBounds(0, -120, this.iso.width, this.iso.height + 120);
     this.cameras.main.startFollow(this.player, true, 0.2, 0.2, 0, 20);
-    this.cameras.main.setBackgroundColor('#2a4a5e');
+    this.cameras.main.setBackgroundColor(m.theme === 'coast' ? '#2f7fae' : '#2a4a5e');
+    this.dayNight();
     this.overlay.setArea(c.area);
+    this.overlay.show(true);
+    this.cameras.main.fadeIn(200, 0, 0, 0);
 
     const kb = this.input.keyboard!;
+    kb.removeAllKeys(true);
     this.keys = kb.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D,SPACE,ENTER,E') as Record<string, Phaser.Input.Keyboard.Key>;
     kb.removeCapture('W,A,S,D,E,SPACE,ENTER');
     const act = () => this.action();
@@ -141,10 +165,15 @@ export class WorldScene extends Phaser.Scene {
     this.keys.ENTER.on('down', act);
     this.keys.E.on('down', act);
     this.overlay.onAction = act;
+    this.moving = false;
 
-    this.events.on(Phaser.Scenes.Events.WAKE, () => this.syncFromStore());
-    const off = store.onChange(() => { void this.makePlayerLook(); this.refreshTags(); });
-    this.events.once(Phaser.Scenes.Events.DESTROY, off);
+    if (!this.wired) {
+      // scene-level listeners survive restarts, so they are added once
+      this.wired = true;
+      this.events.on(Phaser.Scenes.Events.WAKE, () => this.syncFromStore());
+      const off = store.onChange(() => { if (!this.player) return; void this.makePlayerLook(); this.refreshTags(); this.refreshMarks(); });
+      this.events.once(Phaser.Scenes.Events.DESTROY, off);
+    }
 
     // the legendary in the thicket (async art load last, so nothing above waits on it)
     const a = m.npcs.find((n) => n.char === 'A');
@@ -160,6 +189,7 @@ export class WorldScene extends Phaser.Scene {
   private syncFromStore() {
     const c = store.char;
     if (!c || !this.player) return;
+    if (c.mapId !== this.mapId) { this.scene.restart(); return; }
     this.px = c.x;
     this.py = c.y;
     const p = this.iso.center(c.x, c.y);
@@ -170,6 +200,45 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private plPrefix = 'pl';
+  private wired = false;
+  private mapId = '';
+  private marks: { id: string; text: Phaser.GameObjects.Text }[] = [];
+  private map(): MapView { return store.data.maps[store.char!.mapId]; }
+
+  /** ❗ over NPCs with a quest to offer, ❓ over those waiting for a hand-in. */
+  private refreshMarks() {
+    const c = store.char;
+    if (!c) return;
+    for (const mk of this.marks) {
+      if (!mk.text.active) continue;
+      const m = npcQuestMark(mk.id, c.level, c.questStates);
+      mk.text.setText(m ?? '').setColor(m === '?' ? '#7fe0ff' : '#ffd23f');
+    }
+  }
+
+  /** A soft tint that follows the player's local clock: warm at dawn and dusk, deep blue at night. */
+  private dayNight() {
+    const shade = this.add.rectangle(0, 0, 10, 10, 0x000000, 0).setOrigin(0).setScrollFactor(0).setDepth(150000);
+    const apply = () => {
+      if (!shade.active) return;
+      shade.setSize(this.scale.width, this.scale.height);
+      const hr = new Date().getHours() + new Date().getMinutes() / 60;
+      const [color, alpha] = hr < 5 || hr >= 20.5 ? [0x0b1a4a, 0.38] : hr < 7 ? [0xff9a5a, 0.16] : hr >= 18 ? [0xff7a3a, hr >= 19.5 ? 0.24 : 0.14] : [0x000000, 0];
+      shade.setFillStyle(color, alpha);
+    };
+    apply();
+    this.scale.on('resize', apply);
+    const t = window.setInterval(apply, 60_000);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { clearInterval(t); this.scale.off('resize', apply); });
+  }
+
+  /** Server moved us to another map: reload the scene around the new map. */
+  private async changeMap() {
+    await refreshChar();
+    this.overlay.show(false);
+    this.cameras.main.fadeOut(200, 0, 0, 0);
+    setTimeout(() => this.scene.restart(), 220);
+  }
   private npcLabels: { x: number; y: number; labels: Phaser.GameObjects.Text[] }[] = [];
   private nameTag?: Phaser.GameObjects.Text;
   private titleTag?: Phaser.GameObjects.Text;
@@ -223,7 +292,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private solid(x: number, y: number) {
-    const m = store.data.map;
+    const m = this.map();
     const t = m.tiles[y]?.[x];
     return t === undefined || m.solid.includes(t);
   }
@@ -251,7 +320,9 @@ export class WorldScene extends Phaser.Scene {
       this.py = r.y;
       if (r.x !== nx || r.y !== ny) { const p = this.iso.center(r.x, r.y); this.player.setPosition(p.x, p.y + 2).setDepth(p.y + 1); }
       this.overlay.setArea(r.area);
-      if (r.refresh) void refreshChar();
+      announceQuests(r.quests);
+      if (r.warp) { await this.changeMap(); return; }
+      if (r.refresh || r.quests?.length) void refreshChar();
       if (r.battle) { this.startBattle(r.battle); return; }
       if (r.lines?.length) { this.overlay.say(r.lines, () => (this.moving = false)); this.moving = false; return; }
     } catch (e) {
@@ -277,17 +348,37 @@ export class WorldScene extends Phaser.Scene {
     if (this.blocked()) return;
     const [dx, dy] = DIRS[this.facing];
     const x = this.px + dx, y = this.py + dy;
-    const t = store.data.map.tiles[y]?.[x];
+    const t = this.map().tiles[y]?.[x];
     if (!t || !TALKABLE.includes(t)) return;
     this.moving = true;
     api.interact(x, y).then((r) => {
-      if (r.refresh) void refreshChar();
+      if (r.refresh || r.quests?.length) void refreshChar();
+      announceQuests(r.quests);
       this.overlay.say(r.lines, () => {
-        if (r.battle) this.startBattle(r.battle);
-        else if (r.open === 'evolution') evolutionModal();
+        const then = () => {
+          if (r.battle) this.startBattle(r.battle);
+          else if (r.open === 'evolution') evolutionModal();
+          else if (r.open === 'travel' && r.waystones) travelModal(r.waystones, (to) => void this.travel(to));
+        };
+        if (r.offer) questOfferModal(r.offer, then); else then();
       });
       this.moving = false;
     }).catch(async (e) => { this.moving = false; await this.recover(e); });
+  }
+
+  private async travel(to: string) {
+    this.moving = true;
+    try {
+      const r = await api.travel(to);
+      store.setChar(r.character);
+      announceQuests(r.quests);
+      this.overlay.show(false);
+      this.cameras.main.flash(300, 200, 240, 255);
+      setTimeout(() => this.scene.restart(), 320);
+    } catch (e) {
+      this.moving = false;
+      await this.recover(e);
+    }
   }
 
   startBattle(b: BattleView) {

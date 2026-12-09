@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
-import { SPECIES, ITEMS, MAPS, BOSSES, findChar } from '@wildbond/shared';
+import { SPECIES, ITEMS, MAPS, BOSSES, QUESTS, findChar } from '@wildbond/shared';
 import { makeDb, type Db } from './client.js';
 import * as t from './schema.js';
 
@@ -49,6 +49,10 @@ export async function seed(db: Db) {
       }
       if (s.evolvesTo) await tx.insert(t.creatureEvolutions).values({ fromSpecies: s.id, toSpecies: s.evolvesTo.species, minLevel: s.evolvesTo.level });
     }
+    for (const q of Object.values(QUESTS)) {
+      const row = { id: q.id, kind: q.kind, title: q.title, description: q.summary, requiredLevel: q.minLevel, npcId: q.giver, objectives: q.objectives, rewards: q.rewards };
+      await tx.insert(t.quests).values(row).onConflictDoUpdate({ target: t.quests.id, set: { ...row, updatedAt: sql`now()` } });
+    }
     for (const i of Object.values(ITEMS)) {
       const row = { id: i.id, name: i.name, category: i.category, rarity: i.rarity, stackable: i.stackable, price: i.price, description: i.desc, data: { use: i.use, stats: i.stats, slot: i.slot } };
       await tx.insert(t.items).values(row).onConflictDoUpdate({ target: t.items.id, set: { ...row, updatedAt: sql`now()` } });
@@ -59,6 +63,6 @@ export async function seed(db: Db) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const db = makeDb(process.env.DATABASE_URL!);
   await seed(db);
-  console.log(`Seeded ${Object.keys(SPECIES).length} species, ${Object.keys(ITEMS).length} items, ${Object.keys(MAPS).length} map(s)`);
+  console.log(`Seeded ${Object.keys(SPECIES).length} species, ${Object.keys(ITEMS).length} items, ${Object.keys(MAPS).length} map(s), ${Object.keys(QUESTS).length} quests`);
   await db.$client.end();
 }

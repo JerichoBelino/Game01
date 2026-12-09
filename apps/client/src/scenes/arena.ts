@@ -28,8 +28,14 @@ export function makeIso(W: number, fieldH: number): Iso {
   return { L, D, tw, th, ox, oy, at: (gx, gy) => ({ x: ox + ((gx - gy) * tw) / 2, y: oy + ((gx + gy) * th) / 2 }) };
 }
 
-type Theme = 'meadow' | 'thicket';
-const PAL = {
+export type ArenaTheme = 'meadow' | 'thicket' | 'coast';
+type Theme = ArenaTheme;
+const PAL: Record<Theme, { sky: number[]; hill: number; hill2: number; ground?: number; wall: number; wallDark: number; wallTop: number; arch: number; roof: number; pillar: number; pillarDark: number; floor: number[]; grout: number; rim: number; rimDark: number; side: number; sideDark: number; banner: number[]; trim: number }> = {
+  coast: {
+    sky: [0x7cc8f0, 0xdff3fb], hill: 0x2f8fc4, hill2: 0x4aa8d8, ground: 0xe6d199, wall: 0xf2ece0, wallDark: 0xcfc6b2, wallTop: 0xffffff, arch: 0x2a4a64,
+    roof: 0x2f6fb0, pillar: 0xf6f1e6, pillarDark: 0xc9bfa8, floor: [0xe3d3a6, 0xd8c795, 0xeadcb4, 0xcdbb86], grout: 0xa8956a,
+    rim: 0xd9c48a, rimDark: 0xb39a5c, side: 0x8a6a3c, sideDark: 0x6a5030, banner: [0x2f6fb0, 0xe8a23a, 0x3fa0a0], trim: 0xf2c25c,
+  },
   meadow: {
     sky: [0x8fd0f2, 0xe8f4d4], hill: 0x8cc26a, hill2: 0x74ad57, wall: 0xd9b87a, wallDark: 0xb08a4f, wallTop: 0xead2a0, arch: 0x4a3020,
     roof: 0xb8452e, pillar: 0xe6cf9c, pillarDark: 0xb99860, floor: [0xbfb091, 0xb2a382, 0xc9bc9e, 0xa99a78], grout: 0x857860,
@@ -58,7 +64,13 @@ export function drawArena(g: Phaser.GameObjects.Graphics, iso: Iso, W: number, H
   for (let i = -1; i < 8; i++) g.fillEllipse(i * W / 6 + 40, horizon + 30, W / 4, 120);
   g.fillStyle(c.hill, 1);
   for (let i = -1; i < 9; i++) g.fillEllipse(i * W / 7, horizon + 70, W / 5, 110);
-  g.fillRect(0, horizon + 70, W, H);
+  if (theme === 'coast') {
+    // open sea at the horizon: wave dashes, then a sandy foreground
+    g.fillStyle(0xffffff, 0.55);
+    for (let i = 0; i < 40; i++) g.fillRect(rnd() * W, horizon + 20 + rnd() * 70, 10 + rnd() * 16, 2);
+    g.fillStyle(c.ground!, 1).fillRect(0, horizon + 92, W, H);
+    g.fillStyle(0xfff7e0, 0.8).fillRect(0, horizon + 90, W, 3);
+  } else g.fillRect(0, horizon + 70, W, H);
   if (theme === 'thicket') {
     // dark tree crowns behind the ruin, and fireflies
     for (let i = 0; i < 14; i++) {

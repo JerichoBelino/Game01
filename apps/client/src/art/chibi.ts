@@ -169,5 +169,7 @@ export const NPC_CHIBI: Record<string, ChibiLook & { title: string }> = {
   E: { title: 'Evolution Master', skin: '#f1c39a', hair: '#e8e8f0', outfit: '#6a4aa0', hairStyle: 'wizard', gear: 'sage', beard: true, eyes: '#6a4aa0' },
   N: { title: 'Village Elder', skin: '#f1c39a', hair: '#e8e4dc', outfit: '#8a6a3a', hairStyle: 'bun', gear: 'elder', eyes: '#5a7a3a' },
   Q: { title: 'Supplies', skin: '#d9a06e', hair: '#5a3a1a', outfit: '#3a6a8a', hairStyle: 'short', gear: 'merchant', beard: true, eyes: '#3a5a8a' },
+  C: { title: 'Harbormaster', skin: '#c98a5a', hair: '#1f2a44', outfit: '#24456e', hairStyle: 'cap', gear: 'merchant', eyes: '#2a6a9a' },
+  F: { title: 'Fisher', skin: '#f0c49c', hair: '#c4542e', outfit: '#3f8a7a', hairStyle: 'long', gear: 'beastcaller', eyes: '#3f8a5a' },
   W: { title: 'Grove Warden', skin: '#f6d3b3', hair: '#e8c35a', outfit: '#2f6a4a', hairStyle: 'spiky', gear: 'warden', eyes: '#2f8a6a' },
 };

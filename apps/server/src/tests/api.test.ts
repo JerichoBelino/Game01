@@ -2,12 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { sql, eq } from 'drizzle-orm';
 import type { Express } from 'express';
-import { SUNMEADOW, findChar, type Action } from '@wildbond/shared';
+import { SUNMEADOW, SALTWIND, findChar, type Action } from '@wildbond/shared';
 import { makeDb, type Db } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
 import { seed } from '../db/seed.js';
 import { createApp } from '../app.js';
-import { battles, characters, creatureInstances, currencies, transactions } from '../db/schema.js';
+import { battles, characters, creatureInstances, currencies, questProgress, transactions } from '../db/schema.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://wildbond:wildbond_dev@localhost:5432/wildbond_test';
 let db: Db;
@@ -222,5 +222,97 @@ describe('items', () => {
     const { character } = await newPlayer('Kale');
     await expect(db.update(currencies).set({ amount: -5 }).where(eq(currencies.characterId, character.id))).rejects.toThrow();
     expect((await charRow(character.id)).name).toBe('Kale');
+  });
+});
+
+async function place(id: string, mapId: string, x: number, y: number, extra: Partial<typeof characters.$inferInsert> = {}) {
+  await db.update(characters).set({ mapId, x, y, ...extra }).where(eq(characters.id, id));
+}
+const gold = async (id: string) => Number((await db.select().from(currencies).where(eq(currencies.characterId, id))).find((c) => c.kind === 'gold')!.amount);
+
+describe('quests', () => {
+  it('offers, accepts, tracks battle wins and pays the turn-in exactly once', async () => {
+    const { agent, character } = await newPlayer('Quester');
+    const maple = findChar(SUNMEADOW, 'N')!;
+    await agent.post('/api/quests/main_first_steps/accept').send({}).expect(409); // not next to the giver
+    await place(character.id, 'sunmeadow', maple.x, maple.y + 1);
+    const talk = await agent.post('/api/world/interact').send({ x: maple.x, y: maple.y }).expect(200);
+    expect(talk.body.offer.id).toBe('main_first_steps');
+    await agent.post('/api/quests/main_a_bond/accept').send({}).expect(409); // prerequisite missing
+    await agent.post('/api/quests/main_first_steps/accept').send({}).expect(200);
+    await agent.post('/api/quests/main_first_steps/accept').send({}).expect(409);
+
+    // a real win moves the counter
+    let b = await findBattle(agent, character.id);
+    for (let i = 0; i < 60 && b.status === 'active'; i++) {
+      const r = await agent.post(`/api/battles/${b.id}/actions`).send({ turn: b.turn, actions: autoActions(b) }).expect(200);
+      b = r.body.battle;
+      if (r.body.outcome && b.status === 'won') expect(r.body.outcome.quests[0].id).toBe('main_first_steps');
+    }
+    const st = (await agent.get('/api/character')).body.character;
+    const log = st.quests.find((q: { id: string }) => q.id === 'main_first_steps');
+    if (b.status === 'won') expect(log.objectives[0].have).toBeGreaterThan(0);
+
+    // finish it and hand in
+    await db.update(questProgress).set({ progress: { have: [3] } }).where(eq(questProgress.characterId, character.id));
+    await place(character.id, 'sunmeadow', maple.x, maple.y + 1);
+    const before = await gold(character.id);
+    const done = await agent.post('/api/world/interact').send({ x: maple.x, y: maple.y }).expect(200);
+    expect(done.body.lines.join(' ')).toContain('Quest complete: First Steps');
+    expect(await gold(character.id)).toBe(before + 60);
+    const again = await agent.post('/api/world/interact').send({ x: maple.x, y: maple.y }).expect(200);
+    expect(again.body.offer?.id).toBe('main_a_bond');
+    expect(await gold(character.id)).toBe(before + 60);
+    const rows = await db.select().from(transactions).where(eq(transactions.refId, 'main_first_steps'));
+    expect(rows.filter((r) => r.characterId === character.id && r.kind === 'quest_reward').length).toBeGreaterThan(0);
+  });
+
+  it('reach + talk quests finish across maps', async () => {
+    const { agent, character } = await newPlayer('Roadie');
+    await db.insert(questProgress).values({ characterId: character.id, questId: 'main_coast_road', status: 'active', progress: { have: [0, 0] } });
+    await place(character.id, 'sunmeadow', 34, 15, { level: 12 });
+    const w = await agent.post('/api/world/step').send({ dir: 'right' }).expect(200);
+    expect(w.body.warp).toBe('saltwind');
+    expect(w.body.quests[0].id).toBe('main_coast_road');
+    const coral = findChar(SALTWIND, 'C')!;
+    await place(character.id, 'saltwind', coral.x - 1, coral.y);
+    const r = await agent.post('/api/world/interact').send({ x: coral.x, y: coral.y }).expect(200);
+    expect(r.body.lines.join(' ')).toContain('Quest complete: The Coast Road');
+    expect((await charRow(character.id)).level).toBeGreaterThanOrEqual(12);
+  });
+});
+
+describe('travel', () => {
+  it('the coast road is level-gated and leads both ways', async () => {
+    const { agent, character } = await newPlayer('Wanderer');
+    await place(character.id, 'sunmeadow', 34, 15);
+    const blocked = await agent.post('/api/world/step').send({ dir: 'right' }).expect(200);
+    expect(blocked.body.moved).toBe(false);
+    expect(blocked.body.lines[0]).toContain('level 10');
+    await db.update(characters).set({ level: 10 }).where(eq(characters.id, character.id));
+    const there = await agent.post('/api/world/step').send({ dir: 'right' }).expect(200);
+    expect(there.body.warp).toBe('saltwind');
+    expect(await charRow(character.id)).toMatchObject({ mapId: 'saltwind', x: 1, y: 6 });
+    const back = await agent.post('/api/world/step').send({ dir: 'left' }).expect(200);
+    expect(back.body.warp).toBe('sunmeadow');
+    expect(await charRow(character.id)).toMatchObject({ mapId: 'sunmeadow', x: 34, y: 15 });
+  });
+
+  it('waystones attune on touch and only travel to attuned stones', async () => {
+    const { agent, character } = await newPlayer('Pilgrim');
+    const ws = SUNMEADOW.waystone!;
+    await agent.post('/api/world/travel').send({ to: 'sunmeadow' }).expect(409); // not at a waystone
+    await place(character.id, 'sunmeadow', ws.x, ws.y - 1);
+    const t = await agent.post('/api/world/interact').send({ x: ws.x, y: ws.y }).expect(200);
+    expect(t.body.open).toBe('travel');
+    expect((await charRow(character.id)).flags.ws_sunmeadow).toBe(true);
+    await agent.post('/api/world/travel').send({ to: 'saltwind' }).expect(409);
+    const c = await charRow(character.id);
+    await db.update(characters).set({ flags: { ...c.flags, ws_saltwind: true } }).where(eq(characters.id, character.id));
+    const r = await agent.post('/api/world/travel').send({ to: 'saltwind' }).expect(200);
+    expect(r.body.character.mapId).toBe('saltwind');
+    const sw = SALTWIND.waystone!;
+    expect(Math.abs(r.body.x - sw.x) + Math.abs(r.body.y - sw.y)).toBe(1);
+    await agent.post('/api/world/travel').send({ to: 'nowhere' }).expect(404);
   });
 });

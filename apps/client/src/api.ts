@@ -1,4 +1,4 @@
-import type { Appearance, BattleEvent, Fighter, Action } from '@wildbond/shared';
+import type { Appearance, BattleEvent, Fighter, Action, QuestDef, QuestStatus } from '@wildbond/shared';
 
 /** Thin JSON client for the Wildbond REST API. The server decides every outcome. */
 export class ApiError extends Error {
@@ -39,7 +39,16 @@ export interface CharacterView {
   equipment: Partial<Record<'weapon' | 'armor' | 'accessory', { instanceId: string; itemId: string }>>;
   counts: Record<string, number>; team: CreatureView[]; den: CreatureView[];
   activeBattleId?: string | null;
+  mapName: string;
+  questStates: Record<string, QuestStatus>;
+  quests: QuestLogEntry[];
 }
+export interface QuestLogEntry {
+  id: string; title: string; kind: 'main' | 'side' | 'daily'; status: 'active' | 'completed'; summary: string; turnIn: string; day?: string; ready: boolean;
+  objectives: { text: string; have: number; need: number }[]; rewards: QuestDef['rewards'];
+}
+export interface QuestUpdate { id: string; title: string; text: string; ready: boolean }
+export interface QuestOffer { id: string; title: string; kind: 'main' | 'side' | 'daily'; summary: string; objectives: string[]; rewards: QuestDef['rewards'] }
 export interface BattleView {
   id: string; kind: 'wild' | 'boss'; bossId: string | null; status: 'active' | 'won' | 'lost' | 'fled' | 'captured'; turn: number;
   capturable: boolean; phase: number; allies: Fighter[]; bench: Fighter[]; enemies: Fighter[]; rewards: unknown;
@@ -48,10 +57,14 @@ export interface Outcome {
   status: BattleView['status'];
   rewards?: { charXp: number; petXp: Record<string, number>; gold: number; items: [string, number][]; levelUps: { name: string; level: number }[]; evolveReady: string[]; caught: { id: string; speciesId: string; location: string }[]; bossItems?: [string, number][] };
   lines: string[];
+  quests?: QuestUpdate[];
 }
 export type Dir = 'up' | 'down' | 'left' | 'right';
-export interface StepResult { x: number; y: number; facing: Dir; moved: boolean; area: string; lines?: string[]; refresh?: boolean; battle?: BattleView }
-export interface InteractResult { npc?: string; lines: string[]; open?: 'evolution'; refresh?: boolean; battle?: BattleView }
+export interface StepResult { x: number; y: number; facing: Dir; moved: boolean; area: string; lines?: string[]; refresh?: boolean; battle?: BattleView; warp?: string; quests?: QuestUpdate[] }
+export interface InteractResult {
+  npc?: string; lines: string[]; open?: 'evolution' | 'travel'; refresh?: boolean; battle?: BattleView;
+  offer?: QuestOffer; quests?: QuestUpdate[]; waystones?: { map: string; name: string; here: boolean }[];
+}
 
 export const api = {
   data: () => call<GameData>('GET', '/data'),
@@ -69,15 +82,21 @@ export const api = {
   evolve: (id: string) => call<{ from: string; to: string; character: CharacterView }>('POST', `/creatures/${id}/evolve`),
   step: (dir: Dir) => call<StepResult>('POST', '/world/step', { dir }),
   interact: (x: number, y: number) => call<InteractResult>('POST', '/world/interact', { x, y }),
+  travel: (to: string) => call<{ mapId: string; x: number; y: number; quests: QuestUpdate[]; character: CharacterView }>('POST', '/world/travel', { to }),
+  acceptQuest: (id: string) => call<{ message: string; character: CharacterView }>('POST', `/quests/${id}/accept`),
+  abandonQuest: (id: string) => call<{ message: string; character: CharacterView }>('POST', `/quests/${id}/abandon`),
   activeBattle: () => call<{ battle: BattleView | null }>('GET', '/battles/active'),
   act: (id: string, turn: number, actions: Action[]) => call<{ battle: BattleView; events: BattleEvent[]; outcome?: Outcome }>('POST', `/battles/${id}/actions`, { turn, actions }),
 };
 
+export interface MapView {
+  id: string; name: string; width: number; height: number; tiles: string[]; spawn: { x: number; y: number }; solid: string; theme: 'meadow' | 'coast';
+  warps: Record<string, { map: string; x: number; y: number; minLevel?: number }>; waystone?: { x: number; y: number; name: string };
+  npcs: { id: string; char: string; name: string; role: string; bossId?: string; x: number; y: number }[];
+  zones: Record<string, { name: string; minLevel: number; maxLevel: number }>;
+  areas: { name: string; x0: number; y0: number; x1: number; y1: number }[];
+}
 export interface GameData {
-  map: {
-    id: string; name: string; width: number; height: number; tiles: string[]; spawn: { x: number; y: number }; solid: string;
-    npcs: { id: string; char: string; name: string; role: string; bossId?: string; x: number; y: number }[];
-    zones: Record<string, { name: string; minLevel: number; maxLevel: number }>;
-    areas: { name: string; x0: number; y0: number; x1: number; y1: number }[];
-  };
+  maps: Record<string, MapView>;
+  quests: Record<string, QuestDef>;
 }
