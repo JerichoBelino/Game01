@@ -1,4 +1,5 @@
 import { SPECIES, type CreatureLook } from '@wildbond/shared';
+import { beastSvg } from './beastArt';
 
 /** Part-based creature art (ported from the Wildbond prototype, with more parts). */
 
@@ -55,6 +56,8 @@ let gid = 0;
 
 /** Returns an SVG string for a species. `size` sets the raster size used when turned into a texture. */
 export function creatureSvg(speciesId: string, opts: { flip?: boolean; size?: number } = {}): string {
+  const painted = beastSvg(speciesId, opts);
+  if (painted) return painted;
   const s = SPECIES[speciesId];
   if (!s) return '';
   const L = s.look;
