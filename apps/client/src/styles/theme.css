@@ -238,3 +238,55 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; color: var(-
 .reveal .tier-epic { background: radial-gradient(circle at 50% 35%, #5a3a7a, #24170e 70%); }
 @keyframes reveal-in { from { opacity: 0; transform: translateY(10px) scale(.85); } to { opacity: 1; transform: none; } }
 @media (max-width: 560px) { .reveal { grid-template-columns: repeat(3, 1fr); } }
+
+/* ---------------------------------------------------------------- chat */
+.chat { position: absolute; left: 12px; bottom: 12px; z-index: 5; width: min(400px, calc(100% - 24px)); height: 230px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: rgba(26, 15, 8, .86); padding: 6px; gap: 4px; }
+.chat[hidden], .chat-open[hidden] { display: none; }
+.chat-tabs { display: flex; gap: 2px; }
+.chat-tabs button { flex: 1; min-height: 28px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--mute); font: 800 12px Nunito; }
+.chat-tabs button[aria-selected=true] { color: var(--gold2); border-color: var(--edge); background: #24170e; }
+.chat-tabs .chat-min { flex: 0 0 30px; }
+.chat-log { list-style: none; margin: 0; padding: 2px 4px; overflow-y: auto; font-size: 13.5px; line-height: 1.35; display: grid; align-content: start; gap: 1px; overflow-wrap: anywhere; }
+.chat-log time { color: #8a7560; font-size: 11px; margin-right: 4px; font-variant-numeric: tabular-nums; }
+.chat-tag { display: inline-block; min-width: 38px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; color: var(--c, #aaa); }
+.chat-who { color: var(--c, #fff3d6); margin-right: 5px; cursor: pointer; }
+.chat-who::after { content: ':'; }
+.chat-body { color: #f3e6cc; }
+.ch-world { --c: #f2c25c; } .ch-map { --c: #b8e0a0; } .ch-guild { --c: #9be07a; } .ch-whisper { --c: #e8a0f0; } .ch-whisper .chat-body { color: #f2c8f6; }
+.ch-system { --c: #ff9a85; } .ch-system .chat-body { color: #ffb4a4; font-style: italic; }
+.chat-form { display: flex; gap: 4px; }
+.chat-form select, .chat-form input { min-height: 34px; border-radius: 7px; border: 1px solid var(--edge); background: #1c120b; color: var(--ink); padding: 0 6px; font: 700 13px Nunito; min-width: 0; }
+.chat-form .chat-in { flex: 1 1 auto; width: 0; }
+.chat-form .chat-ch { flex: 0 0 82px; }
+.chat-form .chat-to { width: 86px; }
+.chat-form .chat-to[hidden] { display: none; }
+.chat-open { position: absolute; left: 12px; bottom: 12px; z-index: 5; width: 46px; height: 46px; border-radius: 12px; font-size: 20px; }
+.chat-unread { position: absolute; top: -6px; right: -6px; background: var(--ruby, #c0392b); color: #fff; font: 800 11px Nunito; border-radius: 999px; padding: 0 5px; }
+.chat-unread:empty { display: none; }
+@media (pointer: coarse), (max-width: 700px) { .chat, .chat-open { bottom: 196px; } .chat { height: 190px; } }
+
+/* ---------------------------------------------------------------- social */
+.badge { display: inline-block; margin-left: 5px; background: var(--ruby, #c0392b); color: #fff; font: 800 11px Nunito; border-radius: 999px; padding: 0 6px; line-height: 17px; vertical-align: middle; }
+.badge[hidden] { display: none; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #6b5a48; vertical-align: middle; }
+.dot.on { background: #6fe06a; box-shadow: 0 0 6px #6fe06a; }
+.inline-form { display: flex; gap: 6px; }
+.inline-form input, .field input, .trade-items select { min-height: 36px; border-radius: 8px; border: 1px solid var(--edge); background: #1c120b; color: var(--ink); padding: 0 8px; font: 700 14px Nunito; min-width: 0; }
+.inline-form input { flex: 1; }
+.rank { color: var(--gold2); font-size: 12px; }
+.items li.trade small .give { color: #ff9a85; font-weight: 800; }
+.items li.trade small .get { color: #9be07a; font-weight: 800; }
+.field { display: flex; align-items: center; gap: 6px; font-weight: 800; }
+.num-in { width: 90px; }
+.trade-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.trade-cols section { display: grid; gap: 8px; align-content: start; }
+.trade-cols h3 { color: var(--gold); font-size: 15px; margin: 0; }
+.trade-items { display: grid; gap: 4px; }
+.trade-row { display: grid; grid-template-columns: 1fr 70px auto; gap: 4px; align-items: center; font-size: 13px; font-weight: 700; }
+.trade-row .num-in { width: 100%; min-height: 30px; border-radius: 6px; border: 1px solid var(--edge); background: #1c120b; color: var(--ink); padding: 0 6px; }
+.trade-pets { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; max-height: 190px; overflow-y: auto; }
+.pet-pick { display: grid; justify-items: center; padding: 2px; border-radius: 8px; border: 1px solid var(--edge); background: #1c120b; color: var(--ink); }
+.pet-pick svg { width: 48px; height: 48px; }
+.pet-pick small { font-size: 10.5px; line-height: 1.1; }
+.pet-pick.on { border-color: var(--gold2); background: #4a3322; box-shadow: 0 0 8px rgba(242, 194, 92, .5); }
+@media (max-width: 560px) { .trade-cols { grid-template-columns: 1fr; } }

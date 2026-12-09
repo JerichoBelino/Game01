@@ -3,7 +3,9 @@ import { loadConfig } from './config.js';
 import { makeDb } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
 import { seed } from './db/seed.js';
+import { createServer } from 'node:http';
 import { createApp } from './app.js';
+import { Hub } from './realtime/hub.js';
 
 const cfg = loadConfig();
 await runMigrations(cfg.databaseUrl);
@@ -24,6 +26,9 @@ if (cfg.redisUrl) {
   }
 }
 
-createApp(db, cfg, redis).listen(cfg.port, () => {
+const app = createApp(db, cfg, redis);
+const server = createServer(app);
+app.locals.realtime = new Hub(server, db, app.locals.sessions);
+server.listen(cfg.port, () => {
   console.log(`Wildbond server on http://localhost:${cfg.port}`);
 });

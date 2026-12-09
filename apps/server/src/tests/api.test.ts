@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import { createServer, type Server as HttpServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
+import { Hub } from '../realtime/hub.js';
 import { sql, eq } from 'drizzle-orm';
 import type { Express } from 'express';
 import { SUNMEADOW, SALTWIND, findChar, type Action } from '@wildbond/shared';
@@ -29,9 +33,10 @@ const appearance = { skin: '#f1c39a', hair: '#3a2a1a', outfit: '#3a7bd5', hairSt
 async function newPlayer(name: string, classId = 'striker', starter = 'cindrel') {
   const agent = request.agent(app);
   const email = `${name.toLowerCase()}@test.dev`;
-  await agent.post('/api/auth/register').send({ email, password: 'hunter2hunter2' }).expect(201);
+  const reg = await agent.post('/api/auth/register').send({ email, password: 'hunter2hunter2' }).expect(201);
+  const cookie = String(reg.headers['set-cookie']?.[0] ?? '').split(';')[0];
   const r = await agent.post('/api/characters').send({ name, classId, starter, appearance }).expect(201);
-  return { agent, character: r.body.character };
+  return { agent, character: r.body.character, cookie };
 }
 
 async function charRow(id: string) {
@@ -410,5 +415,150 @@ describe('economy', () => {
     expect((await charRow(character.id)).flags.summon_pity).toBe(one.body.pity);
     const mine = await db.select().from(creatureInstances).where(eq(creatureInstances.ownerId, character.id));
     expect(mine).toHaveLength(12);
+  });
+});
+
+describe('friends', () => {
+  it('requests, accepts from either side, and removes', async () => {
+    const a = await newPlayer('Rowanna'), b = await newPlayer('Birchley');
+    await a.agent.post('/api/social/friends').send({ name: 'Rowanna' }).expect(400);
+    await a.agent.post('/api/social/friends').send({ name: 'Nobody Here' }).expect(404);
+    await a.agent.post('/api/social/friends').send({ name: 'birchley' }).expect(200);
+    await a.agent.post('/api/social/friends').send({ name: 'Birchley' }).expect(409); // already asked
+    const inc = await b.agent.get('/api/social').expect(200);
+    expect(inc.body.social.friends[0]).toMatchObject({ name: 'Rowanna', status: 'incoming' });
+    await b.agent.post(`/api/social/friends/${a.character.id}/accept`).send({}).expect(200);
+    const both = await a.agent.get('/api/social').expect(200);
+    expect(both.body.social.friends[0]).toMatchObject({ name: 'Birchley', status: 'friend' });
+    await b.agent.post(`/api/social/friends/${a.character.id}/remove`).send({}).expect(200);
+    expect((await a.agent.get('/api/social')).body.social.friends).toHaveLength(0);
+  });
+});
+
+describe('trades', () => {
+  it('swaps gold, items and creatures atomically, exactly once', async () => {
+    const a = await newPlayer('Tradewind'), b = await newPlayer('Bargainer', 'mystic', 'brookit');
+    // give A a second creature so it can trade one away
+    await db.transaction(async (tx) => { const { giveCreature } = await import('../modules/creatures/service.js'); await giveCreature(tx, a.character.id, { speciesId: 'mossbun', level: 4, ivs: { hp: 1, atk: 1, def: 1, spd: 1 } }); });
+    const aChar = (await a.agent.get('/api/character')).body.character;
+    const moss = aChar.team.find((p: { speciesId: string }) => p.speciesId === 'mossbun');
+    // can't offer what you don't have, or your last team creature
+    await a.agent.post('/api/social/trades').send({ to: 'Bargainer', offer: { items: [['great_seal', 3]] }, request: {} }).expect(409);
+    await b.agent.post('/api/social/trades').send({ to: 'Tradewind', offer: { creatures: [b.character.team[0].id] }, request: {} }).expect(409);
+    await a.agent.post('/api/social/trades').send({ to: 'Bargainer', offer: { items: [['ilex_badge', 1]] }, request: {} }).expect(400);
+
+    const t = await a.agent.post('/api/social/trades').send({ to: 'Bargainer', offer: { gold: 30, items: [['potion', 2]], creatures: [moss.id] }, request: { items: [['bond_seal', 3]] } }).expect(200);
+    const tradeId = t.body.social.trades[0].id;
+    const goldA = await gold(a.character.id), goldB = await gold(b.character.id);
+    await a.agent.post(`/api/social/trades/${tradeId}/accept`).send({}).expect(404); // only the recipient accepts
+    const done = await b.agent.post(`/api/social/trades/${tradeId}/accept`).send({}).expect(200);
+    expect(done.body.character.counts.potion).toBe(5);
+    expect(done.body.character.counts.bond_seal).toBe(2);
+    expect(done.body.character.team.map((p: { speciesId: string }) => p.speciesId)).toContain('mossbun');
+    expect(await gold(b.character.id)).toBe(goldB + 30);
+    expect(await gold(a.character.id)).toBe(goldA - 30);
+    const after = (await a.agent.get('/api/character')).body.character;
+    expect(after.counts).toMatchObject({ potion: 1, bond_seal: 8 });
+    expect(after.team).toHaveLength(1);
+    await b.agent.post(`/api/social/trades/${tradeId}/accept`).send({}).expect(409); // never twice
+    const ledger = await db.select().from(transactions).where(eq(transactions.refId, tradeId));
+    expect(ledger.length).toBe(6); // gold out/in, potions out/in, seals out/in
+  });
+
+  it('re-checks on accept and can be declined or cancelled', async () => {
+    const a = await newPlayer('Offerer'), b = await newPlayer('Decliner');
+    const t1 = await a.agent.post('/api/social/trades').send({ to: 'Decliner', offer: { items: [['potion', 3]] }, request: {} }).expect(200);
+    // A uses a potion before B accepts: the trade no longer adds up
+    await db.update(creatureInstances).set({ hp: 1 }).where(eq(creatureInstances.ownerId, a.character.id));
+    await a.agent.post('/api/items/use').send({ itemId: 'potion', creatureId: a.character.team[0].id }).expect(200);
+    await b.agent.post(`/api/social/trades/${t1.body.social.trades[0].id}/accept`).send({}).expect(409);
+    await b.agent.post(`/api/social/trades/${t1.body.social.trades[0].id}/close`).send({}).expect(200);
+    const t2 = await a.agent.post('/api/social/trades').send({ to: 'Decliner', offer: { gold: 1 }, request: {} }).expect(200);
+    const id2 = t2.body.social.trades.find((t: { status: string }) => t.status === 'pending').id;
+    await a.agent.post(`/api/social/trades/${id2}/close`).send({}).expect(200);
+    await b.agent.post(`/api/social/trades/${id2}/accept`).send({}).expect(409);
+  });
+});
+
+describe('guilds', () => {
+  it('founds at level 10 for gold, joins, hands over leadership, closes when empty', async () => {
+    const a = await newPlayer('Founder'), b = await newPlayer('Joiner');
+    await a.agent.post('/api/guilds').send({ name: 'Dawn Riders' }).expect(409); // level 1
+    await place(a.character.id, 'sunmeadow', 9, 4, { level: 12 });
+    await db.update(currencies).set({ amount: 1500 }).where(sql`${currencies.characterId} = ${a.character.id} and ${currencies.kind} = 'gold'`);
+    const g = await a.agent.post('/api/guilds').send({ name: 'Dawn Riders' }).expect(200);
+    expect(g.body.social.guild).toMatchObject({ name: 'Dawn Riders', rank: 'leader' });
+    expect(await gold(a.character.id)).toBe(500);
+    await b.agent.post('/api/guilds').send({ name: 'Dawn Riders' }).expect(409);
+    await b.agent.post('/api/guilds/join').send({ name: 'dawn riders' }).expect(200);
+    await b.agent.post('/api/guilds/kick').send({ id: a.character.id }).expect(403);
+    const list = await b.agent.get('/api/guilds').expect(200);
+    expect(list.body.guilds.find((x: { name: string }) => x.name === 'Dawn Riders').members).toBe(2);
+    await a.agent.post('/api/guilds/leave').send({}).expect(200);
+    const now = await b.agent.get('/api/social').expect(200);
+    expect(now.body.social.guild).toMatchObject({ rank: 'leader' });
+    await b.agent.post('/api/guilds/leave').send({}).expect(200);
+    expect((await b.agent.get('/api/guilds')).body.guilds.find((x: { name: string }) => x.name === 'Dawn Riders')).toBeUndefined();
+  });
+});
+
+describe('realtime', () => {
+  let server: HttpServer, hub: Hub, url: string;
+  const sockets: ClientSocket[] = [];
+  beforeAll(async () => {
+    server = createServer(app);
+    hub = new Hub(server, db, app.locals.sessions);
+    app.locals.realtime = hub;
+    await new Promise<void>((r) => server.listen(0, r));
+    url = `http://localhost:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(async () => { for (const s of sockets) s.disconnect(); app.locals.realtime = undefined; await hub.close(); });
+  const connect = (cookie?: string) => {
+    const s = ioClient(url, { path: '/socket.io', transports: ['websocket'], extraHeaders: cookie ? { cookie } : {}, reconnection: false, forceNew: true });
+    sockets.push(s);
+    return s;
+  };
+  const next = <T>(s: ClientSocket, ev: string, pred: (d: T) => boolean = () => true) => new Promise<T>((res, rej) => {
+    const t = setTimeout(() => rej(new Error(`no ${ev}`)), 4000);
+    const f = (d: T) => { if (pred(d)) { clearTimeout(t); s.off(ev, f); res(d); } };
+    s.on(ev, f);
+  });
+
+  it('refuses sockets without a session', async () => {
+    const s = connect();
+    const err = await new Promise<Error>((r) => s.on('connect_error', r));
+    expect(err.message).toBe('unauthorized');
+  });
+
+  it('shows players on the same map, their moves, and carries chat', async () => {
+    const a = await newPlayer('Wavehello'), b = await newPlayer('Waveback');
+    await place(a.character.id, 'sunmeadow', 9, 4);
+    await place(b.character.id, 'sunmeadow', 9, 6);
+    const sa = connect(a.cookie);
+    await next(sa, 'players');
+    const sb = connect(b.cookie);
+    const seen = await next<{ name: string }[]>(sb, 'players');
+    expect(seen.map((p) => p.name)).toContain('Wavehello');
+    await next<{ name: string }>(sa, 'player:join', (p) => p.name === 'Waveback');
+
+    const moved = next<{ name: string; x: number; y: number }>(sb, 'player:update', (p) => p.name === 'Wavehello');
+    await a.agent.post('/api/world/step').send({ dir: 'right' }).expect(200);
+    expect(await moved).toMatchObject({ x: 10, y: 4 });
+
+    const heard = next<{ body: string; from: { name: string }; channel: string }>(sb, 'chat', (m) => m.channel === 'map');
+    const ack = await sa.emitWithAck('chat', { channel: 'map', body: '  hello\u0007 there  ' });
+    expect(ack).toEqual({ ok: true });
+    expect(await heard).toMatchObject({ body: 'hello there', from: { name: 'Wavehello' } });
+
+    const whisper = next<{ body: string; to: string; channel: string }>(sb, 'chat', (m) => m.channel === 'whisper');
+    await sa.emitWithAck('chat', { channel: 'whisper', to: 'waveback', body: 'psst' });
+    expect(await whisper).toMatchObject({ body: 'psst', to: 'Waveback' });
+    expect(await sa.emitWithAck('chat', { channel: 'guild', body: 'anyone?' })).toEqual({ error: 'You are not in a guild' });
+    for (let i = 0; i < 6; i++) await sa.emitWithAck('chat', { channel: 'world', body: `spam ${i}` });
+    expect(await sa.emitWithAck('chat', { channel: 'world', body: 'more' })).toEqual({ error: 'Slow down a little' });
+
+    const left = next<{ id: string }>(sa, 'player:leave');
+    sb.disconnect();
+    expect((await left).id).toBe(b.character.id);
   });
 });

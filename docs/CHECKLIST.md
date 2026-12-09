@@ -2,7 +2,7 @@
 
 Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not started (planned phase in brackets)
 
-"Tested" means one of: **U** shared unit tests (`packages/shared/src/shared.test.ts`, 33 tests), **A** API tests against a real PostgreSQL test database (`apps/server/src/tests/api.test.ts`, 20 tests), **B** played end to end in the browser on 2026-12-09.
+"Tested" means one of: **U** shared unit tests (`packages/shared/src/shared.test.ts`, 33 tests), **A** API tests against a real PostgreSQL test database (`apps/server/src/tests/api.test.ts`, 26 tests, including live Socket.IO clients), **B** played end to end in the browser on 2026-12-09.
 
 ## 1. Character system
 | Feature | Status | Tested |
@@ -71,12 +71,23 @@ Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not 
 | Gems earned from quests and first boss wins (no real money); 30 gems per summon stone | ✅ | A, B |
 | Summon altar (U): ×1 / ×10, published odds 55/32/11/2%, Epic pity at 50, at least one Rare per ×10, pity saved per character, room check | ✅ | U, A, B |
 
-## 6–12. Later phases
+## 6. Multiplayer
+| Feature | Status | Tested |
+|---|---|---|
+| Socket.IO hub on the same server; sockets log in with the session cookie and only read state (all changes go through REST) | ✅ | A, B |
+| See other tamers on your map: chibi, name, level, guild and title; they walk, appear and leave live; ⚔ while in battle | ✅ | A, B |
+| Chat: World, Local (map), Guild, Whisper; /w name, /g, /l, /world; T or / to type; history on login; 5 messages per 5 s; control characters stripped; always shown as text | ✅ | A, B |
+| Friends: request by name, accept/decline/cancel/remove, online dot and map, whisper and trade buttons | ✅ | A, B |
+| Trades: gold, items and creatures for gold and items; recipient accepts; whole swap in one transaction with both players locked, re-checked at accept, ledger rows, never twice; no quest items, worn gear or your last team creature; refused mid-battle | ✅ | A, B |
+| Guilds: found (Lv 10, 1000 gold), join (30 max), leave (leadership passes on, last out closes it), leader removes members, guild chat | ✅ | A, B (founding and guild chat; joining/leaving by API test only) |
+| Social panel (O) with a badge for requests and trades waiting on you | ✅ | B |
+| Several server processes (Redis adapter for Socket.IO) | ⬜ single process for now |
+
+## 7–12. Later phases
 | Feature | Status |
 |---|---|
 | Quests: 6 main, 4 side, 2 daily (UTC reset); defeat / catch / boss / talk / reach objectives | ✅ | U, A, B |
 | Quest offers at NPCs, ❗/❓ markers, tracker, quest log (J), abandon, rewards paid once with ledger rows | ✅ | A, B |
-| Multiplayer: see other players, chat, friends, trade, guilds (Socket.IO) — tables exist | ⬜ (6) |
 | Dungeons, world events, achievements — tables exist | ⬜ (7) |
 | Admin panel, bans, live config | ⬜ (8) |
 | Redis | 🟡 optional session cache wired; not needed in dev |

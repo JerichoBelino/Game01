@@ -91,9 +91,31 @@ export const api = {
   enhance: (instanceId: string) => call<{ ok: boolean; level: number; message: string; character: CharacterView }>('POST', '/forge/enhance', { instanceId }),
   buyStones: (qty: number) => call<{ message: string; character: CharacterView }>('POST', '/summon/stones', { qty }),
   summon: (count: 1 | 10) => call<{ results: { id: string; speciesId: string; tier: string; name: string; location: string }[]; pity: number; character: CharacterView }>('POST', '/summon', { count }),
+  social: () => call<{ social: SocialView }>('GET', '/social'),
+  addFriend: (name: string) => call<SocialResult>('POST', '/social/friends', { name }),
+  acceptFriend: (id: string) => call<SocialResult>('POST', `/social/friends/${id}/accept`),
+  removeFriend: (id: string) => call<SocialResult>('POST', `/social/friends/${id}/remove`),
+  offerTrade: (to: string, offer: TradeBundle, request: Omit<TradeBundle, 'creatures'>) => call<SocialResult>('POST', '/social/trades', { to, offer, request }),
+  acceptTrade: (id: string) => call<SocialResult>('POST', `/social/trades/${id}/accept`),
+  closeTrade: (id: string) => call<SocialResult>('POST', `/social/trades/${id}/close`),
+  guilds: () => call<{ guilds: { name: string; members: number }[] }>('GET', '/guilds'),
+  foundGuild: (name: string) => call<SocialResult>('POST', '/guilds', { name }),
+  joinGuild: (name: string) => call<SocialResult>('POST', '/guilds/join', { name }),
+  leaveGuild: () => call<SocialResult>('POST', '/guilds/leave'),
+  kick: (id: string) => call<SocialResult>('POST', '/guilds/kick', { id }),
   activeBattle: () => call<{ battle: BattleView | null }>('GET', '/battles/active'),
   act: (id: string, turn: number, actions: Action[]) => call<{ battle: BattleView; events: BattleEvent[]; outcome?: Outcome }>('POST', `/battles/${id}/actions`, { turn, actions }),
 };
+
+export interface TradeBundle { gold: number; items: [string, number][]; creatures: string[] }
+export interface Person { id: string; name: string; level: number; classId: string; mapId: string; online: boolean }
+export interface SocialView {
+  friends: (Person & { status: 'friend' | 'incoming' | 'outgoing' })[];
+  guild: { id: string; name: string; rank: string; members: (Person & { rank: string })[] } | null;
+  trades: { id: string; status: string; mine: boolean; from: Person; to: Person; offer: TradeBundle; request: TradeBundle; at: string }[];
+  creatures: Record<string, { id: string; speciesId: string; level: number; nickname: string | null }>;
+}
+export interface SocialResult { message?: string; social: SocialView; character: CharacterView }
 
 export interface MapView {
   id: string; name: string; width: number; height: number; tiles: string[]; spawn: { x: number; y: number }; solid: string; theme: 'meadow' | 'coast';

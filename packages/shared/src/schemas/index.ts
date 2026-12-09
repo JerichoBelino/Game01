@@ -46,3 +46,21 @@ export const craftSchema = z.object({ recipeId: z.string().max(64), times: z.num
 export const enhanceSchema = z.object({ instanceId: z.string().uuid() });
 export const buyStonesSchema = z.object({ qty: z.number().int().min(1).max(50) });
 export const summonSchema = z.object({ count: z.union([z.literal(1), z.literal(10)]) });
+
+// ---------------------------------------------------------- social
+export const CHAT_MAX = 200;
+export const chatSchema = z.object({
+  channel: z.enum(['world', 'map', 'guild', 'whisper']),
+  to: z.string().min(1).max(16).optional(),
+  body: z.string().trim().min(1).max(CHAT_MAX),
+});
+export const nameSchema = z.object({ name: z.string().trim().min(2).max(16) });
+export const idSchema = z.object({ id: z.string().uuid() });
+const bundle = z.object({
+  gold: z.number().int().min(0).max(10_000_000).default(0),
+  items: z.array(z.tuple([z.string().max(64), z.number().int().min(1).max(999)])).max(8).default([]),
+  creatures: z.array(z.string().uuid()).max(6).default([]),
+});
+export const tradeSchema = z.object({ to: z.string().trim().min(2).max(16), offer: bundle, request: bundle.omit({ creatures: true }) });
+export const guildCreateSchema = z.object({ name: z.string().trim().min(3).max(20).regex(/^[A-Za-z0-9' ]+$/, 'Letters, numbers, spaces and apostrophes only') });
+export type TradeBundle = z.infer<typeof bundle>;

@@ -9,6 +9,7 @@ import { NPC_CHIBI, playerChibi } from '../art/chibi';
 import { BOSS_CORE, npcQuestMark } from '@wildbond/shared';
 import { announceQuests, QuestTracker, questOfferModal, travelModal } from '../ui/quests';
 import { forgeModal, shopModal } from '../ui/market';
+import { OtherPlayers } from './others';
 
 const DIRS: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const TALKABLE = 'SwBENQKWAOCFPY';
@@ -84,6 +85,7 @@ export class WorldScene extends Phaser.Scene {
   init(data: { overlay: WorldOverlay }) { this.overlay = data.overlay; }
 
   private iso!: IsoWorld;
+  private others?: OtherPlayers;
 
   async create() {
     // (re)start: forget objects from the previous map until they are rebuilt below
@@ -149,6 +151,7 @@ export class WorldScene extends Phaser.Scene {
     this.nameTag = this.add.text(0, 0, '', nameStyle('#ffffff')).setOrigin(0.5, 1).setDepth(200001);
     this.titleTag = this.add.text(0, 0, '', nameStyle('#ffd23f', 12)).setOrigin(0.5, 1).setDepth(200001);
     this.refreshTags();
+    this.others = new OtherPlayers(this, this.iso, m.id);
     this.cameras.main.setBounds(0, -120, this.iso.width, this.iso.height + 120);
     this.cameras.main.startFollow(this.player, true, 0.2, 0.2, 0, 20);
     this.cameras.main.setBackgroundColor(m.theme === 'coast' ? '#2f7fae' : '#2a4a5e');
@@ -287,6 +290,7 @@ export class WorldScene extends Phaser.Scene {
 
   update() {
     this.placeTags();
+    this.others?.place();
     if (!this.player || this.blocked()) return;
     const k = this.keys;
     const dir: Dir | null = (k.UP.isDown || k.W.isDown) ? 'up' : (k.DOWN.isDown || k.S.isDown) ? 'down'

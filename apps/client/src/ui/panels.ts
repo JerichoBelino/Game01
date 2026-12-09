@@ -6,9 +6,11 @@ import { bar, chip, clear, h, svg, toast } from '../dom';
 import { store } from '../store';
 import { questPanel } from './quests';
 import { summonPanel } from './market';
+import { socialPanel } from './social';
+import { net } from '../net';
 
-export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex' | 'quests' | 'summon';
-const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex', quests: 'Quests', summon: 'Summon Altar' };
+export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex' | 'quests' | 'summon' | 'social';
+const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex', quests: 'Quests', summon: 'Summon Altar', social: 'Social' };
 
 let stageEl: HTMLElement;
 let drawerEl: HTMLElement | null = null;
@@ -20,6 +22,7 @@ const onDrawerChange = new Set<(k: DrawerKind | null) => void>();
 export function initPanels(stage: HTMLElement) {
   stageEl = stage;
   store.onChange(() => { if (current) renderDrawer(); });
+  net.on('social', () => { if (current === 'social') renderDrawer(); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (document.querySelector('.modal-bg')) return;
@@ -57,6 +60,7 @@ function renderDrawer() {
   if (current === 'bag') body.append(...bagPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'dex') body.append(...dexPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'quests') body.append(...questPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
+  if (current === 'social') body.append(...socialPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'summon') body.append(...summonPanel(c, () => undefined).filter((n): n is NonNullable<typeof n> => !!n));
   const el = h('aside', { class: 'drawer frame', 'aria-label': TITLES[current] },
     h('header', {}, h('h2', {}, TITLES[current]), h('button', { class: 'x', 'aria-label': 'Close', onclick: closeDrawer }, '✕')),

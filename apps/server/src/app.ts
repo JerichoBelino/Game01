@@ -10,9 +10,10 @@ import {
   moveCreatureSchema, renameCreatureSchema, useItemSchema, SPECIES, SKILLS, CLASSES, ITEMS, STATUS_INFO, PASSIVES,
   creatureStats, getItem, findChar, SUNMEADOW, BOSSES, QUESTS, travelSchema,
   shopTradeSchema, craftSchema, enhanceSchema, buyStonesSchema, summonSchema, SHOPS, RECIPES, SUMMON,
+  nameSchema, idSchema, tradeSchema, guildCreateSchema,
 } from '@wildbond/shared';
 import type { Db } from './db/client.js';
-import { characterStats as statsT, creatureInstances, users } from './db/schema.js';
+import { characterStats as statsT, creatureInstances, guildMembers, guilds, users } from './db/schema.js';
 import type { Config } from './config.js';
 import { errorHandler, HttpError, notFoundHandler } from './middleware/errors.js';
 import { requireCharacter, requireJson, requireUser, Sessions } from './middleware/auth.js';
@@ -25,6 +26,10 @@ import { activeBattle, battleView, getBattle, submitRound } from './modules/batt
 import { removeItem } from './modules/economy/service.js';
 import { activeBattleGuard } from './modules/world/guards.js';
 import { buy, buyStones, craft, enhance, sell, summon } from './modules/economy/market.js';
+import {
+  acceptTrade, closeTrade, createGuild, createTrade, friendAccept, friendRemove, friendRequest, guildMemberIds, joinGuild, kickMember, leaveGuild, socialView,
+} from './modules/social/service.js';
+import { noRealtime, type Realtime } from './realtime/types.js';
 
 /** Wraps async handlers so thrown errors reach the error middleware. */
 const h = (fn: (req: Parameters<RequestHandler>[0], res: Parameters<RequestHandler>[1]) => Promise<unknown>): RequestHandler =>
@@ -39,6 +44,9 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   app.use(cookieParser());
   const sessions = new Sessions(db, redis, cfg.production);
   app.use(sessions.middleware());
+  app.locals.sessions = sessions;
+  /** The socket hub, once index.ts attaches one (tests may attach one too). */
+  const live = (): Realtime => (app.locals.realtime as Realtime | undefined) ?? noRealtime;
 
   const limit = (windowMs: number, max: number) =>
     rateLimit({ windowMs, limit: cfg.testing ? 100000 : max, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many requests, slow down' } });
@@ -153,6 +161,78 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   api.post('/summon/stones', requireUser, needChar, econ((tx, c, req) => buyStones(tx, c, body(req, buyStonesSchema).qty)));
   api.post('/summon', requireUser, needChar, limit(60_000, 30), econ((tx, c, req) => summon(tx, c, body(req, summonSchema).count)));
 
+  // ---------------------------------------------------------- social: friends, trades, guilds
+  const social = (id: string) => db.transaction((tx) => socialView(tx, id, (x) => live().isOnline(x)));
+  const tell = (ids: (string | null | undefined)[], toast?: string, refreshChar = false) => { for (const i of ids) if (i) live().notify(i, 'social', { toast, refreshChar }); };
+  /** Runs a social action under the character lock, then answers with the fresh social view and character. */
+  const soc = (fn: (tx: Parameters<Parameters<Db['transaction']>[0]>[0], c: Awaited<ReturnType<typeof lockCharacter>>, req: Parameters<RequestHandler>[0]) => Promise<string | void>) =>
+    h(async (req, res) => {
+      const message = await db.transaction(async (tx) => fn(tx, await lockCharacter(tx, req.characterId!), req));
+      res.json({ message: message || undefined, social: await social(req.characterId!), character: await characterState(db, req.characterId!) });
+    });
+  api.get('/social', requireUser, needChar, h(async (req, res) => { res.json({ social: await social(req.characterId!) }); }));
+  api.post('/social/friends', requireUser, needChar, soc(async (tx, c, req) => {
+    const r = await friendRequest(tx, c, body(req, nameSchema).name);
+    tell([r.other], r.message.startsWith('You and') ? `${c.name} accepted your friend request` : `${c.name} wants to be friends`);
+    return r.message;
+  }));
+  api.post('/social/friends/:id/accept', requireUser, needChar, soc(async (tx, c, req) => {
+    await friendAccept(tx, c, String(req.params.id));
+    tell([String(req.params.id)], `${c.name} accepted your friend request`);
+    return 'Friend added';
+  }));
+  api.post('/social/friends/:id/remove', requireUser, needChar, soc(async (tx, c, req) => {
+    await friendRemove(tx, c, String(req.params.id));
+    tell([String(req.params.id)]);
+  }));
+  api.post('/social/trades', requireUser, needChar, limit(60_000, 20), soc(async (tx, c, req) => {
+    const b = body(req, tradeSchema);
+    const r = await createTrade(tx, c, b.to, b.offer, b.request);
+    tell([r.other.id], `${c.name} offers you a trade`);
+    return `Trade offer sent to ${r.other.name}`;
+  }));
+  api.post('/social/trades/:id/accept', requireUser, needChar, soc(async (tx, c, req) => {
+    const r = await acceptTrade(tx, c, String(req.params.id));
+    tell([r.from.id], `${c.name} accepted your trade`, true);
+    return `Trade with ${r.from.name} complete!`;
+  }));
+  api.post('/social/trades/:id/close', requireUser, needChar, soc(async (tx, c, req) => {
+    const r = await closeTrade(tx, c, String(req.params.id));
+    tell([r.other], r.status === 'declined' ? `${c.name} declined your trade` : undefined);
+    return r.status === 'declined' ? 'Trade declined' : 'Trade cancelled';
+  }));
+  api.get('/guilds', requireUser, needChar, h(async (_req, res) => {
+    const rows = await db.select({ name: guilds.name, members: sql<number>`count(${guildMembers.characterId})::int` })
+      .from(guilds).leftJoin(guildMembers, eq(guildMembers.guildId, guilds.id)).groupBy(guilds.id).orderBy(sql`count(${guildMembers.characterId}) desc`).limit(30);
+    res.json({ guilds: rows });
+  }));
+  const guildTell = async (tx: Parameters<Parameters<Db['transaction']>[0]>[0], guildId: string, toast?: string) => tell(await guildMemberIds(tx, guildId), toast);
+  api.post('/guilds', requireUser, needChar, soc(async (tx, c, req) => {
+    const g = await createGuild(tx, c, body(req, guildCreateSchema).name);
+    queueMicrotask(() => live().touch(c.id));
+    return `You founded ${g.name}!`;
+  }));
+  api.post('/guilds/join', requireUser, needChar, soc(async (tx, c, req) => {
+    const g = await joinGuild(tx, c, body(req, nameSchema).name);
+    await guildTell(tx, g.id, `${c.name} joined the guild`);
+    setTimeout(() => live().touch(c.id), 50);
+    return `Welcome to ${g.name}!`;
+  }));
+  api.post('/guilds/leave', requireUser, needChar, soc(async (tx, c) => {
+    const r = await leaveGuild(tx, c);
+    tell(r.members, `${c.name} left the guild`);
+    setTimeout(() => live().touch(c.id), 50);
+    return r.closed ? `${r.guild.name} has closed` : `You left ${r.guild.name}`;
+  }));
+  api.post('/guilds/kick', requireUser, needChar, soc(async (tx, c, req) => {
+    const { id } = body(req, idSchema);
+    const g = await kickMember(tx, c, id);
+    await guildTell(tx, g.guildId);
+    tell([id], `You were removed from ${g.name}`);
+    setTimeout(() => live().touch(id), 50);
+    return 'Member removed';
+  }));
+
   // ---------------------------------------------------------- creatures
   api.post('/creatures/:id/move', requireUser, needChar, h(async (req, res) => {
     const { location, slot } = body(req, moveCreatureSchema);
@@ -185,15 +265,18 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   api.post('/world/step', requireUser, needChar, h(async (req, res) => {
     const { dir } = body(req, stepSchema);
     res.json(await step(db, req.characterId!, dir, cfg.testing));
+    live().touch(req.characterId!);
   }));
   api.post('/world/interact', requireUser, needChar, h(async (req, res) => {
     const { x, y } = body(req, interactSchema);
     res.json(await interact(db, req.characterId!, x, y));
+    live().touch(req.characterId!);
   }));
 
   api.post('/world/travel', requireUser, needChar, h(async (req, res) => {
     const { to } = body(req, travelSchema);
     const r = await travel(db, req.characterId!, to);
+    live().touch(req.characterId!);
     res.json({ ...r, character: await characterState(db, req.characterId!) });
   }));
 
@@ -225,6 +308,7 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   api.post('/battles/:id/actions', requireUser, needChar, limit(10_000, 40), h(async (req, res) => {
     const { turn, actions } = body(req, battleActionsSchema);
     res.json(await submitRound(db, req.characterId!, String(req.params.id), turn, actions));
+    live().touch(req.characterId!);
   }));
 
   app.get('/health', (_req, res) => { res.json({ ok: true }); });

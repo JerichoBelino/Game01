@@ -42,7 +42,7 @@ export async function teamOf(tx: Tx, ownerId: string, lock = false) {
   return (await listCreatures(tx, ownerId, lock)).filter((c) => c.location === 'team').sort((a, b) => (a.teamSlot ?? 0) - (b.teamSlot ?? 0));
 }
 
-async function addDex(tx: Tx, characterId: string, speciesId: string, caught: boolean) {
+export async function addDex(tx: Tx, characterId: string, speciesId: string, caught: boolean) {
   const one = JSON.stringify([speciesId]);
   await tx.update(characters).set({
     dexSeen: sql`CASE WHEN ${characters.dexSeen} @> ${one}::jsonb THEN ${characters.dexSeen} ELSE ${characters.dexSeen} || ${one}::jsonb END`,

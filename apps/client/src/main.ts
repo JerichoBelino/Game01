@@ -9,6 +9,9 @@ import { BattleScene } from './scenes/battle';
 import { WorldOverlay, WorldScene } from './scenes/world';
 import { closeDrawer, initPanels, toggleDrawer, watchDrawer, type DrawerKind } from './ui/panels';
 import { authScreen, createScreen } from './ui/screens';
+import { net } from './net';
+import { ChatBox } from './ui/chat';
+import { socialHooks } from './ui/social';
 
 const root = document.getElementById('app')!;
 let game: Phaser.Game | null = null;
@@ -38,7 +41,7 @@ async function boot() {
   await startGame();
 }
 
-const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X'], ['quests', 'Quests', 'J'], ['summon', 'Summon', 'U']];
+const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X'], ['quests', 'Quests', 'J'], ['summon', 'Summon', 'U'], ['social', 'Social', 'O']];
 
 async function startGame() {
   clear(root);
@@ -54,6 +57,10 @@ async function startGame() {
     return b;
   }), h('button', { onclick: logout }, 'Log out'));
   watchDrawer((k) => navBtns.forEach((b, key) => b.setAttribute('aria-pressed', String(key === k))));
+  // a dot on Social when a friend request or trade is waiting for an answer
+  const socialBadge = h('span', { class: 'badge', hidden: true });
+  navBtns.get('social')!.append(socialBadge);
+  net.on('social', () => { const n = net.pending(); socialBadge.hidden = !n; socialBadge.textContent = String(n); });
 
   const renderHud = () => {
     const c = store.char!;
@@ -86,6 +93,9 @@ async function startGame() {
   });
 
   const overlay = new WorldOverlay(stage);
+  const chat = new ChatBox(stage);
+  socialHooks.whisper = (name) => { closeDrawer(); chat.whisper(name); };
+  net.connect();
   game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: stage,
@@ -110,6 +120,7 @@ async function startGame() {
 }
 
 async function logout() {
+  net.disconnect();
   await api.logout().catch(() => {});
   closeDrawer();
   game?.destroy(true);
