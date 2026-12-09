@@ -1,34 +1,59 @@
 import { CLASSES, type Appearance, type ClassId } from '@wildbond/shared';
+import { shade } from './chibi';
 
-/** Bust portrait of the player's character, built from their appearance choices. */
+let pid = 0;
+const O = '#160f0b';
+const P = (d: string, fill: string, w = 1.4, extra = '') => `<path d="${d}" fill="${fill}" stroke="${O}" stroke-width="${w}" stroke-linejoin="round" ${extra}/>`;
+const S = (d: string, c: string, w: number, extra = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+
+/** Bust portrait of the player's character in the same grown-up, painted style as their sprite. */
 export function portraitSvg(a: Appearance, classId: ClassId, size?: number): string {
   const cls = CLASSES[classId];
-  const hair = a.hair, skin = a.skin, outfit = a.outfit;
-  const hairShape: Record<Appearance['hairStyle'], string> = {
-    short: `<path d="M34,52 C32,26 88,22 86,52 C80,40 70,36 60,38 C50,36 40,40 34,52Z" fill="${hair}"/>`,
-    long: `<path d="M30,92 C22,40 40,22 60,24 C80,22 98,40 90,92 C86,70 84,56 82,48 C70,40 50,40 38,48 C36,56 34,70 30,92Z" fill="${hair}"/>`,
-    spiky: `<path d="M32,54 L28,30 L42,38 L44,18 L56,32 L64,14 L70,32 L84,20 L82,38 L94,34 L86,54 C78,42 42,42 32,54Z" fill="${hair}"/>`,
-    cap: `<path d="M32,50 C32,24 88,24 88,50Z" fill="${outfit}"/><path d="M60,48 L98,50 C98,56 72,56 60,54Z" fill="${outfit}"/><path d="M34,50 L86,50" stroke="#000" stroke-opacity=".25" stroke-width="2"/>`,
+  const id = `pt${pid++}`;
+  const { hair, skin, outfit } = a;
+  const hairD = shade(hair, -0.38), skinD = shade(skin, -0.22), outD = shade(outfit, -0.4);
+  const defs = `<defs>
+<radialGradient id="${id}-bg" cx=".5" cy=".35" r=".8"><stop offset="0" stop-color="${shade(cls.color, -0.2)}"/><stop offset="1" stop-color="${shade(cls.color, -0.8)}"/></radialGradient>
+<linearGradient id="${id}-k" x1="0" y1="0" x2="1" y2=".3"><stop offset="0" stop-color="${shade(skin, 0.1)}"/><stop offset=".6" stop-color="${skin}"/><stop offset="1" stop-color="${skinD}"/></linearGradient>
+<linearGradient id="${id}-h" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="${shade(hair, 0.25)}"/><stop offset=".5" stop-color="${hair}"/><stop offset="1" stop-color="${hairD}"/></linearGradient>
+<linearGradient id="${id}-o" x1="0" y1="0" x2="1" y2=".4"><stop offset="0" stop-color="${shade(outfit, 0.15)}"/><stop offset="1" stop-color="${outD}"/></linearGradient>
+<linearGradient id="${id}-s" x1="0" y1="0" x2="1" y2=".5"><stop offset="0" stop-color="#eef3f6"/><stop offset=".45" stop-color="#a9b4bf"/><stop offset="1" stop-color="#525c68"/></linearGradient>
+<linearGradient id="${id}-l" x1="0" y1="0" x2="1" y2=".5"><stop offset="0" stop-color="#9a6a3e"/><stop offset="1" stop-color="#3e2614"/></linearGradient>
+</defs>`;
+  // shoulders and clothing by class
+  const shoulders: Record<ClassId, string> = {
+    vanguard: P('M8,130 C10,104 30,94 60,94 C90,94 110,104 112,130Z', `url(#${id}-o)`)
+      + P('M14,112 Q22,92 44,96 L46,110 Q30,108 18,120Z', `url(#${id}-s)`) + P('M106,112 Q98,92 76,96 L74,110 Q90,108 102,120Z', `url(#${id}-s)`)
+      + P('M40,100 Q60,92 80,100 L78,130 L42,130Z', `url(#${id}-s)`) + S('M60,100 L60,130', '#525c68', 1.4),
+    mystic: P('M10,130 C12,104 32,94 60,94 C88,94 108,104 110,130Z', `url(#${id}-o)`)
+      + P('M30,96 Q60,82 90,96 Q82,110 60,112 Q38,110 30,96Z', outD) + P('M56,112 L64,112 L66,130 L54,130Z', '#d6a040', 1),
+    striker: P('M10,130 C12,104 32,94 60,94 C88,94 108,104 110,130Z', `url(#${id}-l)`)
+      + P('M36,92 Q60,104 84,92 L84,100 Q60,114 36,100Z', '#9a2418') + S('M40,112 L80,130 M80,112 L40,130', '#2a1a10', 1.6, 'opacity=".6"'),
+    beastcaller: P('M8,130 C10,104 30,94 60,94 C90,94 110,104 112,130Z', `url(#${id}-o)`)
+      + P('M18,104 Q24,90 40,92 Q60,100 80,92 Q96,90 102,104 Q90,100 80,104 Q70,98 60,104 Q50,98 40,104 Q30,100 18,104Z', '#b89a6a')
+      + S('M30,96 Q14,110 20,130', '#5a3a1e', 3) + S('M50,108 l2,5 2,-5 M58,110 l2,5 2,-5 M66,108 l2,5 2,-5', '#efe6d0', 1.4),
   };
-  const emblem: Record<ClassId, string> = {
-    vanguard: `<path d="M60,104 l9,4 0,8 c0,6 -5,9 -9,11 c-4,-2 -9,-5 -9,-11 l0,-8Z" fill="${cls.color}" stroke="#f0d68a" stroke-width="1.5"/>`,
-    mystic: `<path d="M60,102 l3,8 8,0 -6,5 2,8 -7,-5 -7,5 2,-8 -6,-5 8,0Z" fill="#f0d68a"/>`,
-    striker: `<path d="M52,124 L68,104 M56,104 L64,112" stroke="#f0d68a" stroke-width="3" stroke-linecap="round"/>`,
-    beastcaller: `<g fill="#f0d68a"><ellipse cx="60" cy="116" rx="6" ry="5"/><circle cx="52" cy="107" r="3"/><circle cx="60" cy="104" r="3"/><circle cx="68" cy="107" r="3"/></g>`,
+  const back = a.hairStyle === 'long' ? P('M32,44 Q26,80 34,104 L86,104 Q94,80 88,44Z', hairD) : '';
+  const hairTop: Record<Appearance['hairStyle'], string> = {
+    short: P('M33,50 Q30,18 60,16 Q90,18 87,50 Q84,38 74,34 Q68,40 58,36 Q48,41 42,35 Q36,40 33,50Z', `url(#${id}-h)`),
+    long: P('M33,50 Q30,18 60,16 Q90,18 87,50 Q84,38 74,34 Q68,40 58,36 Q48,41 42,35 Q36,40 33,50Z', `url(#${id}-h)`)
+      + P('M33,46 Q30,66 36,84 L41,82 Q37,66 39,50Z', `url(#${id}-h)`, 1) + P('M87,46 Q90,66 84,84 L79,82 Q83,66 81,50Z', `url(#${id}-h)`, 1),
+    spiky: P('M33,52 L26,30 L36,32 L34,14 L46,24 L52,6 L60,22 L70,8 L72,24 L86,16 L82,32 L94,32 L87,52 Q84,38 74,34 Q68,40 58,36 Q48,41 42,35 Q36,40 33,52Z', `url(#${id}-h)`),
+    cap: P('M31,46 Q30,14 60,13 Q90,14 89,46Z', `url(#${id}-o)`) + P('M29,45 Q60,38 91,45 L91,50 Q60,43 29,50Z', outD, 1.2),
   };
   const sz = size ? ` width="${size}" height="${size}"` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 130"${sz} role="img" aria-label="Character portrait">
-<rect width="120" height="130" fill="${cls.color}" opacity=".25"/>
-${a.hairStyle === 'long' ? hairShape.long : ''}
-<path d="M18,130 C20,98 40,88 60,88 C80,88 100,98 102,130Z" fill="${outfit}"/>
-<path d="M44,90 L60,106 L76,90" fill="none" stroke="#000" stroke-opacity=".2" stroke-width="3"/>
-<rect x="52" y="74" width="16" height="16" rx="5" fill="${skin}"/>
-<ellipse cx="60" cy="58" rx="24" ry="27" fill="${skin}"/>
-<ellipse cx="51" cy="60" rx="3" ry="4" fill="#1d1d28"/><ellipse cx="69" cy="60" rx="3" ry="4" fill="#1d1d28"/>
-<circle cx="52" cy="58.5" r="1" fill="#fff"/><circle cx="70" cy="58.5" r="1" fill="#fff"/>
-<path d="M54,72 q6,5 12,0" stroke="#7a3a2a" stroke-width="2" fill="none" stroke-linecap="round"/>
-<ellipse cx="45" cy="68" rx="4" ry="2.5" fill="#ff8a8a" opacity=".35"/><ellipse cx="75" cy="68" rx="4" ry="2.5" fill="#ff8a8a" opacity=".35"/>
-${a.hairStyle !== 'long' ? hairShape[a.hairStyle] : `<path d="M36,50 C36,30 84,30 84,50 C74,40 46,40 36,50Z" fill="${hair}"/>`}
-${emblem[classId]}
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 130"${sz} role="img" aria-label="Character portrait">${defs}
+<rect width="120" height="130" fill="url(#${id}-bg)"/>
+${back}
+${shoulders[classId]}
+${P('M50,72 L70,72 L71,96 Q60,101 49,96Z', `url(#${id}-k)`)}
+${P('M35,52 Q35,24 60,24 Q85,24 85,52 Q85,70 76,80 Q68,88 60,88 Q52,88 44,80 Q35,70 35,52Z', `url(#${id}-k)`)}
+<ellipse cx="34.5" cy="56" rx="3.5" ry="6" fill="${skinD}" stroke="${O}" stroke-width="1"/><ellipse cx="85.5" cy="56" rx="3.5" ry="6" fill="${skinD}" stroke="${O}" stroke-width="1"/>
+${[49, 71].map((x) => `<path d="M${x - 6},55 Q${x},50.5 ${x + 6},55 Q${x},58.5 ${x - 6},55Z" fill="#efe4d4"/><circle cx="${x}" cy="54.8" r="2.6" fill="#4a3424"/><circle cx="${x}" cy="54.8" r="1.2" fill="#100a08"/><circle cx="${x - 1}" cy="53.8" r=".7" fill="#fff"/>${S(`M${x - 7},48 Q${x},44.5 ${x + 7},48`, hairD, 2.6)}`).join('')}
+${S('M60,57 L57.5,67 L61.5,68', shade(skin, -0.35), 1.6)}
+${S('M54,75 Q60,77.5 66,75', '#7a3a2a', 1.8)}
+<path d="M40,64 Q44,77 54,84 Q45,80 40,64Z" fill="${shade(skin, -0.28)}" opacity=".55"/>
+${hairTop[a.hairStyle]}
+<rect width="120" height="130" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="6"/>
 </svg>`;
 }

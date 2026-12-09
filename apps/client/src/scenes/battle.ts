@@ -124,7 +124,7 @@ export class BattleScene extends Phaser.Scene {
       const p = this.slot(f, i, n);
       const big = ['aurelion', 'umbraxis', 'eonwhale', 'tidewyrm'].includes(f.speciesId ?? '');
       const person = !f.speciesId;
-      const s = person ? size * 1.08 : size * (big ? 1.3 : 1);
+      const s = person ? size * 1.2 : size * (big ? 1.3 : 1);
       const shadow = this.add.ellipse(0, 0, s * 0.62, s * 0.2, 0x000000, 0.45);
       const sprite = this.add.image(0, 0, this.textureFor(f)).setDisplaySize(person ? s * 0.667 : s, s).setOrigin(0.5, person ? CHIBI_ORIGIN_Y : 0.88);
       const label = this.add.text(0, s * 0.1 + 2, '', { fontFamily: 'Cinzel', fontSize: '12px', fontStyle: '700', color: f.side === 'ally' ? '#f3ead2' : '#ffd9a0', stroke: '#000000', strokeThickness: 3, align: 'center' }).setOrigin(0.5, 0);
@@ -165,7 +165,7 @@ export class BattleScene extends Phaser.Scene {
     const w = Phaser.Math.Clamp(v.size * 0.5, 54, 92);
     v.label.setText(`${f.name}  Lv.${f.level}`);
     const g = v.hp.clear();
-    const y = -v.size * 0.86 - 4;
+    const y = (f.speciesId ? -v.size * 0.86 : -v.size * 0.84) - (f.speciesId ? 4 : 14);
     const pct = Math.max(0, f.hp / f.maxHp);
     const mp = f.kind === 'character' && f.side === 'ally' && f.maxMp > 0;
     const bh = 10;
