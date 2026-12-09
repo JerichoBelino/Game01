@@ -2,7 +2,7 @@
  * Sunmeadow: the starting region.
  * Legend: T tree, . grass, , path, f flowers, g/h tall grass (encounters), G dark thicket grass (encounters),
  * w water, B cottage, H healing spring, S sign, O waystone, and NPC letters E (Evolution Master), N (Elder),
- * Q (Quartermaster), K (Smith Hale, forge), W (Warden Ilex, boss), A (Aurelion, legendary boss).
+ * Q (Quartermaster), K (Smith Hale, forge), D (Mossy Hollow dungeon), W (Warden Ilex, boss), A (Aurelion, legendary boss).
  */
 import type { MapDef } from './types.js';
 
@@ -18,7 +18,7 @@ const RAW = [
   'T.Of..,........,......ww.....GGGGGGT',
   'TTTT..,,,,,,,,,,,,,,,,,,,,,,,,GGGGGT',
   'Tgggg.,..........,.........TTTTTTTTT',
-  'Tgggg.,..TT......,..hhhhhh.........T',
+  'Tgggg.,..TD......,..hhhhhh.........T',
   'Tgggg.S..TT......,..hhhhhh....ww...T',
   'T.....,..........,..hhhhhh...wwww..T',
   'T..gggg..........,..........wwww...T',
@@ -35,7 +35,7 @@ export const SUNMEADOW: MapDef = {
   width: W,
   height: tiles.length,
   spawn: { x: 4, y: 7 },
-  solid: 'TwBSENQWAOK',
+  solid: 'TwBSENQWAOKD',
   zones: {
     g: { id: 'meadow_west', name: 'West Meadow', minLevel: 2, maxLevel: 5, rate: 0.12, maxGroup: 1,
       table: [['mossbun', 4], ['emberat', 3], ['puddlop', 3], ['pebbun', 3], ['gustling', 3], ['zapkin', 2]] },
@@ -45,6 +45,7 @@ export const SUNMEADOW: MapDef = {
       table: [['mothwisp', 3], ['fernfawn', 3], ['shadepup', 3], ['gloomcap', 3], ['gritmole', 2], ['sparkeel', 1], ['halofox', 1]] },
   },
   npcs: [
+    { id: 'hollow_gate', char: 'D', name: 'Mossy Hollow', role: 'dungeon', dungeonId: 'hollow' },
     { id: 'rowan', char: 'E', name: 'Sage Rowan', role: 'evolution' },
     { id: 'maple', char: 'N', name: 'Elder Maple', role: 'elder' },
     { id: 'bram', char: 'Q', name: 'Quartermaster Bram', role: 'quartermaster', shop: 'bram' },

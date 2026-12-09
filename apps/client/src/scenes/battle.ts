@@ -7,6 +7,7 @@ import { closeModal, modal } from '../ui/panels';
 import { refreshChar } from './world';
 import { CHIBI_ORIGIN_Y, chibiTextures, creatureTexture, npcChibi } from './tex';
 import { playerChibi } from '../art/chibi';
+import { leaveDungeon, nextStage } from '../ui/live';
 import { drawArena, GRID_D, makeIso, type Iso } from './arena';
 import { auraFx, ensureFxTextures, healFx, impactFx, puffFx } from './fx';
 
@@ -403,7 +404,13 @@ export class BattleScene extends Phaser.Scene {
     }
     const lines = (outcome?.lines ?? []).map((l) => h('p', { style: 'margin:0' }, l));
     for (const q of outcome?.quests ?? []) lines.push(h('p', { style: `margin:0;font-weight:800;color:${q.ready ? '#7fe0ff' : '#f2c25c'}` }, `📜 ${q.text}`));
-    modal(title || 'Battle over', [...lines, list.childElementCount ? list : null], [['Continue', 'primary', () => { closeModal(); this.leave(); }]]);
+    const dun = outcome?.dungeon;
+    for (const g of dun?.rewards ?? []) list.append(h('li', { style: 'color:var(--gold2)' }, `⛰ +${g}`));
+    const buttons: Parameters<typeof modal>[2] = dun && dun.next !== null
+      ? [['Leave dungeon', 'ghost', () => { closeModal(); void this.leave().then(() => leaveDungeon()); }],
+        [`Stage ${dun.next + 1} of ${dun.total}`, 'primary', () => { closeModal(); void this.leave().then(() => nextStage((b) => (this.scene.get('world') as unknown as { startBattle(b: BattleView): void }).startBattle(b))); }]]
+      : [['Continue', 'primary', () => { closeModal(); this.leave(); }]];
+    modal(title || 'Battle over', [...lines, list.childElementCount ? list : null], buttons);
   }
 
   async leave() {

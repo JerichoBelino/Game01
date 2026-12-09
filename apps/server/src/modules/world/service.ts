@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { areaName, BOSSES, BOSS_CORE, findChar, getMap, isSolid, MAPS, randomSeed, Rng, tileAt, getSpecies, type MapDef } from '@wildbond/shared';
+import { areaName, BOSSES, BOSS_CORE, DUNGEONS, findChar, getMap, isSolid, MAPS, parseRun, randomSeed, Rng, tileAt, getSpecies, type MapDef } from '@wildbond/shared';
 import type { Db, Tx } from '../../db/client.js';
 import { characterStats as statsT, characters } from '../../db/schema.js';
 import { HttpError } from '../../middleware/errors.js';
@@ -21,7 +21,7 @@ const lastStep = new Map<string, number>();
 export function mapView(m: MapDef) {
   return {
     id: m.id, name: m.name, width: m.width, height: m.height, tiles: m.tiles, spawn: m.spawn, solid: m.solid, theme: m.theme,
-    npcs: m.npcs.map((n) => ({ id: n.id, char: n.char, name: n.name, role: n.role, bossId: n.bossId, ...(findChar(m, n.char) ?? { x: -1, y: -1 }) })),
+    npcs: m.npcs.map((n) => ({ id: n.id, char: n.char, name: n.name, role: n.role, bossId: n.bossId, dungeonId: n.dungeonId, ...(findChar(m, n.char) ?? { x: -1, y: -1 }) })),
     zones: Object.fromEntries(Object.entries(m.zones).map(([k, z]) => [k, { name: z.name, minLevel: z.minLevel, maxLevel: z.maxLevel }])),
     areas: m.areas,
     warps: m.warps,
@@ -40,6 +40,8 @@ export async function step(db: Db, characterId: string, dir: Dir, testing = fals
     const c = await lockCharacter(tx, characterId);
     await activeBattleGuard(tx, characterId);
     const map = getMap(c.mapId);
+    const run = parseRun(c.flags.dun);
+    if (run) return { x: c.x, y: c.y, facing: c.facing as typeof dir, moved: false, area: areaName(map, c.x, c.y), lines: [`You are still inside ${DUNGEONS[run.id].name}. Go on to the next stage or leave the dungeon first.`], dungeon: run.id };
     const [dx, dy] = DIRS[dir];
     const nx = c.x + dx, ny = c.y + dy;
     if (isSolid(map, nx, ny)) {
@@ -111,8 +113,9 @@ function landingNear(m: MapDef, x: number, y: number) {
 export interface InteractResult {
   npc?: string;
   lines: string[];
-  open?: 'evolution' | 'travel' | 'shop' | 'forge';
+  open?: 'evolution' | 'travel' | 'shop' | 'forge' | 'dungeon';
   shopId?: string;
+  dungeonId?: string;
   refresh?: boolean;
   battle?: ReturnType<typeof battleView>;
   offer?: QuestOffer;
@@ -161,6 +164,10 @@ async function waystone(tx: Tx, c: CharacterRow, map: MapDef): Promise<InteractR
 
 async function npcRole(tx: Tx, c: CharacterRow, npc: MapDef['npcs'][number], reminder?: string[]): Promise<InteractResult> {
   if (npc.role === 'villager') return { npc: npc.name, lines: reminder?.length ? reminder : npc.lines ?? [], ...(npc.shop ? { open: 'shop' as const, shopId: npc.shop } : {}) };
+  if (npc.role === 'dungeon' && npc.dungeonId) {
+    const d = DUNGEONS[npc.dungeonId];
+    return { npc: npc.name, lines: [d.desc], open: 'dungeon', dungeonId: d.id };
+  }
   if (npc.role === 'smith') {
     return {
       npc: npc.name, open: 'forge', shopId: npc.shop,

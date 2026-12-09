@@ -30,6 +30,9 @@ import {
   acceptTrade, closeTrade, createGuild, createTrade, friendAccept, friendRemove, friendRequest, guildMemberIds, joinGuild, kickMember, leaveGuild, socialView,
 } from './modules/social/service.js';
 import { noRealtime, type Realtime } from './realtime/types.js';
+import { achievementView, checkAchievements } from './modules/live/achievements.js';
+import { dungeonInfo, enterDungeon, leaveRun } from './modules/live/dungeons.js';
+import { startDungeonBattle } from './modules/battles/service.js';
 
 /** Wraps async handlers so thrown errors reach the error middleware. */
 const h = (fn: (req: Parameters<RequestHandler>[0], res: Parameters<RequestHandler>[1]) => Promise<unknown>): RequestHandler =>
@@ -47,6 +50,12 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   app.locals.sessions = sessions;
   /** The socket hub, once index.ts attaches one (tests may attach one too). */
   const live = (): Realtime => (app.locals.realtime as Realtime | undefined) ?? noRealtime;
+  /** Checks achievements after something that can move them; new unlocks pay gems and pop up live. */
+  const achieve = async (characterId: string) => {
+    const got = await db.transaction(async (tx) => { await lockCharacter(tx, characterId); return checkAchievements(tx, characterId); });
+    if (got.length) live().notify(characterId, 'achievement', got);
+    return got;
+  };
 
   const limit = (windowMs: number, max: number) =>
     rateLimit({ windowMs, limit: cfg.testing ? 100000 : max, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many requests, slow down' } });
@@ -152,7 +161,8 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
         return fn(tx, c, req);
       });
       const extra = typeof out === 'string' ? { message: out } : (out as object);
-      res.json({ ...extra, character: await characterState(db, req.characterId!) });
+      const achievements = await achieve(req.characterId!);
+      res.json({ ...extra, achievements, character: await characterState(db, req.characterId!) });
     });
   api.post('/shop/buy', requireUser, needChar, econ((tx, c, req) => { const b = body(req, shopTradeSchema); return buy(tx, c, b.shopId, b.itemId, b.qty); }));
   api.post('/shop/sell', requireUser, needChar, econ((tx, c, req) => { const b = body(req, shopTradeSchema); return sell(tx, c, b.shopId, b.itemId, b.qty); }));
@@ -168,7 +178,8 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   const soc = (fn: (tx: Parameters<Parameters<Db['transaction']>[0]>[0], c: Awaited<ReturnType<typeof lockCharacter>>, req: Parameters<RequestHandler>[0]) => Promise<string | void>) =>
     h(async (req, res) => {
       const message = await db.transaction(async (tx) => fn(tx, await lockCharacter(tx, req.characterId!), req));
-      res.json({ message: message || undefined, social: await social(req.characterId!), character: await characterState(db, req.characterId!) });
+      const achievements = await achieve(req.characterId!);
+      res.json({ achievements, message: message || undefined, social: await social(req.characterId!), character: await characterState(db, req.characterId!) });
     });
   api.get('/social', requireUser, needChar, h(async (req, res) => { res.json({ social: await social(req.characterId!) }); }));
   api.post('/social/friends', requireUser, needChar, soc(async (tx, c, req) => {
@@ -193,6 +204,7 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   }));
   api.post('/social/trades/:id/accept', requireUser, needChar, soc(async (tx, c, req) => {
     const r = await acceptTrade(tx, c, String(req.params.id));
+    queueMicrotask(() => void achieve(r.from.id).catch(() => {}));
     tell([r.from.id], `${c.name} accepted your trade`, true);
     return `Trade with ${r.from.name} complete!`;
   }));
@@ -233,6 +245,31 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     return 'Member removed';
   }));
 
+  // ---------------------------------------------------------- dungeons and achievements
+  api.get('/dungeons/:id', requireUser, needChar, h(async (req, res) => {
+    res.json({ dungeon: await db.transaction(async (tx) => dungeonInfo(tx, await lockCharacter(tx, req.characterId!), String(req.params.id))) });
+  }));
+  const dungeonBattle = (enter: boolean) => h(async (req, res) => {
+    const b = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      if (enter) await enterDungeon(tx, c, String(req.params.id));
+      return startDungeonBattle(tx, c);
+    });
+    live().touch(req.characterId!);
+    res.json({ battle: battleView(b), character: await characterState(db, req.characterId!) });
+  });
+  api.post('/dungeons/:id/enter', requireUser, needChar, dungeonBattle(true));
+  api.post('/dungeons/continue', requireUser, needChar, dungeonBattle(false));
+  api.post('/dungeons/leave', requireUser, needChar, h(async (req, res) => {
+    await db.transaction(async (tx) => { const c = await lockCharacter(tx, req.characterId!); await activeBattleGuard(tx, c.id); await leaveRun(tx, c); });
+    res.json({ message: 'You climb back out into the daylight.', character: await characterState(db, req.characterId!) });
+  }));
+  api.get('/achievements', requireUser, needChar, h(async (req, res) => {
+    const got = await achieve(req.characterId!);
+    res.json({ achievements: await db.transaction((tx) => achievementView(tx, req.characterId!)), unlocked: got });
+  }));
+
   // ---------------------------------------------------------- creatures
   api.post('/creatures/:id/move', requireUser, needChar, h(async (req, res) => {
     const { location, slot } = body(req, moveCreatureSchema);
@@ -269,7 +306,9 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   }));
   api.post('/world/interact', requireUser, needChar, h(async (req, res) => {
     const { x, y } = body(req, interactSchema);
-    res.json(await interact(db, req.characterId!, x, y));
+    const r = await interact(db, req.characterId!, x, y);
+    const achievements = r.quests?.length || r.refresh ? await achieve(req.characterId!) : [];
+    res.json({ ...r, achievements });
     live().touch(req.characterId!);
   }));
 
@@ -307,7 +346,9 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   }));
   api.post('/battles/:id/actions', requireUser, needChar, limit(10_000, 40), h(async (req, res) => {
     const { turn, actions } = body(req, battleActionsSchema);
-    res.json(await submitRound(db, req.characterId!, String(req.params.id), turn, actions));
+    const r = await submitRound(db, req.characterId!, String(req.params.id), turn, actions);
+    const achievements = r.outcome ? await achieve(req.characterId!) : [];
+    res.json({ ...r, achievements });
     live().touch(req.characterId!);
   }));
 

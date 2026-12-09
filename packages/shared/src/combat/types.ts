@@ -42,12 +42,14 @@ export interface Fighter {
   ivs?: Ivs;
 }
 
-export type BattleKind = 'wild' | 'boss';
+export type BattleKind = 'wild' | 'boss' | 'dungeon';
 export type BattleStatus = 'active' | 'won' | 'lost' | 'fled' | 'captured';
 
 export interface BattleState {
   kind: BattleKind;
   bossId?: string;
+  /** dungeon runs: which dungeon and stage (0-based) */
+  dungeon?: { id: string; stage: number };
   rng: number;
   turn: number;
   status: BattleStatus;

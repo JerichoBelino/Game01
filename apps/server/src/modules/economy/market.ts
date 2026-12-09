@@ -113,7 +113,7 @@ export async function summon(tx: Tx, c: CharacterRow, count: 1 | 10, rng = new R
     await tx.insert(transactions).values({ characterId: c.id, kind: 'summon_result', refType: 'creature', refId: row.id, itemId: null, itemQty: null, currency: null, amount: null });
     out.push({ id: row.id, speciesId: r.speciesId, tier: r.tier, name: getSpecies(r.speciesId).name, location: row.location });
   }
-  await tx.update(characters).set({ flags: { ...c.flags, summon_pity: roll.pity } }).where(eq(characters.id, c.id));
+  await tx.update(characters).set({ flags: { ...c.flags, summon_pity: roll.pity, summons: Number(c.flags.summons ?? 0) + count } }).where(eq(characters.id, c.id));
   return { results: out, pity: roll.pity };
 }
 

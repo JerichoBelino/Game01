@@ -290,3 +290,38 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; color: var(-
 .pet-pick small { font-size: 10.5px; line-height: 1.1; }
 .pet-pick.on { border-color: var(--gold2); background: #4a3322; box-shadow: 0 0 8px rgba(242, 194, 92, .5); }
 @media (max-width: 560px) { .trade-cols { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- dungeons, events, achievements */
+.dun-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+.dun-meta span { background: #24170e; border: 1px solid var(--edge); border-radius: 999px; padding: 2px 10px; font-weight: 800; font-size: 13px; color: var(--gold2); }
+.dun-stages { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
+.dun-stages li { padding: 4px 6px; border-radius: 8px; background: #24170e; border: 1px solid var(--edge); }
+.dun-stages li::marker { color: var(--gold); font-weight: 800; }
+.dun-stages li.done { border-color: #4f8a3a; }
+.dun-stages li.done b::after { content: ' ✔'; color: #9be07a; }
+.dun-stages b { display: block; font-size: 14px; }
+.dun-foes { display: flex; gap: 2px; margin: 2px 0; }
+.dun-foes .foe { display: grid; justify-items: center; width: 44px; }
+.dun-foes .foe svg { width: 40px; height: 40px; }
+.dun-foes .foe small { font-size: 10.5px; color: var(--mute); margin-top: -4px; }
+.event-pill { position: absolute; top: 10px; right: 12px; z-index: 4; display: grid; gap: 4px; justify-items: end; pointer-events: auto; max-width: min(460px, calc(100% - 300px)); }
+.event-pill[hidden] { display: none; }
+.event-pill .ev { background: linear-gradient(90deg, rgba(74, 40, 110, .92), rgba(40, 24, 60, .92)); border: 1px solid #c9a0ff; color: #f3e6ff; border-radius: 999px; padding: 3px 14px; font-size: 12.5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.event-pill .ev b { color: #ffe9a8; }
+.event-pill .ev small { color: #cdb6f0; }
+@media (max-width: 700px) { .event-pill { top: 44px; max-width: 60%; } }
+.awards { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.awards li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; background: #24170e; border: 1px solid var(--edge); border-radius: 10px; padding: 8px 10px; }
+.awards li.done { border-color: var(--gold); background: linear-gradient(90deg, #3a2814, #24170e); }
+.awards li:not(.done) .aw-icon { filter: grayscale(1); opacity: .5; }
+.awards small { display: block; color: var(--mute); font-size: 13px; }
+.aw-icon { font-size: 24px; text-align: center; }
+.aw-gems { font-weight: 800; color: #9fd7ff; font-size: 13px; white-space: nowrap; }
+.aw-date { color: var(--gold2) !important; }
+.aw-bar { position: relative; height: 16px; border-radius: 999px; background: #140b05; border: 1px solid var(--edge); margin-top: 4px; overflow: hidden; }
+.aw-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #c9923a, #f0c869); }
+.aw-bar span { position: relative; display: block; text-align: center; font: 800 11px/16px Nunito; color: #fff3d6; text-shadow: 0 1px 2px #000; }
+.aw-pop { position: absolute; right: 14px; top: 50px; z-index: 120; display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 10px 16px; min-width: 260px; animation: aw-in 4.2s forwards; }
+.aw-pop small { display: block; color: var(--gold); font: 700 11px Cinzel, serif; letter-spacing: .05em; }
+.aw-pop b { font-size: 16px; }
+@keyframes aw-in { 0% { opacity: 0; transform: translateX(30px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-10px); } }

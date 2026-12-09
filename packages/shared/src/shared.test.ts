@@ -6,6 +6,7 @@ import {
   SUNMEADOW, MAPS, isSolid, tileAt, BOSSES, ITEMS, CLASSES,
   QUESTS, BOSS_CORE, applyQuestEvents, questReady, questAvailable, initialProgress, npcQuestMark, objectiveNeed,
   rollSummons, SUMMON, RECIPES, SHOPS, enhanceChance, enhanceCost, sellPrice,
+  DUNGEONS, dungeonFighters, scheduledEvents, eventMods, ACHIEVEMENTS, parseRun,
   type Action, type BattleState, type Fighter,
 } from './index.js';
 
@@ -353,5 +354,41 @@ describe('economy rules', () => {
     expect(enhanceChance(9)).toBeGreaterThanOrEqual(0.3);
     expect(enhanceCost(4).gold).toBeGreaterThan(enhanceCost(1).gold);
     expect(sellPrice('ilex_badge')).toBe(0);
+  });
+});
+
+describe('dungeons, events and achievements', () => {
+  it('dungeon data points at real species, items and maps; gates exist', () => {
+    for (const d of Object.values(DUNGEONS)) {
+      expect(MAPS[d.mapId].npcs.find((n) => n.id === d.npc)?.dungeonId).toBe(d.id);
+      for (const s of d.stages) for (const [sp] of s.enemies) expect(SPECIES[sp], sp).toBeTruthy();
+      for (const [id] of [...d.clear.items, ...d.firstClear.items, ...d.stages.flatMap((s) => s.rewards.items ?? [])]) expect(ITEMS[id], id).toBeTruthy();
+    }
+    expect(parseRun('hollow:2')).toEqual({ id: 'hollow', stage: 2 });
+    expect(parseRun('nowhere:1')).toBeNull();
+  });
+  it('dungeon battles can neither be fled nor bound', () => {
+    const ch = characterFighter({ name: 'T', classId: 'striker', level: 20, stats: characterStats('striker', 20), hp: 200, mp: 50 });
+    const st = createBattle({ kind: 'dungeon', dungeon: { id: 'hollow', stage: 0 }, character: ch, pets: [], enemies: dungeonFighters('hollow', 0, new Rng(1)), seed: 3 });
+    expect(st.capturable).toBe(false);
+    expect(validateActions(st, [{ actor: ch.id, kind: 'flee' }], {})).toBeTruthy();
+    expect(validateActions(st, [{ actor: ch.id, kind: 'capture', target: st.enemies[0].id, itemId: 'bond_seal' }], { bond_seal: 1 })).toBeTruthy();
+  });
+  it('the event rotation covers every weekday and multipliers apply to rewards', () => {
+    const days = new Set<string>();
+    for (let i = 0; i < 7; i++) days.add(scheduledEvents(new Date(Date.UTC(2026, 11, 7 + i, 12)))[0].kind);
+    expect([...days].sort()).toEqual(['drops', 'gold', 'rare', 'xp']);
+    const ev = scheduledEvents(new Date(Date.UTC(2026, 11, 7, 12)))[0]; // a Monday
+    expect(eventMods([ev])).toMatchObject({ xp: ev.kind === 'xp' ? ev.mult : 1 });
+    const ch = characterFighter({ name: 'T', classId: 'striker', level: 20, stats: characterStats('striker', 20), hp: 200, mp: 50 });
+    const st = createBattle({ kind: 'wild', character: ch, pets: [], enemies: [wildFighter('mossbun', 5, new Rng(2), 'e0')], seed: 9 });
+    st.enemies[0].hp = 0;
+    const base = computeRewards(st, 5), boosted = computeRewards(st, 5, { xp: 2, gold: 2, drops: 1 });
+    expect(boosted.charXp).toBeGreaterThanOrEqual(base.charXp * 2 - 1);
+    expect(boosted.gold).toBeGreaterThanOrEqual(base.gold * 2 - 1);
+  });
+  it('achievement ids are unique and targets positive', () => {
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length);
+    for (const a of ACHIEVEMENTS) expect(a.target).toBeGreaterThan(0);
   });
 });

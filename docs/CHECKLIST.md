@@ -83,12 +83,20 @@ Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not 
 | Social panel (O) with a badge for requests and trades waiting on you | ✅ | B |
 | Several server processes (Redis adapter for Socket.IO) | ⬜ single process for now |
 
-## 7–12. Later phases
+## 7. Dungeons, events, achievements
+| Feature | Status |
+|---|---|
+| Mossy Hollow (Lv 6, 4 stages) and Tidecaller Grotto (Lv 14, 5 stages) gates on the map, info window with foes and rewards | ✅ | U, B |
+| Staged runs: HP carries over, no flee/bond, walking locked between stages, continue or leave | ✅ | U, A, B |
+| 3 entries per UTC day, level gate, must stand at the gate; stage, clear and first-clear rewards with ledger rows, paid once | ✅ | A, B |
+| World events: weekday rotation (XP, gold, drops, rare spawns) plus admin rows in the `events` table; banner with time left | ✅ | U, B |
+| 21 achievements measured from game state, gems paid once, live unlock pop-ups, Awards drawer (H) with progress bars | ✅ | U, A, B |
+
+## 8–12. Later phases
 | Feature | Status |
 |---|---|
 | Quests: 6 main, 4 side, 2 daily (UTC reset); defeat / catch / boss / talk / reach objectives | ✅ | U, A, B |
 | Quest offers at NPCs, ❗/❓ markers, tracker, quest log (J), abandon, rewards paid once with ledger rows | ✅ | A, B |
-| Dungeons, world events, achievements — tables exist | ⬜ (7) |
 | Admin panel, bans, live config | ⬜ (8) |
 | Redis | 🟡 optional session cache wired; not needed in dev |
 

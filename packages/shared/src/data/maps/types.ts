@@ -16,8 +16,10 @@ export interface NpcDef {
   id: string;
   char: string;
   name: string;
-  role: 'evolution' | 'elder' | 'quartermaster' | 'boss' | 'villager' | 'smith';
+  role: 'evolution' | 'elder' | 'quartermaster' | 'boss' | 'villager' | 'smith' | 'dungeon';
   bossId?: string;
+  /** dungeon gate (see DUNGEONS) */
+  dungeonId?: string;
   /** what a villager says when there is no quest business */
   lines?: string[];
   /** shop id (see SHOPS) this NPC runs */

@@ -6,12 +6,12 @@ import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { Hub } from '../realtime/hub.js';
 import { sql, eq } from 'drizzle-orm';
 import type { Express } from 'express';
-import { SUNMEADOW, SALTWIND, findChar, type Action } from '@wildbond/shared';
+import { SUNMEADOW, SALTWIND, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, type Action } from '@wildbond/shared';
 import { makeDb, type Db } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
 import { seed } from '../db/seed.js';
 import { createApp } from '../app.js';
-import { battles, characters, creatureInstances, currencies, itemInstances, questProgress, transactions } from '../db/schema.js';
+import { achievements, battles, characters, characterStats, creatureInstances, currencies, dungeonProgress, itemInstances, questProgress, transactions } from '../db/schema.js';
 import { addItem, changeCurrency } from '../modules/economy/service.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://wildbond:wildbond_dev@localhost:5432/wildbond_test';
@@ -560,5 +560,95 @@ describe('realtime', () => {
     const left = next<{ id: string }>(sa, 'player:leave');
     sb.disconnect();
     expect((await left).id).toBe(b.character.id);
+  });
+});
+
+describe('dungeons', () => {
+  /** Makes a character strong enough to sweep a dungeon with basic attacks. */
+  async function powerUp(id: string) {
+    await db.update(characters).set({ level: 40 }).where(eq(characters.id, id));
+    await db.update(characterStats).set({ hp: 9999, mp: 9999 }).where(eq(characterStats.characterId, id));
+    for (const p of await db.select().from(creatureInstances).where(eq(creatureInstances.ownerId, id))) {
+      await db.update(creatureInstances).set({ level: 50, hp: creatureStats(p.speciesId, 50, p.ivs).hp }).where(eq(creatureInstances.id, p.id));
+    }
+  }
+  async function fight(agent: request.Agent, b: { id: string; turn: number; status: string; allies: { id: string; hp: number }[]; enemies: { id: string; hp: number }[] }) {
+    let r: request.Response | undefined;
+    for (let i = 0; i < 40 && b.status === 'active'; i++) {
+      r = await agent.post(`/api/battles/${b.id}/actions`).send({ turn: b.turn, actions: autoActions(b) }).expect(200);
+      b = r.body.battle;
+    }
+    return r!.body;
+  }
+
+  it('gates entry, runs every stage, pays the clear once and counts toward achievements', async () => {
+    const { agent, character } = await newPlayer('Delver');
+    const gate = findChar(SUNMEADOW, 'D')!;
+    await place(character.id, 'sunmeadow', gate.x + 1, gate.y);
+    await agent.post('/api/dungeons/hollow/enter').send({}).expect(409); // level 1 < 6
+    await powerUp(character.id);
+    await place(character.id, 'sunmeadow', gate.x + 3, gate.y);
+    await agent.post('/api/dungeons/hollow/enter').send({}).expect(409); // not at the gate
+    await place(character.id, 'sunmeadow', gate.x + 1, gate.y);
+    const info = await agent.get('/api/dungeons/hollow').expect(200);
+    expect(info.body.dungeon).toMatchObject({ entriesLeft: 3, bestStage: 0, cleared: false });
+
+    const gemsBefore = Number((await db.select().from(currencies).where(eq(currencies.characterId, character.id))).find((c) => c.kind === 'gems')?.amount ?? 0);
+    let b = (await agent.post('/api/dungeons/hollow/enter').send({}).expect(200)).body.battle;
+    expect(b.kind).toBe('dungeon');
+    const stages = DUNGEONS.hollow.stages.length;
+    for (let s = 0; s < stages; s++) {
+      const out = await fight(agent, b);
+      expect(out.battle.status).toBe('won');
+      expect(out.outcome.dungeon).toMatchObject({ id: 'hollow', stage: s, total: stages, next: s + 1 < stages ? s + 1 : null });
+      if (s + 1 < stages) {
+        // the run holds you in place between stages
+        const st = await agent.post('/api/world/step').send({ dir: 'right' }).expect(200);
+        expect(st.body.moved).toBe(false);
+        b = (await agent.post('/api/dungeons/continue').send({}).expect(200)).body.battle;
+        expect(b.enemies.map((e: { speciesId: string }) => e.speciesId)).toEqual(DUNGEONS.hollow.stages[s + 1].enemies.map(([sp]) => sp));
+      } else {
+        expect(out.achievements.map((a: { id: string }) => a.id)).toContain('dungeon_1');
+      }
+    }
+    await agent.post('/api/dungeons/continue').send({}).expect(409); // run over
+    const row = (await charRow(character.id));
+    expect(row.flags.dun).toBeUndefined();
+    expect(row.flags.dungeon_clears).toBe(1);
+    const [prog] = await db.select().from(dungeonProgress).where(eq(dungeonProgress.characterId, character.id));
+    expect(prog).toMatchObject({ bestStage: stages, entriesToday: 1 });
+    const firstClear = await db.select().from(transactions).where(sql`${transactions.characterId} = ${character.id} and ${transactions.kind} = 'dungeon_reward' and ${transactions.itemId} = 'ember_core'`);
+    expect(firstClear).toHaveLength(1);
+
+    // achievements pay once even when checked again
+    const gemsAfter = Number((await db.select().from(currencies).where(eq(currencies.characterId, character.id))).find((c) => c.kind === 'gems')!.amount);
+    const list = await agent.get('/api/achievements').expect(200);
+    expect(list.body.unlocked).toEqual([]);
+    const ach = list.body.achievements.find((a: { id: string }) => a.id === 'dungeon_1');
+    expect(ach.unlockedAt).toBeTruthy();
+    const ledger = await db.select().from(transactions).where(sql`${transactions.characterId} = ${character.id} and ${transactions.kind} = 'achievement'`);
+    expect(ledger.map((l) => l.refId).sort()).toEqual([...new Set(ledger.map((l) => l.refId))].sort());
+    expect(Number((await db.select().from(currencies).where(eq(currencies.characterId, character.id))).find((c) => c.kind === 'gems')!.amount)).toBe(gemsAfter);
+    expect(gemsAfter - gemsBefore).toBeGreaterThanOrEqual(DUNGEONS.hollow.clear.gems + DUNGEONS.hollow.firstClear.gems + ACHIEVEMENT.dungeon_1.gems);
+    expect((await db.select().from(achievements).where(eq(achievements.characterId, character.id))).length).toBeGreaterThan(0);
+  });
+
+  it('limits daily entries and can be left between stages', async () => {
+    const { agent, character } = await newPlayer('Quitter');
+    const gate = findChar(SUNMEADOW, 'D')!;
+    await powerUp(character.id);
+    await place(character.id, 'sunmeadow', gate.x + 1, gate.y);
+    for (let i = 0; i < DUNGEONS.hollow.dailyLimit; i++) {
+      const b = (await agent.post('/api/dungeons/hollow/enter').send({}).expect(200)).body.battle;
+      await agent.post('/api/dungeons/leave').send({}).expect(409); // mid-battle
+      await fight(agent, b);
+      await agent.post('/api/dungeons/hollow/enter').send({}).expect(409); // already inside
+      await agent.post('/api/dungeons/leave').send({}).expect(200);
+    }
+    const no = await agent.post('/api/dungeons/hollow/enter').send({}).expect(409);
+    expect(no.body.error).toContain('No entries left');
+    // a new UTC day resets the count
+    await db.update(dungeonProgress).set({ lastEntry: new Date(Date.now() - 864e5) }).where(eq(dungeonProgress.characterId, character.id));
+    await agent.post('/api/dungeons/hollow/enter').send({}).expect(200);
   });
 });

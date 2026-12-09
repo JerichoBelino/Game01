@@ -12,6 +12,8 @@ import { authScreen, createScreen } from './ui/screens';
 import { net } from './net';
 import { ChatBox } from './ui/chat';
 import { socialHooks } from './ui/social';
+import { EventBanner, watchAchievements } from './ui/live';
+import { refreshDrawer } from './ui/panels';
 
 const root = document.getElementById('app')!;
 let game: Phaser.Game | null = null;
@@ -41,7 +43,7 @@ async function boot() {
   await startGame();
 }
 
-const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X'], ['quests', 'Quests', 'J'], ['summon', 'Summon', 'U'], ['social', 'Social', 'O']];
+const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X'], ['quests', 'Quests', 'J'], ['summon', 'Summon', 'U'], ['social', 'Social', 'O'], ['awards', 'Awards', 'H']];
 
 async function startGame() {
   clear(root);
@@ -96,6 +98,8 @@ async function startGame() {
   const chat = new ChatBox(stage);
   socialHooks.whisper = (name) => { closeDrawer(); chat.whisper(name); };
   net.connect();
+  new EventBanner(stage);
+  watchAchievements(refreshDrawer);
   game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: stage,

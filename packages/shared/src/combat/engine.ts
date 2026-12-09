@@ -1,3 +1,4 @@
+import { DUNGEONS } from '../data/dungeons.js';
 import { ELEMENT_MATERIAL, FORGE_STONE_DROP, MATERIAL_DROP } from '../data/economy.js';
 import { elementMultiplier, type SkillElement } from '../elements.js';
 import { getSkill, SKILLS, type Skill, type StatusId } from '../data/skills.js';
@@ -67,6 +68,11 @@ export function characterFighter(c: CharacterInput): Fighter {
   };
 }
 
+/** The fixed enemy line-up of one dungeon stage. */
+export function dungeonFighters(dungeonId: string, stage: number, rng: Rng): Fighter[] {
+  return DUNGEONS[dungeonId].stages[stage].enemies.map(([sp, lv], i) => wildFighter(sp, lv, rng, `e${i}`));
+}
+
 export function bossFighters(bossId: string, rng: Rng): Fighter[] {
   const boss = BOSSES[bossId];
   return boss.team.map((m, i) => {
@@ -84,8 +90,9 @@ export function bossFighters(bossId: string, rng: Rng): Fighter[] {
 }
 
 export function createBattle(opts: {
-  kind: 'wild' | 'boss';
+  kind: 'wild' | 'boss' | 'dungeon';
   bossId?: string;
+  dungeon?: { id: string; stage: number };
   character: Fighter;
   pets: Fighter[]; // carried team in order
   enemies: Fighter[];
@@ -96,6 +103,7 @@ export function createBattle(opts: {
   return {
     kind: opts.kind,
     bossId: opts.bossId,
+    ...(opts.dungeon ? { dungeon: opts.dungeon } : {}),
     rng: opts.seed >>> 0,
     turn: 1,
     status: 'active',
@@ -581,7 +589,10 @@ export interface Rewards {
   items: [string, number][];
 }
 
-export function computeRewards(state: BattleState, seed: number): Rewards {
+/** Event multipliers for XP, gold and material drop chance (1 = normal). */
+export interface RewardMods { xp: number; gold: number; drops: number }
+
+export function computeRewards(state: BattleState, seed: number, mods: RewardMods = { xp: 1, gold: 1, drops: 1 }): Rewards {
   const rng = new Rng(seed ^ 0x9e3779b9);
   const beaten = [...state.enemies.filter((e) => !alive(e)), ...(state.captured ?? [])];
   let xp = 0;
@@ -605,11 +616,14 @@ export function computeRewards(state: BattleState, seed: number): Rewards {
   for (const e of beaten) {
     if (!e.speciesId) continue;
     const mat = ELEMENT_MATERIAL[getSpecies(e.speciesId).element];
-    if (mat && (state.kind === 'boss' || rng.chance(MATERIAL_DROP))) drop(mat, state.kind === 'boss' ? 2 : 1);
-    if (rng.chance(FORGE_STONE_DROP)) drop('forge_stone');
+    if (mat && (state.kind === 'boss' || rng.chance(Math.min(1, MATERIAL_DROP * mods.drops)))) drop(mat, state.kind === 'boss' ? 2 : 1);
+    if (rng.chance(FORGE_STONE_DROP * mods.drops)) drop('forge_stone');
   }
   const petXp: Record<string, number> = {};
   const pets = [...state.allies, ...state.bench].filter((f) => f.kind === 'creature' && state.participants.includes(f.id));
   for (const p of pets) if (p.instanceId) petXp[p.instanceId] = alive(p) ? xp : Math.floor(xp / 2);
+  xp = Math.floor(xp * mods.xp);
+  gold = Math.floor(gold * mods.gold);
+  for (const k of Object.keys(petXp)) petXp[k] = Math.floor(petXp[k] * mods.xp);
   return { charXp: Math.floor(xp * 0.8), petXp, gold, items };
 }

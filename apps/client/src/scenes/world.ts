@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { api, ApiError, type BattleView, type Dir, type MapView } from '../api';
-import { buildIsoWorld, houseProp, palmProp, signProp, treeProp, TW, waystoneProp, type IsoWorld, type Prop } from '../art/isoWorld';
+import { buildIsoWorld, houseProp, palmProp, signProp, treeProp, TW, waystoneProp, gateProp, type IsoWorld, type Prop } from '../art/isoWorld';
 import { h, toast } from '../dom';
 import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen } from '../ui/panels';
@@ -10,9 +10,10 @@ import { BOSS_CORE, npcQuestMark } from '@wildbond/shared';
 import { announceQuests, QuestTracker, questOfferModal, travelModal } from '../ui/quests';
 import { forgeModal, shopModal } from '../ui/market';
 import { OtherPlayers } from './others';
+import { dungeonModal, runModal } from '../ui/live';
 
 const DIRS: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const TALKABLE = 'SwBENQKWAOCFPY';
+const TALKABLE = 'SwBENQKWAOCFPYD';
 
 /** Shared HTML overlays for the world (dialog box, area tag, touch pad). */
 export class WorldOverlay {
@@ -117,6 +118,11 @@ export class WorldScene extends Phaser.Scene {
           place(`tree-${dark ? 'd' : 'l'}${v}`, treeProp(dark, v), c.x, c.y + 4);
         } else if (t === 'S') place('sign', signProp(), c.x, c.y + 4);
         else if (t === 'P') { const v = (x * 5 + y) % 2; place(`palm-${v}`, palmProp(v), c.x, c.y + 4); }
+        else if (t === 'D') {
+          place(`gate-${m.theme}`, gateProp(m.theme === 'coast'), c.x, c.y + 4);
+          const gate = m.npcs.find((n) => n.role === 'dungeon');
+          if (gate) this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 80, `⛰ ${gate.name}`, nameStyle('#ffb86a', 12)).setOrigin(0.5, 1).setDepth(200000)] });
+        }
         else if (t === 'O') {
           place('waystone', waystoneProp(), c.x, c.y + 4);
           if (m.waystone) this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 74, m.waystone.name, nameStyle('#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
@@ -127,7 +133,7 @@ export class WorldScene extends Phaser.Scene {
       const foot = this.iso.center(hs.x + hs.w - 0.5, hs.y + hs.h - 0.5); // bottom corner of the footprint
       place(`house-${hs.w}x${hs.h}`, houseProp(hs.w, hs.h), foot.x, foot.y, foot.y - 2);
     }
-    await Promise.all(m.npcs.filter((n) => !(n.bossId && BOSS_CORE[n.bossId])).map(async (n) => {
+    await Promise.all(m.npcs.filter((n) => !(n.bossId && BOSS_CORE[n.bossId]) && n.role !== 'dungeon').map(async (n) => {
       const key = await npcChibi(this, n.char);
       const c = this.iso.center(n.x, n.y);
       this.add.image(c.x, c.y + 2, key).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(c.y);
@@ -331,6 +337,7 @@ export class WorldScene extends Phaser.Scene {
       if (r.warp) { await this.changeMap(); return; }
       if (r.refresh || r.quests?.length) void refreshChar();
       if (r.battle) { this.startBattle(r.battle); return; }
+      if (r.dungeon && store.char) { runModal(store.char, (b) => this.startBattle(b)); this.moving = false; return; }
       if (r.lines?.length) { this.overlay.say(r.lines, () => (this.moving = false)); this.moving = false; return; }
     } catch (e) {
       await tween;
@@ -367,6 +374,7 @@ export class WorldScene extends Phaser.Scene {
           else if (r.open === 'evolution') evolutionModal();
           else if (r.open === 'shop' && r.shopId) shopModal(r.shopId);
           else if (r.open === 'forge' && r.shopId) forgeModal(r.shopId);
+          else if (r.open === 'dungeon' && r.dungeonId) void dungeonModal(r.dungeonId, (b) => this.startBattle(b));
           else if (r.open === 'travel' && r.waystones) travelModal(r.waystones, (to) => void this.travel(to));
         };
         if (r.offer) questOfferModal(r.offer, then); else then();

@@ -15,7 +15,7 @@ const RAW = [
   ',,,,,,,,,..O.,,,,,,,,,..C.dppppppYww',
   'T............,.......,.....ddppppdww',
   'TP...BB......,...F...,......dddddwww',
-  'T....BB......,.......,,,,,,,,ddddwww',
+  'T....BB......,.......,,,,,,,,Ddddwww',
   'Tdddd........,..............dddddwww',
   'Tdkkkkk..kkkk,kkkk.....kkkkkddddwwww',
   'Tdkkkkk..kkkk,kkkk..P..kkkkkdddwwwww',
@@ -31,7 +31,7 @@ export const SALTWIND: MapDef = {
   width: RAW[0].length,
   height: RAW.length,
   spawn: { x: 21, y: 5 },
-  solid: 'TPwBSOCFY',
+  solid: 'TPwBSOCFYD',
   zones: {
     k: { id: 'dunes', name: 'Seagrass Dunes', minLevel: 12, maxLevel: 16, rate: 0.13, maxGroup: 3,
       table: [['seapup', 4], ['skerrow', 4], ['gustling', 2], ['puffnip', 2], ['zapkin', 2], ['gritmole', 1], ['kilnback', 1]] },
@@ -39,6 +39,7 @@ export const SALTWIND: MapDef = {
       table: [['jellume', 4], ['shellnook', 3], ['puddlop', 2], ['seapup', 2], ['sparkeel', 2], ['coralisk', 1], ['brookit', 1]] },
   },
   npcs: [
+    { id: 'grotto_gate', char: 'D', name: 'Tidecaller Grotto', role: 'dungeon', dungeonId: 'grotto' },
     { id: 'coral', char: 'C', name: 'Harbormaster Coral', role: 'villager',
       lines: ['Harbormaster Coral: Welcome to Saltwind! Ships come and go, storms come and stay.', 'Harbormaster Coral: The tidepools east of the pier are thick with Water creatures. Bring Lightning or Nature.'] },
     { id: 'tamsin', char: 'F', name: 'Fisher Tamsin', role: 'villager', shop: 'tamsin',

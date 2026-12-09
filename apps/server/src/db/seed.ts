@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
-import { SPECIES, ITEMS, MAPS, BOSSES, QUESTS, findChar } from '@wildbond/shared';
+import { SPECIES, ITEMS, MAPS, BOSSES, QUESTS, DUNGEONS, findChar } from '@wildbond/shared';
 import { makeDb, type Db } from './client.js';
 import * as t from './schema.js';
 
@@ -52,6 +52,10 @@ export async function seed(db: Db) {
     for (const q of Object.values(QUESTS)) {
       const row = { id: q.id, kind: q.kind, title: q.title, description: q.summary, requiredLevel: q.minLevel, npcId: q.giver, objectives: q.objectives, rewards: q.rewards };
       await tx.insert(t.quests).values(row).onConflictDoUpdate({ target: t.quests.id, set: { ...row, updatedAt: sql`now()` } });
+    }
+    for (const d of Object.values(DUNGEONS)) {
+      const row = { id: d.id, name: d.name, requiredLevel: d.requiredLevel, dailyLimit: d.dailyLimit, stages: d.stages };
+      await tx.insert(t.dungeons).values(row).onConflictDoUpdate({ target: t.dungeons.id, set: { ...row, updatedAt: sql`now()` } });
     }
     for (const i of Object.values(ITEMS)) {
       const row = { id: i.id, name: i.name, category: i.category, rarity: i.rarity, stackable: i.stackable, price: i.price, description: i.desc, data: { use: i.use, stats: i.stats, slot: i.slot } };

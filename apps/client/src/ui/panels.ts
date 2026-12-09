@@ -7,10 +7,11 @@ import { store } from '../store';
 import { questPanel } from './quests';
 import { summonPanel } from './market';
 import { socialPanel } from './social';
+import { awardsPanel } from './live';
 import { net } from '../net';
 
-export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex' | 'quests' | 'summon' | 'social';
-const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex', quests: 'Quests', summon: 'Summon Altar', social: 'Social' };
+export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex' | 'quests' | 'summon' | 'social' | 'awards';
+const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex', quests: 'Quests', summon: 'Summon Altar', social: 'Social', awards: 'Achievements' };
 
 let stageEl: HTMLElement;
 let drawerEl: HTMLElement | null = null;
@@ -32,6 +33,8 @@ export function initPanels(stage: HTMLElement) {
 }
 export function watchDrawer(f: (k: DrawerKind | null) => void) { onDrawerChange.add(f); }
 export const drawerOpen = () => current;
+/** Redraws the open drawer (for data that arrives outside the character state). */
+export function refreshDrawer() { if (current) renderDrawer(); }
 
 export function toggleDrawer(k: DrawerKind) {
   if (current === k) closeDrawer();
@@ -60,6 +63,7 @@ function renderDrawer() {
   if (current === 'bag') body.append(...bagPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'dex') body.append(...dexPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'quests') body.append(...questPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
+  if (current === 'awards') body.append(...awardsPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'social') body.append(...socialPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'summon') body.append(...summonPanel(c, () => undefined).filter((n): n is NonNullable<typeof n> => !!n));
   const el = h('aside', { class: 'drawer frame', 'aria-label': TITLES[current] },

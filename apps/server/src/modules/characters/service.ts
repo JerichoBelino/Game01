@@ -1,3 +1,4 @@
+import { activeEvents } from '../live/events.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
   characterStats, classSkillsAt, CLASSES, getItem, rollIvs, Rng, randomSeed, SUNMEADOW, getMap, areaName, xpToNext, MAX_CHAR_LEVEL,
@@ -118,6 +119,7 @@ export async function characterState(db: Db, characterId: string) {
       activeBattleId: active?.id ?? null,
       questStates: qs,
       quests: questLog(qs),
+      events: await activeEvents(tx),
     };
   });
 }

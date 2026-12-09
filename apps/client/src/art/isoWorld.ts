@@ -23,7 +23,7 @@ export interface IsoWorld {
 let sd = 3;
 const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
 
-const GROUND_OF: Record<string, string> = { T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', K: '.', W: 'G', A: 'G', O: '.', C: '.', F: '.', P: 'd', Y: 'p' };
+const GROUND_OF: Record<string, string> = { T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', K: '.', D: '.', W: 'G', A: 'G', O: '.', C: '.', F: '.', P: 'd', Y: 'p' };
 const TUFTS: Record<string, [string, string, number]> = { g: ['#3d8b32', '#6cc451', 9], h: ['#2f7a2c', '#5bb043', 11], G: ['#1d4d33', '#3a7a4e', 11], k: ['#8a9a46', '#c4c46a', 12] };
 
 export function buildIsoWorld(m: MapLike): IsoWorld {
@@ -233,6 +233,33 @@ export function palmProp(variant: number): Prop {
 }
 
 /** A carved standing stone with a glowing rune, used for fast travel. */
+/** A dungeon entrance: a mossy stone arch over a dark stair (sea-worn and pale on the coast). */
+export function gateProp(coast = false): Prop {
+  const w = 96, h = 96, ax = 48, ay = 86;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  const stone = coast ? '#c9bfa8' : '#8b8f86', side = coast ? '#a89c84' : '#6f7369', moss = coast ? '#5fa7a0' : '#4f8a3a';
+  ell(g, ax, ay, 40, 12, 'rgba(0,0,0,.28)');
+  // dark opening
+  g.fillStyle = '#120b08';
+  g.beginPath(); g.moveTo(ax - 22, ay - 2); g.lineTo(ax - 22, ay - 40); g.quadraticCurveTo(ax, ay - 66, ax + 22, ay - 40); g.lineTo(ax + 22, ay - 2); g.closePath(); g.fill();
+  // stairs going down
+  g.fillStyle = '#3a2c22';
+  for (let i = 0; i < 4; i++) g.fillRect(ax - 18 + i * 2, ay - 8 - i * 7, 36 - i * 4, 3);
+  // arch stones
+  g.lineWidth = 12; g.lineCap = 'round'; g.strokeStyle = stone;
+  g.beginPath(); g.moveTo(ax - 28, ay); g.lineTo(ax - 28, ay - 42); g.quadraticCurveTo(ax, ay - 76, ax + 28, ay - 42); g.lineTo(ax + 28, ay); g.stroke();
+  g.lineWidth = 4; g.strokeStyle = side;
+  g.beginPath(); g.moveTo(ax + 32, ay); g.lineTo(ax + 32, ay - 40); g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1.5;
+  for (const y of [-14, -28]) { g.beginPath(); g.moveTo(ax - 34, ay + y); g.lineTo(ax - 22, ay + y); g.moveTo(ax + 22, ay + y); g.lineTo(ax + 34, ay + y); g.stroke(); }
+  // moss / weed tufts
+  for (const [x, y, r] of [[-30, -44, 7], [-20, -60, 6], [8, -66, 7], [26, -50, 6], [30, -6, 5], [-32, -4, 5]]) ell(g, ax + x, ay + y, r, r * 0.7, moss);
+  // a glint of something waiting in the dark
+  ell(g, ax - 4, ay - 30, 2.2, 2.2, coast ? '#9ff0ff' : '#ffe27a'); ell(g, ax + 4, ay - 30, 2.2, 2.2, coast ? '#9ff0ff' : '#ffe27a');
+  return { canvas: cv, ax, ay };
+}
+
 export function waystoneProp(): Prop {
   const w = 60, h = 92, ax = 30, ay = 84;
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
