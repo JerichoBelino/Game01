@@ -8,7 +8,7 @@ import { refreshChar } from './world';
 import { CHIBI_ORIGIN_Y, chibiTextures, creatureTexture, npcChibi } from './tex';
 import { playerChibi } from '../art/chibi';
 import { leaveDungeon, nextStage } from '../ui/live';
-import { drawArena, GRID_D, makeIso, type Iso } from './arena';
+import { paintArena, GRID_D, makeIso, type Iso } from './arena';
 import { auraFx, ensureFxTextures, healFx, impactFx, puffFx } from './fx';
 
 interface View {
@@ -33,7 +33,7 @@ export class BattleScene extends Phaser.Scene {
   private names = new Map<string, string>();
   private ui!: CommandBar;
   private turnTag!: HTMLElement;
-  private bg!: Phaser.GameObjects.Graphics;
+  private bg!: Phaser.GameObjects.Image;
   private resolving = false;
   private iso!: Iso;
   private cur: { actor: string; skill?: Skill } | null = null;
@@ -48,7 +48,7 @@ export class BattleScene extends Phaser.Scene {
   async create() {
     const stage = this.game.canvas.parentElement!;
     ensureFxTextures(this);
-    this.bg = this.add.graphics().setDepth(-10);
+    this.bg = this.add.image(0, 0, '__DEFAULT').setOrigin(0).setDepth(-10);
     this.turnTag = h('div', { class: 'turn-tag' });
     stage.append(this.turnTag);
     this.ui = new CommandBar(stage, this);
@@ -118,18 +118,18 @@ export class BattleScene extends Phaser.Scene {
     this.views.clear();
     this.iso = makeIso(this.scale.width, this.fieldH);
     for (const f of [...this.b.allies, ...this.b.bench, ...this.b.enemies]) this.names.set(f.id, f.name);
-    const size = Phaser.Math.Clamp(this.iso.tw * 1.6, 64, 190);
+    const size = Phaser.Math.Clamp(this.iso.tw * 1.95, 72, 230);
     const text = (fs: number, color = '#ffffff') => ({ fontFamily: 'Nunito', fontSize: `${fs}px`, fontStyle: '800', color, stroke: '#140b05', strokeThickness: 4, align: 'center' });
     const make = (f: Fighter, i: number, n: number) => {
       const p = this.slot(f, i, n);
       const big = ['aurelion', 'umbraxis', 'eonwhale', 'tidewyrm'].includes(f.speciesId ?? '');
       const person = !f.speciesId;
       const s = person ? size * 1.08 : size * (big ? 1.3 : 1);
-      const shadow = this.add.ellipse(0, 0, s * 0.62, s * 0.2, 0x000000, 0.3);
+      const shadow = this.add.ellipse(0, 0, s * 0.62, s * 0.2, 0x000000, 0.45);
       const sprite = this.add.image(0, 0, this.textureFor(f)).setDisplaySize(person ? s * 0.667 : s, s).setOrigin(0.5, person ? CHIBI_ORIGIN_Y : 0.88);
-      const label = this.add.text(0, s * 0.1 + 2, '', text(12, f.side === 'ally' ? '#ffffff' : '#ffe3a0')).setOrigin(0.5, 0);
+      const label = this.add.text(0, s * 0.1 + 2, '', { fontFamily: 'Cinzel', fontSize: '12px', fontStyle: '700', color: f.side === 'ally' ? '#f3ead2' : '#ffd9a0', stroke: '#000000', strokeThickness: 3, align: 'center' }).setOrigin(0.5, 0);
       const hp = this.add.graphics();
-      const hpText = this.add.text(0, 0, '', text(12, '#ff9b8a')).setOrigin(0.5, 1);
+      const hpText = this.add.text(0, 0, '', { fontFamily: 'Nunito', fontSize: '10px', fontStyle: '800', color: '#ffffff', stroke: '#000000', strokeThickness: 2 }).setOrigin(0.5, 0.5);
       const status = this.add.text(0, 0, '', text(13, '#d68aff')).setOrigin(0.5, 1);
       const box = this.add.container(p.x, p.y, [shadow, sprite, label, hp, hpText, status]).setDepth(p.y);
       sprite.setInteractive({ useHandCursor: true, pixelPerfect: false }).on('pointerdown', () => this.ui.pickTarget(f.id));
@@ -152,35 +152,42 @@ export class BattleScene extends Phaser.Scene {
   private drawBg() {
     const thicket = (this.b.kind === 'boss' && this.b.bossId !== 'tidewyrm') || store.char?.area === 'Dusk Thicket';
     const coast = store.data.maps[store.char?.mapId ?? '']?.theme === 'coast';
-    drawArena(this.bg, this.iso, this.scale.width, this.scale.height, thicket ? 'thicket' : coast ? 'coast' : 'meadow');
+    const W = this.scale.width, H = this.scale.height;
+    const canvas = paintArena(this.iso, W, H, thicket ? 'thicket' : coast ? 'coast' : 'meadow');
+    if (this.textures.exists('arena-bg')) this.textures.remove('arena-bg');
+    this.textures.addCanvas('arena-bg', canvas);
+    this.bg.setTexture('arena-bg').setDisplaySize(W, H);
   }
 
-  /** Nameplate: HP number and bar over the head, statuses above that, name and level at the feet. */
+  /** Nameplate: framed HP bar (number inside) over the head, statuses above it, name and level at the feet. */
   private paint(v: View) {
     const f = v.f;
-    const w = Phaser.Math.Clamp(v.size * 0.55, 56, 100);
-    v.label.setText(`${f.name} Lv.${f.level}`);
+    const w = Phaser.Math.Clamp(v.size * 0.5, 54, 92);
+    v.label.setText(`${f.name}  Lv.${f.level}`);
     const g = v.hp.clear();
     const y = -v.size * 0.86 - 4;
     const pct = Math.max(0, f.hp / f.maxHp);
     const mp = f.kind === 'character' && f.side === 'ally' && f.maxMp > 0;
-    g.fillStyle(0x140b05, 0.9).fillRoundedRect(-w / 2 - 2, y - 2, w + 4, mp ? 15 : 11, 3);
-    g.fillStyle(0x3a1a12, 1).fillRect(-w / 2, y, w, 7);
-    g.fillStyle(pct < 0.3 ? 0xe0533a : pct < 0.6 ? 0xe2b85c : 0x4ccf6a, 1).fillRect(-w / 2, y, w * pct, 7);
-    g.fillStyle(0xffffff, 0.25).fillRect(-w / 2, y, w * pct, 2);
-    if (f.shield > 0) g.fillStyle(0x9fe6ff, 1).fillRect(-w / 2, y - 3, Math.min(w, (w * f.shield) / f.maxHp), 2);
+    const bh = 10;
+    g.fillStyle(0x000000, 0.75).fillRect(-w / 2 - 2, y - 2, w + 4, (mp ? bh + 6 : bh) + 4);
+    g.lineStyle(1, 0x8a6a3a, 0.9).strokeRect(-w / 2 - 2, y - 2, w + 4, (mp ? bh + 6 : bh) + 4);
+    g.fillStyle(0x2a0a06, 1).fillRect(-w / 2, y, w, bh);
+    const col = f.side === 'enemy' ? [0xe0402a, 0x8a1408] : pct < 0.3 ? [0xe0402a, 0x8a1408] : [0x5ad05a, 0x1d6a1d];
+    g.fillGradientStyle(col[0], col[0], col[1], col[1], 1).fillRect(-w / 2, y, w * pct, bh);
+    g.fillStyle(0xffffff, 0.22).fillRect(-w / 2, y, w * pct, 2);
+    if (f.shield > 0) g.fillStyle(0x9fe6ff, 0.9).fillRect(-w / 2, y - 3, Math.min(w, (w * f.shield) / f.maxHp), 2);
     if (mp) {
-      g.fillStyle(0x0d1a33, 1).fillRect(-w / 2, y + 8, w, 4);
-      g.fillStyle(0x4aa3ff, 1).fillRect(-w / 2, y + 8, w * (f.mp / f.maxMp), 4);
+      g.fillStyle(0x0a1022, 1).fillRect(-w / 2, y + bh + 1, w, 4);
+      g.fillGradientStyle(0x6ab8ff, 0x6ab8ff, 0x1f4fa0, 0x1f4fa0, 1).fillRect(-w / 2, y + bh + 1, w * (f.mp / f.maxMp), 4);
     }
-    v.hpText.setText(`${f.hp}`).setY(y - 3);
+    v.hpText.setText(`${f.hp}`).setY(y + bh / 2 + 1).setOrigin(0.5, 0.5);
     const down = !alive(f);
     g.setVisible(!down);
     v.hpText.setVisible(!down);
     v.status.setVisible(!down);
     const st = f.statuses.map((s) => STATUS_INFO[s.id]?.name ?? s.id);
     const first = f.statuses[0]?.id;
-    v.status.setText(st.join(' ')).setColor(first ? STATUS_COLORS[first] ?? '#f5d98c' : '#f5d98c').setY(y - 19);
+    v.status.setText(st.join(' ')).setColor(first ? STATUS_COLORS[first] ?? '#f5d98c' : '#f5d98c').setY(y - 5);
   }
 
   /** Big pop-up number with a gradient fill, like a hit counter. */

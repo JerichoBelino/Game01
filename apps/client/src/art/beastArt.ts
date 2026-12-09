@@ -76,7 +76,7 @@ const BEASTS: Record<string, Beast> = {
 };
 
 const EYE: Record<string, string> = { fire: '#ffd23f', water: '#7fe8ff', nature: '#c8ff6a', lightning: '#fff27a', earth: '#ffb347', wind: '#d8f6ff', light: '#fff3a0', dark: '#ff3a3a' };
-const OL = '#1b1010';
+const OL = '#120a08';
 
 function shade(h: string, f: number) {
   const n = parseInt(h.slice(1), 16);
@@ -99,7 +99,7 @@ interface Ctx { id: string; B: string; Bd: string; Bl: string; c1: string; c2: s
 /** Outlined path; attributes in `extra` override the default stroke (SVG rasterising rejects duplicates). */
 const P = (d: string, fill: string, extra = '') => {
   const has = (k: string) => ` ${extra}`.includes(` ${k}=`);
-  return `<path d="${d}" fill="${fill}"${has('stroke') ? '' : ` stroke="${OL}"`}${has('stroke-width') ? '' : ' stroke-width="2.4"'} stroke-linejoin="round" stroke-linecap="round" ${extra}/>`;
+  return `<path d="${d}" fill="${fill}"${has('stroke') ? '' : ` stroke="${OL}"`}${has('stroke-width') ? '' : ' stroke-width="1.9"'} stroke-linejoin="round" stroke-linecap="round" ${extra}/>`;
 };
 const F = (d: string, fill: string, extra = '') => `<path d="${d}" fill="${fill}" ${extra}/>`;
 const S = (d: string, color: string, w: number, extra = '') => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
@@ -695,12 +695,14 @@ export function beastSvg(speciesId: string, opts: { flip?: boolean; size?: numbe
   if (!s || !b) return null;
   const L = s.look, id = `bz${gid++}`;
   const c1 = L.c1, c2 = L.c2, c3 = L.c3 || L.c1;
-  const c: Ctx = { id, B: `url(#${id}-b)`, Bd: shade(c1, -0.3), Bl: shade(c1, 0.3), c1, c2, c3, dk: shade(c1, -0.32), lt: shade(c1, 0.35), eye: EYE[s.element] ?? '#fff', fierce: !b.young, el: s.element, b };
+  // every form is drawn with fierce, grown-up proportions (no big heads or cartoon eyes); first forms are just smaller
+  const drawn: Beast = { ...b, young: false };
+  const c: Ctx = { id, B: `url(#${id}-b)`, Bd: shade(c1, -0.42), Bl: shade(c1, 0.22), c1, c2, c3, dk: shade(c1, -0.45), lt: shade(c1, 0.28), eye: EYE[s.element] ?? '#fff', fierce: true, el: s.element, b: drawn };
   const rnd = rand(speciesId);
   const tier = tierOf(s, b);
   const defs = `<defs>
-<linearGradient id="${id}-b" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${shade(c1, 0.32)}"/><stop offset=".5" stop-color="${c1}"/><stop offset="1" stop-color="${shade(c1, -0.38)}"/></linearGradient>
-<linearGradient id="${id}-a" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="${shade(c3, 0.3)}"/><stop offset="1" stop-color="${shade(c3, -0.25)}"/></linearGradient>
+<linearGradient id="${id}-b" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${shade(c1, 0.18)}"/><stop offset=".45" stop-color="${shade(c1, -0.08)}"/><stop offset="1" stop-color="${shade(c1, -0.55)}"/></linearGradient>
+<linearGradient id="${id}-a" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="${shade(c3, 0.15)}"/><stop offset="1" stop-color="${shade(c3, -0.45)}"/></linearGradient>
 <linearGradient id="${id}-fire" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff3a0"/><stop offset=".3" stop-color="#ffb02e"/><stop offset=".7" stop-color="#f0541a"/><stop offset="1" stop-color="#a01e0a" stop-opacity=".2"/></linearGradient>
 <radialGradient id="${id}-halo"><stop offset="0" stop-color="${EYE[s.element]}" stop-opacity=".75"/><stop offset="1" stop-color="${EYE[s.element]}" stop-opacity="0"/></radialGradient>
 <filter id="${id}-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
@@ -708,13 +710,27 @@ export function beastSvg(speciesId: string, opts: { flip?: boolean; size?: numbe
 <filter id="${id}-flick" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.04 0.09" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter>
 <filter id="${id}-blaze" x="-20%" y="-30%" width="140%" height="160%"><feTurbulence type="fractalNoise" baseFrequency="0.025 0.07" numOctaves="3" seed="${Math.floor(rnd() * 50)}"/><feDisplacementMap in="SourceGraphic" scale="22"/><feGaussianBlur stdDeviation="1.2"/></filter>
 <filter id="${id}-smoke" x="-30%" y="-30%" width="160%" height="160%"><feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="3" seed="7"/><feDisplacementMap in="SourceGraphic" scale="14"/><feGaussianBlur stdDeviation="1.4"/></filter>
+<filter id="${id}-paint" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+<feGaussianBlur in="SourceAlpha" stdDeviation="6" result="bl"/>
+<feDiffuseLighting in="bl" surfaceScale="5" diffuseConstant="1.25" lighting-color="#fff1d8" result="lit"><feDistantLight azimuth="225" elevation="42"/></feDiffuseLighting>
+<feComposite in="SourceGraphic" in2="lit" operator="arithmetic" k1="1.18" k2="0" k3="0" k4="0" result="shaded"/>
+<feSpecularLighting in="bl" surfaceScale="5" specularConstant=".55" specularExponent="18" lighting-color="#fff4dc" result="spec"><feDistantLight azimuth="225" elevation="48"/></feSpecularLighting>
+<feComposite in="spec" in2="SourceAlpha" operator="in" result="spec2"/>
+<feComposite in="shaded" in2="spec2" operator="arithmetic" k1="0" k2="1" k3=".35" k4="0" result="sheen"/>
+<feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="${Math.floor(rnd() * 90)}" result="noise"/>
+<feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.1 .62" result="grain"/>
+<feComposite in="grain" in2="SourceAlpha" operator="in" result="grain2"/>
+<feMerge result="m"><feMergeNode in="sheen"/><feMergeNode in="grain2"/></feMerge>
+<feColorMatrix in="m" type="saturate" values=".82"/>
+</filter>
 </defs>`;
   const au = aura(c, tier, rnd);
   const floating = b.plan === 'spirit' || b.plan === 'moth' || b.plan === 'jelly' || b.plan === 'whale';
-  const shadow = `<ellipse cx="104" cy="176" rx="${floating ? 44 : 70}" ry="${floating ? 6 : 9}" fill="#000" opacity=".28"/>`;
-  const scale = b.young ? 0.82 : s.stage >= 3 || s.rarity === 'legendary' || s.rarity === 'mythical' ? 1 : 0.92;
-  const art = `<g transform="translate(-6 0)">${tr(100, 176, scale, PLANS[b.plan](c))}</g>`;
+  const shadow = `<ellipse cx="104" cy="176" rx="${floating ? 44 : 70}" ry="${floating ? 6 : 9}" fill="#000" opacity=".4"/>`;
+  const scale = b.young ? 0.8 : s.stage >= 3 || s.rarity === 'legendary' || s.rarity === 'mythical' ? 1 : 0.9;
   const size = opts.size ? ` width="${opts.size}" height="${opts.size}"` : '';
   const flip = opts.flip ? 'translate(200 0) scale(-1 1)' : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"${size} role="img" aria-label="${s.name}">${defs}<g transform="${flip}">${au.back}${shadow}${art}${au.front}</g></svg>`;
+  const art = `<g transform="${flip}"><g transform="translate(-6 0)">${tr(100, 176, scale, PLANS[b.plan](c))}</g></g>`;
+  // the paint filter sits outside the mirror: lighting filters go black under a negative scale
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"${size} role="img" aria-label="${s.name}">${defs}<g transform="${flip}">${au.back}${shadow}</g><g filter="url(#${id}-paint)">${art}</g><g transform="${flip}">${au.front}</g></svg>`;
 }
