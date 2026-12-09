@@ -43,7 +43,7 @@ async function boot() {
   await startGame();
 }
 
-const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X'], ['quests', 'Quests', 'J'], ['summon', 'Summon', 'U'], ['social', 'Social', 'O'], ['awards', 'Awards', 'H']];
+const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['formation', 'Formation', 'F'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X'], ['quests', 'Quests', 'J'], ['summon', 'Summon', 'U'], ['social', 'Social', 'O'], ['awards', 'Awards', 'H']];
 
 async function startGame() {
   clear(root);

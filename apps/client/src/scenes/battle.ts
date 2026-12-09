@@ -92,6 +92,12 @@ export class BattleScene extends Phaser.Scene {
   private slot(f: Fighter, i: number, n: number) {
     const D = GRID_D;
     if (f.side === 'ally') {
+      // formation grid: column 0 = back line, 2 = front line (nearest the enemy)
+      if (f.pos !== undefined) {
+        const col = f.pos % 3;
+        const row = Math.floor(f.pos / 3);
+        return this.iso.at(0.7 + col * 1.75 + (row === 1 ? 0.25 : 0), D * [0.12, 0.5, 0.88][row]);
+      }
       if (f.kind === 'character') return this.iso.at(1.5, D * 0.5);
       const pets = this.b.allies.length - 1;
       const rows = pets === 1 ? [0.5] : pets === 2 ? [0.25, 0.75] : [0.14, 0.5, 0.86];

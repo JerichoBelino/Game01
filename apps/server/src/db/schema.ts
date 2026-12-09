@@ -123,6 +123,7 @@ export const characters = pgTable('characters', {
   flags: jsonb('flags').$type<Record<string, number | boolean | string>>().notNull().default({}),
   dexSeen: jsonb('dex_seen').$type<string[]>().notNull().default([]),
   dexCaught: jsonb('dex_caught').$type<string[]>().notNull().default([]),
+  formation: jsonb('formation').notNull().default({}),
   title: text('title'),
   stepsSinceEncounter: integer('steps_since_encounter').notNull().default(0),
   ...ts,

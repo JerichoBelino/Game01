@@ -7,7 +7,7 @@ import { CLASSES, classSkillsAt, type ClassId, type ClassStats } from '../data/c
 import { BOSSES, BOSS_CORE } from '../data/bosses.js';
 import { getItem } from '../data/items.js';
 import { RARITY_INFO } from '../rarities.js';
-import { captureChance, creatureStats, goldYield, rollIvs, xpYield, ACTIVE_PETS, type Ivs } from '../formulas.js';
+import { captureChance, creatureStats, goldYield, rollIvs, xpYield, ACTIVE_PETS as ACTIVE, type Ivs } from '../formulas.js';
 import { Rng } from '../rng.js';
 import type { Action, BattleEvent, BattleState, Fighter, Inventory, RoundResult, StatusInst } from './types.js';
 import { chooseEnemyAction } from './ai.js';
@@ -97,8 +97,11 @@ export function createBattle(opts: {
   pets: Fighter[]; // carried team in order
   enemies: Fighter[];
   seed: number;
+  /** how many pets start on the field (formation slots); defaults to ACTIVE_PETS */
+  active?: number;
 }): BattleState {
   const alive = opts.pets.filter((p) => p.hp > 0);
+  const ACTIVE_PETS = opts.active ?? ACTIVE;
   const boss = opts.bossId ? BOSSES[opts.bossId] : undefined;
   return {
     kind: opts.kind,
@@ -293,6 +296,7 @@ function perform(ctx: Ctx, actor: Fighter, a: Action) {
       const incoming = state.bench[bi];
       actor.statuses = actor.statuses.filter((s) => !DEBUFFS.includes(s.id) && !s.id.endsWith('_up'));
       actor.defending = false;
+      incoming.pos = actor.pos;
       state.allies[idx] = incoming;
       state.bench[bi] = actor;
       if (!state.participants.includes(incoming.id)) state.participants.push(incoming.id);
@@ -536,6 +540,7 @@ function endOfRound(ctx: Ctx) {
     const bi = state.bench.findIndex(alive);
     if (bi < 0) return;
     const incoming = state.bench[bi];
+    incoming.pos = f.pos;
     state.allies[i] = incoming;
     state.bench[bi] = f;
     if (!state.participants.includes(incoming.id)) state.participants.push(incoming.id);

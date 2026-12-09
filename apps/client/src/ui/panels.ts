@@ -8,10 +8,11 @@ import { questPanel } from './quests';
 import { summonPanel } from './market';
 import { socialPanel } from './social';
 import { awardsPanel } from './live';
+import { formationPanel, resetFormation } from './formation';
 import { net } from '../net';
 
-export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex' | 'quests' | 'summon' | 'social' | 'awards';
-const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex', quests: 'Quests', summon: 'Summon Altar', social: 'Social', awards: 'Achievements' };
+export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex' | 'quests' | 'summon' | 'social' | 'awards' | 'formation';
+const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex', quests: 'Quests', summon: 'Summon Altar', social: 'Social', awards: 'Achievements', formation: 'Formation' };
 
 let stageEl: HTMLElement;
 let drawerEl: HTMLElement | null = null;
@@ -43,6 +44,7 @@ export function toggleDrawer(k: DrawerKind) {
 export function openDrawer(k: DrawerKind) {
   current = k;
   if (k !== 'pets') petFocus = null;
+  if (k === 'formation') resetFormation();
   renderDrawer();
   onDrawerChange.forEach((f) => f(k));
 }
@@ -64,9 +66,10 @@ function renderDrawer() {
   if (current === 'dex') body.append(...dexPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'quests') body.append(...questPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'awards') body.append(...awardsPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
+  if (current === 'formation') body.append(...formationPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'social') body.append(...socialPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'summon') body.append(...summonPanel(c, () => undefined).filter((n): n is NonNullable<typeof n> => !!n));
-  const el = h('aside', { class: 'drawer frame', 'aria-label': TITLES[current] },
+  const el = h('aside', { class: `drawer frame${current === 'formation' ? ' wide' : ''}`, 'aria-label': TITLES[current] },
     h('header', {}, h('h2', {}, TITLES[current]), h('button', { class: 'x', 'aria-label': 'Close', onclick: closeDrawer }, '✕')),
     body);
   if (drawerEl) drawerEl.replaceWith(el); else stageEl.append(el);

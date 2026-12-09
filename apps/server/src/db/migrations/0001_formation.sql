@@ -1,0 +1,1 @@
+ALTER TABLE "characters" ADD COLUMN "formation" jsonb DEFAULT '{}'::jsonb NOT NULL;

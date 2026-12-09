@@ -7,6 +7,7 @@ import {
   QUESTS, BOSS_CORE, applyQuestEvents, questReady, questAvailable, initialProgress, npcQuestMark, objectiveNeed,
   rollSummons, SUMMON, RECIPES, SHOPS, enhanceChance, enhanceCost, sellPrice,
   DUNGEONS, dungeonFighters, scheduledEvents, eventMods, ACHIEVEMENTS, parseRun,
+  FORMATION_IDS, formationCells, formationBonus, arrangeFormation, applyFormation,
   type Action, type BattleState, type Fighter,
 } from './index.js';
 
@@ -390,5 +391,50 @@ describe('dungeons, events and achievements', () => {
   it('achievement ids are unique and targets positive', () => {
     expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length);
     for (const a of ACHIEVEMENTS) expect(a.target).toBeGreaterThan(0);
+  });
+});
+
+describe('formations', () => {
+  const team = [
+    { id: 'a', level: 10, hp: 50 }, { id: 'b', level: 12, hp: 0 }, { id: 'c', level: 30, hp: 40 },
+    { id: 'd', level: 9, hp: 20 }, { id: 'e', level: 8, hp: 20 }, { id: 'f', level: 8, hp: 20 },
+  ];
+  it('every formation has five open cells', () => {
+    for (const id of FORMATION_IDS) expect(formationCells(id)).toHaveLength(5);
+  });
+  it('bonuses grow with level and follow the grades', () => {
+    const l1 = formationBonus('triangle', 1);
+    const l10 = formationBonus('triangle', 10);
+    expect(l10.crit).toBeGreaterThan(l1.crit);
+    expect(formationBonus('assault', 1).offense).toBeGreaterThan(formationBonus('wall', 1).offense);
+  });
+  it('places saved pets, skips fainted and too-strong ones, and fills the rest', () => {
+    const save = { active: 'cross', levels: { cross: 1 }, place: { cross: { 1: 'c', 4: 'd', 5: 'b', 7: 'c2' } } };
+    const r = arrangeFormation(save, 20, team);
+    expect(r.charCell).toBe(1);
+    expect(r.pets.map((p) => p.id)).toEqual(['d', 'a', 'e']); // b fainted, c is Lv 30 (> 20 + 5)
+    expect(r.tooStrong).toEqual(['c']);
+    expect(r.bench).toEqual(['f']);
+    expect(new Set([r.charCell, ...r.pets.map((p) => p.cell)]).size).toBe(4);
+  });
+  it('holds a 4th pet from level 5', () => {
+    const r = arrangeFormation({ active: 'cross', levels: { cross: 5 }, place: {} }, 20, team);
+    expect(r.pets).toHaveLength(4);
+  });
+  it('applies bonuses and position to a fighter', () => {
+    const ch = characterFighter({ name: 'T', classId: 'striker', level: 10, stats: { hp: 100, mp: 20, atk: 100, def: 100, spd: 100, crit: 5, res: 0 }, hp: 100, mp: 20 });
+    applyFormation(ch, formationBonus('crescent', 1), 3); // back line
+    expect(ch.pos).toBe(3);
+    expect(ch.atk).toBeGreaterThan(100);
+    expect(ch.shield).toBeGreaterThan(0);
+    expect(ch.hp).toBe(100);
+  });
+  it('createBattle respects the formation pet count', () => {
+    const rng = new Rng(1);
+    const ch = characterFighter({ name: 'T', classId: 'striker', level: 10, stats: { hp: 100, mp: 20, atk: 10, def: 10, spd: 10, crit: 5, res: 0 }, hp: 100, mp: 20 });
+    const pets = ['mossbun', 'cindrel', 'brookit', 'zapkin'].map((s, i) => wildFighter(s, 5, rng, `p${i}`));
+    const s = createBattle({ kind: 'wild', character: ch, pets, active: 4, enemies: [wildFighter('mossbun', 5, rng, 'e0')], seed: 1 });
+    expect(s.allies).toHaveLength(5);
+    expect(s.bench).toHaveLength(0);
   });
 });

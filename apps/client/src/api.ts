@@ -1,4 +1,4 @@
-import type { Appearance, BattleEvent, Fighter, Action, QuestDef, QuestStatus, WorldEvent, DungeonDef } from '@wildbond/shared';
+import type { FormationStat, Grade, Appearance, BattleEvent, Fighter, Action, QuestDef, QuestStatus, WorldEvent, DungeonDef } from '@wildbond/shared';
 
 /** Thin JSON client for the Wildbond REST API. The server decides every outcome. */
 export class ApiError extends Error {
@@ -23,6 +23,18 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   if (!res.ok) throw new ApiError(res.status, data.error ?? `Request failed (${res.status})`, data.code);
   return data as T;
 }
+
+export interface FormationView {
+  active: string;
+  formations: {
+    id: string; name: string; minLevel: number; blurb: string; cells: number[]; level: number; learned: boolean; slots: number;
+    grades: Record<FormationStat, Grade>; bonus: Record<FormationStat, number>;
+    next: { cost: number; bonus: Record<FormationStat, number>; slots: number } | null; learnCost: number | null;
+  }[];
+  lineup: { charCell: number; pets: { id: string; cell: number }[]; bench: string[]; tooStrong: string[] };
+  place: Record<string, Record<string, string>>;
+}
+type FormationResult = { message: string; formation: FormationView; character: CharacterView };
 
 export interface CreatureView {
   id: string; speciesId: string; name: string; nickname: string | null; level: number; xp: number; xpToNext: number; maxLevel: number;
@@ -110,6 +122,10 @@ export const api = {
   continueDungeon: () => call<{ battle: BattleView; character: CharacterView }>('POST', '/dungeons/continue'),
   leaveDungeon: () => call<{ message: string; character: CharacterView }>('POST', '/dungeons/leave'),
   achievements: () => call<{ achievements: { id: string; value: number; target: number; unlockedAt: string | null }[] }>('GET', '/achievements'),
+  formation: () => call<{ formation: FormationView }>('GET', '/formation'),
+  formationUse: (id: string) => call<FormationResult>('POST', '/formation/active', { id }),
+  formationUpgrade: (id: string) => call<FormationResult>('POST', '/formation/upgrade', { id }),
+  formationPlace: (id: string, cells: Record<string, string>) => call<FormationResult>('POST', '/formation/place', { id, cells }),
   activeBattle: () => call<{ battle: BattleView | null }>('GET', '/battles/active'),
   act: (id: string, turn: number, actions: Action[]) => call<{ battle: BattleView; events: BattleEvent[]; outcome?: Outcome }>('POST', `/battles/${id}/actions`, { turn, actions }),
 };

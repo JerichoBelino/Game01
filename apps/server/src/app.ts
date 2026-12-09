@@ -10,7 +10,7 @@ import {
   moveCreatureSchema, renameCreatureSchema, useItemSchema, SPECIES, SKILLS, CLASSES, ITEMS, STATUS_INFO, PASSIVES,
   creatureStats, getItem, findChar, SUNMEADOW, BOSSES, QUESTS, travelSchema,
   shopTradeSchema, craftSchema, enhanceSchema, buyStonesSchema, summonSchema, SHOPS, RECIPES, SUMMON,
-  nameSchema, idSchema, tradeSchema, guildCreateSchema,
+  nameSchema, idSchema, tradeSchema, guildCreateSchema, formationIdSchema, formationPlaceSchema,
 } from '@wildbond/shared';
 import type { Db } from './db/client.js';
 import { characterStats as statsT, creatureInstances, guildMembers, guilds, users } from './db/schema.js';
@@ -33,6 +33,7 @@ import { noRealtime, type Realtime } from './realtime/types.js';
 import { achievementView, checkAchievements } from './modules/live/achievements.js';
 import { dungeonInfo, enterDungeon, leaveRun } from './modules/live/dungeons.js';
 import { startDungeonBattle } from './modules/battles/service.js';
+import { formationView, placeFormation, setActiveFormation, upgradeFormation } from './modules/formation/service.js';
 
 /** Wraps async handlers so thrown errors reach the error middleware. */
 const h = (fn: (req: Parameters<RequestHandler>[0], res: Parameters<RequestHandler>[1]) => Promise<unknown>): RequestHandler =>
@@ -269,6 +270,23 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     const got = await achieve(req.characterId!);
     res.json({ achievements: await db.transaction((tx) => achievementView(tx, req.characterId!)), unlocked: got });
   }));
+
+  // ---------------------------------------------------------- formation
+  const fview = (id: string) => db.transaction(async (tx) => formationView(tx, await lockCharacter(tx, id)));
+  api.get('/formation', requireUser, needChar, h(async (req, res) => { res.json({ formation: await fview(req.characterId!) }); }));
+  /** Runs a formation change under the character lock (not mid-battle), then answers with the fresh view. */
+  const form = (fn: (tx: Parameters<Parameters<Db['transaction']>[0]>[0], c: Awaited<ReturnType<typeof lockCharacter>>, req: Parameters<RequestHandler>[0]) => Promise<string>) =>
+    h(async (req, res) => {
+      const message = await db.transaction(async (tx) => {
+        const c = await lockCharacter(tx, req.characterId!);
+        await activeBattleGuard(tx, c.id);
+        return fn(tx, c, req);
+      });
+      res.json({ message, formation: await fview(req.characterId!), character: await characterState(db, req.characterId!) });
+    });
+  api.post('/formation/active', requireUser, needChar, form((tx, c, req) => setActiveFormation(tx, c, body(req, formationIdSchema).id)));
+  api.post('/formation/upgrade', requireUser, needChar, form((tx, c, req) => upgradeFormation(tx, c, body(req, formationIdSchema).id)));
+  api.post('/formation/place', requireUser, needChar, form((tx, c, req) => { const b = body(req, formationPlaceSchema); return placeFormation(tx, c, b.id, b.cells); }));
 
   // ---------------------------------------------------------- creatures
   api.post('/creatures/:id/move', requireUser, needChar, h(async (req, res) => {

@@ -38,6 +38,8 @@ export interface Fighter {
   passiveUsed?: boolean;
   /** player's character only */
   captureBonus?: number;
+  /** allies: formation grid cell (row * 3 + col, col 0 = back, 2 = front) */
+  pos?: number;
   /** wild creatures: rolled IVs, kept if captured */
   ivs?: Ivs;
 }

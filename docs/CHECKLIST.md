@@ -43,6 +43,7 @@ Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not 
 | Server-authoritative: turn check, tampered actions rejected, row lock + version | ✅ | A |
 | Resume an active battle after reload | ✅ | B |
 | Battle scene: animations, floating numbers, HP/MP bars, statuses, log, keyboard 1–9 | ✅ | B |
+| Formations: 6 shapes on a 3×3 grid, S–D grades, place tamer and pets, gold upgrades to Lv 10 (4th pet at Lv 5), front/back line edge, pets 5+ levels above the tamer stay home, Formation drawer (F) | ✅ | U, A, B |
 | PvP, raids, auto-battle | ⬜ (6–7) |
 
 ## 4. World

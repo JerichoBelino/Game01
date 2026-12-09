@@ -64,3 +64,9 @@ const bundle = z.object({
 export const tradeSchema = z.object({ to: z.string().trim().min(2).max(16), offer: bundle, request: bundle.omit({ creatures: true }) });
 export const guildCreateSchema = z.object({ name: z.string().trim().min(3).max(20).regex(/^[A-Za-z0-9' ]+$/, 'Letters, numbers, spaces and apostrophes only') });
 export type TradeBundle = z.infer<typeof bundle>;
+
+export const formationIdSchema = z.object({ id: z.string().max(32) });
+export const formationPlaceSchema = z.object({
+  id: z.string().max(32),
+  cells: z.record(z.string().regex(/^[0-8]$/), z.string().max(64)).refine((c) => Object.keys(c).length <= 9),
+});

@@ -13,6 +13,7 @@ export * from './data/economy.js';
 export * from './data/dungeons.js';
 export * from './data/events.js';
 export * from './data/achievements.js';
+export * from './data/formations.js';
 export * from './combat/types.js';
 export * from './combat/engine.js';
 export * from './combat/ai.js';

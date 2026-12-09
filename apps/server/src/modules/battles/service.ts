@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import {
   applyXp, BOSSES, BOSS_CORE, bossFighters, characterFighter, computeRewards, createBattle, maxLevelFor, MAX_CHAR_LEVEL, petFighter,
-  randomSeed, resolveRound, Rng, getMap, validateActions, wildFighter, getSpecies, creatureStats, canEvolve, dungeonFighters, parseRun, DUNGEONS, RARITIES,
+  randomSeed, resolveRound, arrangeFormation, applyFormation, normalizeFormation, Rng, getMap, validateActions, wildFighter, getSpecies, creatureStats, canEvolve, dungeonFighters, parseRun, DUNGEONS, RARITIES,
   type Action, type BattleState, type ClassId, type EncounterZone, type Fighter, type Rewards,
 } from '@wildbond/shared';
 import type { Db, Tx } from '../../db/client.js';
@@ -40,8 +40,14 @@ async function allyFighters(tx: Tx, c: CharacterRow) {
   const stats = await fullStats(tx, c);
   const ch = characterFighter({ name: c.name, classId: c.classId as ClassId, level: c.level, stats, hp: st.hp, mp: st.mp });
   const team = await teamOf(tx, c.id, true);
-  const pets = team.map((p) => petFighter({ instanceId: p.id, speciesId: p.speciesId, nickname: p.nickname, level: p.level, ivs: p.ivs, hp: p.hp, awakening: p.awakening }, 'ally', `p:${p.id}`));
-  return { ch, pets };
+  const fighter = (p: (typeof team)[number]) => petFighter({ instanceId: p.id, speciesId: p.speciesId, nickname: p.nickname, level: p.level, ivs: p.ivs, hp: p.hp, awakening: p.awakening }, 'ally', `p:${p.id}`);
+  // formation: who stands where, with its bonuses; too-strong pets stay home
+  const f = arrangeFormation(normalizeFormation(c.formation), c.level, team);
+  applyFormation(ch, f.bonus, f.charCell);
+  const byId = new Map(team.map((p) => [p.id, p]));
+  const front = f.pets.map((x) => applyFormation(fighter(byId.get(x.id)!), f.bonus, x.cell));
+  const bench = f.bench.map((id) => fighter(byId.get(id)!));
+  return { ch, pets: [...front, ...bench], active: front.length };
 }
 
 async function insertBattle(tx: Tx, c: CharacterRow, state: BattleState, seed: number) {
@@ -51,7 +57,7 @@ async function insertBattle(tx: Tx, c: CharacterRow, state: BattleState, seed: n
 }
 
 export async function startWildBattle(tx: Tx, c: CharacterRow, zone: EncounterZone, rng: Rng) {
-  const { ch, pets } = await allyFighters(tx, c);
+  const { ch, pets, active } = await allyFighters(tx, c);
   if (ch.hp <= 0 && !pets.some((p) => p.hp > 0)) return null;
   const size = Math.min(zone.maxGroup, rng.weighted<number>([[1, 6], [2, 3], [3, 1]]));
   // events can make rare (and rarer) creatures show up more often
@@ -59,7 +65,7 @@ export async function startWildBattle(tx: Tx, c: CharacterRow, zone: EncounterZo
   const table = rare === 1 ? zone.table : zone.table.map(([sp, w]) => [sp, RARITIES.indexOf(getSpecies(sp).rarity) >= RARITIES.indexOf('rare') ? w * rare : w] as [string, number]);
   const enemies = Array.from({ length: size }, (_, i) => wildFighter(rng.weighted(table), rng.int(zone.minLevel, zone.maxLevel), rng, `e${i}`));
   const seed = randomSeed();
-  const state = createBattle({ kind: 'wild', character: ch, pets, enemies, seed });
+  const state = createBattle({ kind: 'wild', character: ch, pets, active, enemies, seed });
   return insertBattle(tx, c, state, seed);
 }
 
@@ -69,9 +75,9 @@ export async function startBossBattle(tx: Tx, c: CharacterRow, bossId: string) {
   if (boss.requiresFlag && !c.flags[boss.requiresFlag]) throw new HttpError(409, 'Something holds you back. You are not ready yet.');
   if (!boss.repeatable && c.flags[boss.flag]) throw new HttpError(409, 'Already done');
   if (BOSS_CORE[bossId] && c.flags[`caught_${bossId}`]) throw new HttpError(409, `${boss.name} already travels with you.`);
-  const { ch, pets } = await allyFighters(tx, c);
+  const { ch, pets, active } = await allyFighters(tx, c);
   const seed = randomSeed();
-  const state = createBattle({ kind: 'boss', bossId, character: ch, pets, enemies: bossFighters(bossId, new Rng(seed ^ 0xabcdef)), seed });
+  const state = createBattle({ kind: 'boss', bossId, character: ch, pets, active, enemies: bossFighters(bossId, new Rng(seed ^ 0xabcdef)), seed });
   return insertBattle(tx, c, state, seed);
 }
 
@@ -81,10 +87,10 @@ export async function startDungeonBattle(tx: Tx, c: CharacterRow) {
   if (!run) throw new HttpError(409, 'You are not in a dungeon');
   const d = DUNGEONS[run.id];
   if (run.stage >= d.stages.length) throw new HttpError(409, 'This run is already over');
-  const { ch, pets } = await allyFighters(tx, c);
+  const { ch, pets, active } = await allyFighters(tx, c);
   if (ch.hp <= 0 && !pets.some((p) => p.hp > 0)) throw new HttpError(409, 'Your team is too worn out to go on');
   const seed = randomSeed();
-  const state = createBattle({ kind: 'dungeon', dungeon: run, character: ch, pets, enemies: dungeonFighters(run.id, run.stage, new Rng(seed ^ 0x5eed)), seed });
+  const state = createBattle({ kind: 'dungeon', dungeon: run, character: ch, pets, active, enemies: dungeonFighters(run.id, run.stage, new Rng(seed ^ 0x5eed)), seed });
   return insertBattle(tx, c, state, seed);
 }
 
