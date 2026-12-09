@@ -1,3 +1,4 @@
+import { ELEMENT_MATERIAL, FORGE_STONE_DROP, MATERIAL_DROP } from '../data/economy.js';
 import { elementMultiplier, type SkillElement } from '../elements.js';
 import { getSkill, SKILLS, type Skill, type StatusId } from '../data/skills.js';
 import { getSpecies, PASSIVES, skillsAtLevel } from '../data/creatures.js';
@@ -595,9 +596,17 @@ export function computeRewards(state: BattleState, seed: number): Rewards {
     }
   }
   const items: [string, number][] = [];
+  const drop = (id: string, n = 1) => { const it = items.find((x) => x[0] === id); if (it) it[1] += n; else items.push([id, n]); };
   if (state.kind === 'wild') {
-    if (rng.chance(0.18)) items.push(['bond_seal', 1]);
-    if (rng.chance(0.15)) items.push(['potion', 1]);
+    if (rng.chance(0.18)) drop('bond_seal');
+    if (rng.chance(0.15)) drop('potion');
+  }
+  // crafting materials: the element's material from beaten creatures, sometimes a forge stone
+  for (const e of beaten) {
+    if (!e.speciesId) continue;
+    const mat = ELEMENT_MATERIAL[getSpecies(e.speciesId).element];
+    if (mat && (state.kind === 'boss' || rng.chance(MATERIAL_DROP))) drop(mat, state.kind === 'boss' ? 2 : 1);
+    if (rng.chance(FORGE_STONE_DROP)) drop('forge_stone');
   }
   const petXp: Record<string, number> = {};
   const pets = [...state.allies, ...state.bench].filter((f) => f.kind === 'creature' && state.participants.includes(f.id));

@@ -79,12 +79,12 @@ export async function characterState(db: Db, characterId: string) {
     const stats = await fullStats(tx, c);
     const creatures = (await listCreatures(tx, characterId)).map(creatureView);
     const [active] = await tx.select({ id: battles.id }).from(battles).where(and(eq(battles.characterId, characterId), eq(battles.status, 'active')));
-    const equipRows = await tx.select({ slot: characterEquipment.slot, itemId: itemInstances.itemId, instanceId: itemInstances.id })
+    const equipRows = await tx.select({ slot: characterEquipment.slot, itemId: itemInstances.itemId, instanceId: itemInstances.id, enhance: itemInstances.enhance })
       .from(characterEquipment).innerJoin(itemInstances, eq(itemInstances.id, characterEquipment.itemInstanceId))
       .where(eq(characterEquipment.characterId, characterId));
     const equippedIds = new Set(equipRows.map((e) => e.instanceId));
     const qs = await questStates(tx, characterId);
-    const invRows = await tx.select({ id: itemInstances.id, itemId: itemInstances.itemId, qty: itemInstances.qty })
+    const invRows = await tx.select({ id: itemInstances.id, itemId: itemInstances.itemId, qty: itemInstances.qty, enhance: itemInstances.enhance })
       .from(itemInstances).where(eq(itemInstances.ownerId, characterId));
     return {
       id: c.id,
@@ -110,8 +110,8 @@ export async function characterState(db: Db, characterId: string) {
       flags: c.flags,
       dex: { seen: c.dexSeen, caught: c.dexCaught },
       wallet: await wallet(tx, characterId),
-      inventory: invRows.filter((r) => !equippedIds.has(r.id)).map((r) => ({ instanceId: r.id, itemId: r.itemId, qty: r.qty })),
-      equipment: Object.fromEntries(equipRows.map((e) => [e.slot, { instanceId: e.instanceId, itemId: e.itemId }])),
+      inventory: invRows.filter((r) => !equippedIds.has(r.id)).map((r) => ({ instanceId: r.id, itemId: r.itemId, qty: r.qty, enhance: r.enhance })),
+      equipment: Object.fromEntries(equipRows.map((e) => [e.slot, { instanceId: e.instanceId, itemId: e.itemId, enhance: e.enhance }])),
       counts: await inventoryCounts(tx, characterId),
       team: creatures.filter((x) => x.location === 'team'),
       den: creatures.filter((x) => x.location === 'den'),

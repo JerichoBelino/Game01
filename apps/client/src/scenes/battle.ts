@@ -395,6 +395,7 @@ export class BattleScene extends Phaser.Scene {
       const petXp = Object.values(r.petXp ?? {});
       if (petXp.length) list.append(h('li', {}, `+${Math.max(...petXp)} XP for your creatures`));
       if (r.gold) list.append(h('li', {}, `+${r.gold} gold`));
+      if (r.bossGems) list.append(h('li', {}, `+${r.bossGems} gems`));
       for (const [id, n] of [...(r.items ?? []), ...(r.bossItems ?? [])]) list.append(h('li', {}, `+${n} ${ITEMS[id]?.name ?? id}`));
       for (const l of r.levelUps ?? []) list.append(h('li', { style: 'color:var(--gold2)' }, `${l.name} reached level ${l.level}!`));
       for (const c of r.caught ?? []) list.append(h('li', { style: 'color:var(--gold2)' }, `${SPECIES[c.speciesId].name} joined your ${c.location === 'team' ? 'team' : 'den'}!`));

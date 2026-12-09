@@ -90,8 +90,9 @@ async function completeQuest(tx: Tx, c: CharacterRow, def: QuestDef): Promise<st
   await tx.update(characters).set({ level: cx.level, xp: cx.xp, ...(r.title ? { title: r.title } : {}), ...(r.flag ? { flags: { ...c.flags, [r.flag]: true } } : {}), updatedAt: sql`now()` }).where(eq(characters.id, c.id));
   if (cx.gained) await healCharacter(tx, { ...c, level: cx.level });
   if (r.gold) await changeCurrency(tx, c.id, 'gold', r.gold, ref);
+  if (r.gems) await changeCurrency(tx, c.id, 'gems', r.gems, ref);
   for (const [itemId, qty] of r.items ?? []) await addItem(tx, c.id, itemId, qty, ref);
-  const parts = [`${r.xp} XP`, `${r.gold} gold`, ...(r.items ?? []).map(([i, n]) => `${n} ${ITEMS[i].name}`)];
+  const parts = [`${r.xp} XP`, `${r.gold} gold`, ...(r.gems ? [`${r.gems} gems`] : []), ...(r.items ?? []).map(([i, n]) => `${n} ${ITEMS[i].name}`)];
   return [
     ...def.complete,
     `Quest complete: ${def.title}. Received ${parts.join(', ')}.`,

@@ -8,9 +8,10 @@ import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, npcChibi }
 import { NPC_CHIBI, playerChibi } from '../art/chibi';
 import { BOSS_CORE, npcQuestMark } from '@wildbond/shared';
 import { announceQuests, QuestTracker, questOfferModal, travelModal } from '../ui/quests';
+import { forgeModal, shopModal } from '../ui/market';
 
 const DIRS: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const TALKABLE = 'SwBENQWAOCFPY';
+const TALKABLE = 'SwBENQKWAOCFPY';
 
 /** Shared HTML overlays for the world (dialog box, area tag, touch pad). */
 export class WorldOverlay {
@@ -360,6 +361,8 @@ export class WorldScene extends Phaser.Scene {
         const then = () => {
           if (r.battle) this.startBattle(r.battle);
           else if (r.open === 'evolution') evolutionModal();
+          else if (r.open === 'shop' && r.shopId) shopModal(r.shopId);
+          else if (r.open === 'forge' && r.shopId) forgeModal(r.shopId);
           else if (r.open === 'travel' && r.waystones) travelModal(r.waystones, (to) => void this.travel(to));
         };
         if (r.offer) questOfferModal(r.offer, then); else then();

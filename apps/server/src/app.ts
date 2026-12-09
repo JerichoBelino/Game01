@@ -9,6 +9,7 @@ import {
   registerSchema, loginSchema, createCharacterSchema, stepSchema, interactSchema, battleActionsSchema,
   moveCreatureSchema, renameCreatureSchema, useItemSchema, SPECIES, SKILLS, CLASSES, ITEMS, STATUS_INFO, PASSIVES,
   creatureStats, getItem, findChar, SUNMEADOW, BOSSES, QUESTS, travelSchema,
+  shopTradeSchema, craftSchema, enhanceSchema, buyStonesSchema, summonSchema, SHOPS, RECIPES, SUMMON,
 } from '@wildbond/shared';
 import type { Db } from './db/client.js';
 import { characterStats as statsT, creatureInstances, users } from './db/schema.js';
@@ -23,6 +24,7 @@ import { abandonQuest, acceptQuest } from './modules/quests/service.js';
 import { activeBattle, battleView, getBattle, submitRound } from './modules/battles/service.js';
 import { removeItem } from './modules/economy/service.js';
 import { activeBattleGuard } from './modules/world/guards.js';
+import { buy, buyStones, craft, enhance, sell, summon } from './modules/economy/market.js';
 
 /** Wraps async handlers so thrown errors reach the error middleware. */
 const h = (fn: (req: Parameters<RequestHandler>[0], res: Parameters<RequestHandler>[1]) => Promise<unknown>): RequestHandler =>
@@ -48,7 +50,7 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   // ---------------------------------------------------------- static game data
   api.get('/data', (_req, res) => {
     res.set('Cache-Control', 'public, max-age=300');
-    res.json({ species: SPECIES, skills: SKILLS, classes: CLASSES, items: ITEMS, statuses: STATUS_INFO, passives: PASSIVES, bosses: Object.fromEntries(Object.entries(BOSSES).map(([k, b]) => [k, { id: b.id, name: b.name }])), maps: allMapViews(), quests: QUESTS });
+    res.json({ species: SPECIES, skills: SKILLS, classes: CLASSES, items: ITEMS, statuses: STATUS_INFO, passives: PASSIVES, bosses: Object.fromEntries(Object.entries(BOSSES).map(([k, b]) => [k, { id: b.id, name: b.name }])), maps: allMapViews(), quests: QUESTS, shops: SHOPS, recipes: RECIPES, summon: SUMMON });
   });
 
   // ---------------------------------------------------------- auth
@@ -131,6 +133,25 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     });
     res.json({ message: line, character: await characterState(db, req.characterId!) });
   }));
+
+  // ---------------------------------------------------------- economy: shops, forge, summon altar
+  /** Runs an economy action in one locked transaction and returns the fresh character with the result. */
+  const econ = (fn: (tx: Parameters<Parameters<Db['transaction']>[0]>[0], c: Awaited<ReturnType<typeof lockCharacter>>, req: Parameters<RequestHandler>[0]) => Promise<unknown>) =>
+    h(async (req, res) => {
+      const out = await db.transaction(async (tx) => {
+        const c = await lockCharacter(tx, req.characterId!);
+        await activeBattleGuard(tx, c.id);
+        return fn(tx, c, req);
+      });
+      const extra = typeof out === 'string' ? { message: out } : (out as object);
+      res.json({ ...extra, character: await characterState(db, req.characterId!) });
+    });
+  api.post('/shop/buy', requireUser, needChar, econ((tx, c, req) => { const b = body(req, shopTradeSchema); return buy(tx, c, b.shopId, b.itemId, b.qty); }));
+  api.post('/shop/sell', requireUser, needChar, econ((tx, c, req) => { const b = body(req, shopTradeSchema); return sell(tx, c, b.shopId, b.itemId, b.qty); }));
+  api.post('/forge/craft', requireUser, needChar, econ((tx, c, req) => { const b = body(req, craftSchema); return craft(tx, c, b.recipeId, b.times); }));
+  api.post('/forge/enhance', requireUser, needChar, econ((tx, c, req) => enhance(tx, c, body(req, enhanceSchema).instanceId)));
+  api.post('/summon/stones', requireUser, needChar, econ((tx, c, req) => buyStones(tx, c, body(req, buyStonesSchema).qty)));
+  api.post('/summon', requireUser, needChar, limit(60_000, 30), econ((tx, c, req) => summon(tx, c, body(req, summonSchema).count)));
 
   // ---------------------------------------------------------- creatures
   api.post('/creatures/:id/move', requireUser, needChar, h(async (req, res) => {

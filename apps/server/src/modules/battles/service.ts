@@ -83,7 +83,7 @@ export async function getBattle(db: Db, characterId: string, id: string) {
 
 export interface Outcome {
   status: BattleState['status'];
-  rewards?: Rewards & { levelUps: { name: string; level: number }[]; evolveReady: string[]; caught: { id: string; speciesId: string; location: string }[]; bossItems?: [string, number][] };
+  rewards?: Rewards & { levelUps: { name: string; level: number }[]; evolveReady: string[]; caught: { id: string; speciesId: string; location: string }[]; bossItems?: [string, number][]; bossGems?: number };
   lines: string[];
   quests?: QuestUpdate[];
 }
@@ -191,6 +191,7 @@ async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
   }).where(eq(statsT.characterId, characterId));
 
   let bossItems: [string, number][] | undefined;
+  let bossGems = 0;
   if (b.bossId) {
     const boss = BOSSES[b.bossId];
     const first = !c.flags[boss.flag];
@@ -199,6 +200,8 @@ async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
     if (first) {
       bossItems = boss.rewards.items;
       await changeCurrency(tx, characterId, 'gold', boss.rewards.gold, { kind: 'boss_reward', refType: 'battle', refId: b.id });
+      bossGems = boss.rewards.gems ?? 0;
+      if (bossGems) await changeCurrency(tx, characterId, 'gems', bossGems, { kind: 'boss_reward', refType: 'battle', refId: b.id });
       for (const [itemId, qty] of boss.rewards.items) await addItem(tx, characterId, itemId, qty, { kind: 'boss_reward', refType: 'battle', refId: b.id });
     }
     const core = caught.find((x) => x.speciesId === BOSS_CORE[b.bossId!]);
@@ -206,5 +209,5 @@ async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
   }
   const defeated = state.enemies.filter((e) => e.hp <= 0 && e.speciesId).map((e) => e.speciesId!);
   const quests = await questEvents(tx, characterId, battleQuestEvents(c.mapId, defeated, caught.map((x) => x.speciesId), b.bossId));
-  return { status: state.status, rewards: { ...r, levelUps, evolveReady, caught, bossItems }, lines, quests };
+  return { status: state.status, rewards: { ...r, levelUps, evolveReady, caught, bossItems, bossGems }, lines, quests };
 }

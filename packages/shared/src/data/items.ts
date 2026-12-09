@@ -26,6 +26,28 @@ export const ITEMS: Record<string, ItemDef> = {
   ember_core: { id: 'ember_core', name: 'Ember Core', category: 'evolution', rarity: 'rare', stackable: true, price: 400, desc: 'A warm stone used in fire evolutions.' },
   wooden_blade: { id: 'wooden_blade', name: 'Training Blade', category: 'weapon', rarity: 'common', stackable: false, price: 50, desc: 'Every tamer starts somewhere.', slot: 'weapon', stats: { atk: 3 } },
   traveler_coat: { id: 'traveler_coat', name: 'Traveller\'s Coat', category: 'armor', rarity: 'common', stackable: false, price: 50, desc: 'Sturdy cloth for long roads.', slot: 'armor', stats: { def: 3, hp: 10 } },
+  hi_potion: { id: 'hi_potion', name: 'Greater Draught', category: 'potion', rarity: 'uncommon', stackable: true, price: 90, desc: 'Restores 75% of an ally\'s max HP.', use: { heal: 0.75, target: 'ally' } },
+  prime_seal: { id: 'prime_seal', name: 'Prime Seal', category: 'capture', rarity: 'epic', stackable: true, price: 400, desc: 'A forge-made seal: 2.4× bind chance.', use: { captureMult: 2.4, target: 'enemy' } },
+  // materials: dropped by wild creatures of the matching element, used at the forge
+  ember_shard: { id: 'ember_shard', name: 'Ember Shard', category: 'material', rarity: 'common', stackable: true, price: 14, desc: 'Still warm. Dropped by Fire creatures.' },
+  tide_pearl: { id: 'tide_pearl', name: 'Tide Pearl', category: 'material', rarity: 'common', stackable: true, price: 14, desc: 'A small sea-blue pearl. Dropped by Water creatures.' },
+  leaf_fiber: { id: 'leaf_fiber', name: 'Leaf Fiber', category: 'material', rarity: 'common', stackable: true, price: 14, desc: 'Tough green threads. Dropped by Nature creatures.' },
+  spark_coil: { id: 'spark_coil', name: 'Spark Coil', category: 'material', rarity: 'common', stackable: true, price: 14, desc: 'It tingles. Dropped by Lightning creatures.' },
+  stone_chip: { id: 'stone_chip', name: 'Stone Chip', category: 'material', rarity: 'common', stackable: true, price: 14, desc: 'Dense and heavy. Dropped by Earth creatures.' },
+  wind_plume: { id: 'wind_plume', name: 'Wind Plume', category: 'material', rarity: 'common', stackable: true, price: 14, desc: 'Lighter than air. Dropped by Wind creatures.' },
+  sun_mote: { id: 'sun_mote', name: 'Sun Mote', category: 'material', rarity: 'uncommon', stackable: true, price: 30, desc: 'A speck of trapped light. Dropped by Light creatures.' },
+  shade_dust: { id: 'shade_dust', name: 'Shade Dust', category: 'material', rarity: 'uncommon', stackable: true, price: 30, desc: 'Cold, dark powder. Dropped by Dark creatures.' },
+  forge_stone: { id: 'forge_stone', name: 'Forge Stone', category: 'material', rarity: 'uncommon', stackable: true, price: 60, desc: 'Used to enhance equipment at the forge.' },
+  // equipment
+  iron_sword: { id: 'iron_sword', name: 'Iron Sword', category: 'weapon', rarity: 'uncommon', stackable: false, price: 300, desc: 'A dependable blade.', slot: 'weapon', stats: { atk: 8 } },
+  ember_blade: { id: 'ember_blade', name: 'Ember Blade', category: 'weapon', rarity: 'rare', stackable: false, price: 700, desc: 'Forged with ember shards; warm to the touch.', slot: 'weapon', stats: { atk: 12, spd: 2 } },
+  storm_staff: { id: 'storm_staff', name: 'Storm Staff', category: 'weapon', rarity: 'rare', stackable: false, price: 650, desc: 'Crackles when raised. Favoured by mystics.', slot: 'weapon', stats: { atk: 9, mp: 25 } },
+  coral_spear: { id: 'coral_spear', name: 'Coral Spear', category: 'weapon', rarity: 'epic', stackable: false, price: 1100, desc: 'A reef-grown spear with a wicked edge.', slot: 'weapon', stats: { atk: 15, crit: 3 } },
+  leather_vest: { id: 'leather_vest', name: 'Leather Vest', category: 'armor', rarity: 'uncommon', stackable: false, price: 280, desc: 'Light and tough.', slot: 'armor', stats: { def: 7, hp: 25 } },
+  tideguard_mail: { id: 'tideguard_mail', name: 'Tideguard Mail', category: 'armor', rarity: 'epic', stackable: false, price: 1200, desc: 'Scales of pearl over linked rings.', slot: 'armor', stats: { def: 13, hp: 50 } },
+  swift_anklet: { id: 'swift_anklet', name: 'Swift Anklet', category: 'accessory', rarity: 'uncommon', stackable: false, price: 350, desc: 'Light feet, quick turns.', slot: 'accessory', stats: { spd: 6 } },
+  lucky_charm: { id: 'lucky_charm', name: 'Lucky Charm', category: 'accessory', rarity: 'uncommon', stackable: false, price: 400, desc: 'A four-leaf clover in glass.', slot: 'accessory', stats: { crit: 4 } },
+  pearl_pendant: { id: 'pearl_pendant', name: 'Pearl Pendant', category: 'accessory', rarity: 'rare', stackable: false, price: 750, desc: 'Calm as still water.', slot: 'accessory', stats: { hp: 25, mp: 20 } },
   ilex_badge: { id: 'ilex_badge', name: 'Grove Badge', category: 'quest', rarity: 'rare', stackable: false, price: 0, desc: 'Proof you bested Warden Ilex.' },
 };
 

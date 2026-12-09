@@ -61,5 +61,6 @@ export const NPC_LOOKS: Record<string, { body: string; hat: string; robe?: boole
   E: { body: '#6a4aa0', hat: '#e0d0ff', robe: true },
   N: { body: '#8a6a3a', hat: '#e8e8e8', robe: true },
   Q: { body: '#3a6a8a', hat: '#5a3a1a' },
+  K: { body: '#7a4a2a', hat: '#2a1a12' },
   W: { body: '#1b6f73', hat: '#e8c35a', robe: true },
 };

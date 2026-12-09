@@ -111,7 +111,8 @@ function landingNear(m: MapDef, x: number, y: number) {
 export interface InteractResult {
   npc?: string;
   lines: string[];
-  open?: 'evolution' | 'travel';
+  open?: 'evolution' | 'travel' | 'shop' | 'forge';
+  shopId?: string;
   refresh?: boolean;
   battle?: ReturnType<typeof battleView>;
   offer?: QuestOffer;
@@ -159,7 +160,13 @@ async function waystone(tx: Tx, c: CharacterRow, map: MapDef): Promise<InteractR
 }
 
 async function npcRole(tx: Tx, c: CharacterRow, npc: MapDef['npcs'][number], reminder?: string[]): Promise<InteractResult> {
-  if (npc.role === 'villager') return { npc: npc.name, lines: reminder?.length ? reminder : npc.lines ?? [] };
+  if (npc.role === 'villager') return { npc: npc.name, lines: reminder?.length ? reminder : npc.lines ?? [], ...(npc.shop ? { open: 'shop' as const, shopId: npc.shop } : {}) };
+  if (npc.role === 'smith') {
+    return {
+      npc: npc.name, open: 'forge', shopId: npc.shop,
+      lines: reminder?.length ? reminder : ['Smith Hale: Bring me shards, pearls and plumes from the creatures you beat, and I\'ll forge them into something useful.', 'Smith Hale: Forge Stones will hone your gear. The first few hits never fail.'],
+    };
+  }
   if (npc.role === 'evolution') {
     const team = await teamOf(tx, c.id);
     const ready = team.filter((p) => {
@@ -184,9 +191,9 @@ async function npcRole(tx: Tx, c: CharacterRow, npc: MapDef['npcs'][number], rem
     return {
       npc: npc.name,
       lines: seals || potions
-        ? [`Quartermaster Bram: Running low? Here${seals ? `, ${seals} Bond Seal${seals > 1 ? 's' : ''}` : ''}${potions ? `${seals ? ' and' : ','} ${potions} Healing Draught${potions > 1 ? 's' : ''}` : ''}.`, 'Quartermaster Bram: Village supplies keep you at 5 seals and 3 draughts. The shop opens soon.']
-        : [...(reminder ?? []), 'Quartermaster Bram: You\'re well stocked. Off you go!'],
-      refresh: !!(seals || potions),
+        ? [`Quartermaster Bram: Running low? Here${seals ? `, ${seals} Bond Seal${seals > 1 ? 's' : ''}` : ''}${potions ? `${seals ? ' and' : ','} ${potions} Healing Draught${potions > 1 ? 's' : ''}` : ''}.`, 'Quartermaster Bram: Village supplies keep you at 5 seals and 3 draughts. Need more? Have a look at my shelves.']
+        : [...(reminder ?? []), 'Quartermaster Bram: You\'re well stocked. Care to browse?'],
+      refresh: !!(seals || potions), open: 'shop', shopId: npc.shop,
     };
   }
   if (npc.role === 'elder') {

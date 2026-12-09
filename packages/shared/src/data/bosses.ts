@@ -21,7 +21,8 @@ export interface BossDef {
   flag: string;
   requiresFlag?: string;
   repeatable: boolean;
-  rewards: { gold: number; items: [string, number][] };
+  /** paid on the first win only */
+  rewards: { gold: number; gems?: number; items: [string, number][] };
 }
 
 export const BOSSES: Record<string, BossDef> = {
@@ -39,7 +40,7 @@ export const BOSSES: Record<string, BossDef> = {
     capturable: false,
     flag: 'beat_ilex',
     repeatable: true,
-    rewards: { gold: 300, items: [['ilex_badge', 1], ['great_seal', 2], ['potion', 3]] },
+    rewards: { gold: 300, gems: 50, items: [['ilex_badge', 1], ['great_seal', 2], ['potion', 3]] },
   },
   aurelion: {
     id: 'aurelion',
@@ -52,7 +53,7 @@ export const BOSSES: Record<string, BossDef> = {
     flag: 'met_aurelion',
     requiresFlag: 'beat_ilex',
     repeatable: true,
-    rewards: { gold: 500, items: [['great_seal', 1]] },
+    rewards: { gold: 500, gems: 60, items: [['great_seal', 1]] },
   },
   tidewyrm: {
     id: 'tidewyrm',
@@ -65,7 +66,7 @@ export const BOSSES: Record<string, BossDef> = {
     flag: 'beat_tidewyrm',
     requiresFlag: 'tides_calmed',
     repeatable: true,
-    rewards: { gold: 800, items: [['great_seal', 2], ['ether', 2]] },
+    rewards: { gold: 800, gems: 80, items: [['great_seal', 2], ['ether', 2]] },
   },
 };
 

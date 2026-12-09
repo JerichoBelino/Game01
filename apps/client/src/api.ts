@@ -34,9 +34,9 @@ export interface CharacterView {
   appearance: Appearance; title: string | null; mapId: string; x: number; y: number; facing: Dir; area: string;
   hp: number; mp: number; stats: Record<'hp' | 'mp' | 'atk' | 'def' | 'spd' | 'crit' | 'res', number>; skills: string[];
   record: { won: number; lost: number; caught: number; steps: number };
-  flags: Record<string, boolean>; dex: { seen: string[]; caught: string[] };
-  wallet: Record<string, number>; inventory: { instanceId: string; itemId: string; qty: number }[];
-  equipment: Partial<Record<'weapon' | 'armor' | 'accessory', { instanceId: string; itemId: string }>>;
+  flags: Record<string, boolean | number>; dex: { seen: string[]; caught: string[] };
+  wallet: Record<string, number>; inventory: { instanceId: string; itemId: string; qty: number; enhance: number }[];
+  equipment: Partial<Record<'weapon' | 'armor' | 'accessory', { instanceId: string; itemId: string; enhance: number }>>;
   counts: Record<string, number>; team: CreatureView[]; den: CreatureView[];
   activeBattleId?: string | null;
   mapName: string;
@@ -55,14 +55,14 @@ export interface BattleView {
 }
 export interface Outcome {
   status: BattleView['status'];
-  rewards?: { charXp: number; petXp: Record<string, number>; gold: number; items: [string, number][]; levelUps: { name: string; level: number }[]; evolveReady: string[]; caught: { id: string; speciesId: string; location: string }[]; bossItems?: [string, number][] };
+  rewards?: { charXp: number; petXp: Record<string, number>; gold: number; items: [string, number][]; levelUps: { name: string; level: number }[]; evolveReady: string[]; caught: { id: string; speciesId: string; location: string }[]; bossItems?: [string, number][]; bossGems?: number };
   lines: string[];
   quests?: QuestUpdate[];
 }
 export type Dir = 'up' | 'down' | 'left' | 'right';
 export interface StepResult { x: number; y: number; facing: Dir; moved: boolean; area: string; lines?: string[]; refresh?: boolean; battle?: BattleView; warp?: string; quests?: QuestUpdate[] }
 export interface InteractResult {
-  npc?: string; lines: string[]; open?: 'evolution' | 'travel'; refresh?: boolean; battle?: BattleView;
+  npc?: string; lines: string[]; open?: 'evolution' | 'travel' | 'shop' | 'forge'; shopId?: string; refresh?: boolean; battle?: BattleView;
   offer?: QuestOffer; quests?: QuestUpdate[]; waystones?: { map: string; name: string; here: boolean }[];
 }
 
@@ -85,6 +85,12 @@ export const api = {
   travel: (to: string) => call<{ mapId: string; x: number; y: number; quests: QuestUpdate[]; character: CharacterView }>('POST', '/world/travel', { to }),
   acceptQuest: (id: string) => call<{ message: string; character: CharacterView }>('POST', `/quests/${id}/accept`),
   abandonQuest: (id: string) => call<{ message: string; character: CharacterView }>('POST', `/quests/${id}/abandon`),
+  buy: (shopId: string, itemId: string, qty: number) => call<{ message: string; character: CharacterView }>('POST', '/shop/buy', { shopId, itemId, qty }),
+  sell: (shopId: string, itemId: string, qty: number) => call<{ message: string; character: CharacterView }>('POST', '/shop/sell', { shopId, itemId, qty }),
+  craft: (recipeId: string, times = 1) => call<{ message: string; character: CharacterView }>('POST', '/forge/craft', { recipeId, times }),
+  enhance: (instanceId: string) => call<{ ok: boolean; level: number; message: string; character: CharacterView }>('POST', '/forge/enhance', { instanceId }),
+  buyStones: (qty: number) => call<{ message: string; character: CharacterView }>('POST', '/summon/stones', { qty }),
+  summon: (count: 1 | 10) => call<{ results: { id: string; speciesId: string; tier: string; name: string; location: string }[]; pity: number; character: CharacterView }>('POST', '/summon', { count }),
   activeBattle: () => call<{ battle: BattleView | null }>('GET', '/battles/active'),
   act: (id: string, turn: number, actions: Action[]) => call<{ battle: BattleView; events: BattleEvent[]; outcome?: Outcome }>('POST', `/battles/${id}/actions`, { turn, actions }),
 };

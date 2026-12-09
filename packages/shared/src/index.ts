@@ -9,6 +9,7 @@ export * from './data/items.js';
 export * from './data/bosses.js';
 export * from './data/maps/index.js';
 export * from './data/quests.js';
+export * from './data/economy.js';
 export * from './combat/types.js';
 export * from './combat/engine.js';
 export * from './combat/ai.js';

@@ -7,7 +7,8 @@ import { makeDb, type Db } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
 import { seed } from '../db/seed.js';
 import { createApp } from '../app.js';
-import { battles, characters, creatureInstances, currencies, questProgress, transactions } from '../db/schema.js';
+import { battles, characters, creatureInstances, currencies, itemInstances, questProgress, transactions } from '../db/schema.js';
+import { addItem, changeCurrency } from '../modules/economy/service.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://wildbond:wildbond_dev@localhost:5432/wildbond_test';
 let db: Db;
@@ -341,5 +342,73 @@ describe('tidewyrm', () => {
     const fight = await agent.post('/api/world/interact').send({ x: wyrm.x, y: wyrm.y }).expect(200);
     expect(fight.body.battle.bossId).toBe('tidewyrm');
     expect(fight.body.battle.enemies.map((e: { speciesId: string }) => e.speciesId)).toContain('tidewyrm');
+  });
+});
+
+describe('economy', () => {
+  const give = (id: string, items: [string, number][], gems = 0, coins = 0) => db.transaction(async (tx) => {
+    for (const [i, n] of items) await addItem(tx, id, i, n, { kind: 'test' });
+    if (gems) await changeCurrency(tx, id, 'gems', gems, { kind: 'test' });
+    if (coins) await changeCurrency(tx, id, 'gold', coins, { kind: 'test' });
+  });
+
+  it('buys and sells only next to the shopkeeper, never what you wear', async () => {
+    const { agent, character } = await newPlayer('Merchant');
+    await agent.post('/api/shop/buy').send({ shopId: 'bram', itemId: 'potion', qty: 2 }).expect(409); // too far away
+    const bram = findChar(SUNMEADOW, 'Q')!;
+    await place(character.id, 'sunmeadow', bram.x + 1, bram.y);
+    const before = await gold(character.id);
+    const b = await agent.post('/api/shop/buy').send({ shopId: 'bram', itemId: 'potion', qty: 2 }).expect(200);
+    expect(b.body.character.counts.potion).toBe(5);
+    expect(await gold(character.id)).toBe(before - 60);
+    await agent.post('/api/shop/buy').send({ shopId: 'bram', itemId: 'coral_spear', qty: 1 }).expect(400); // not stocked
+    await agent.post('/api/shop/buy').send({ shopId: 'bram', itemId: 'great_seal', qty: 50 }).expect(409); // can't afford
+
+    await agent.post('/api/shop/sell').send({ shopId: 'bram', itemId: 'potion', qty: 1 }).expect(200);
+    expect(await gold(character.id)).toBe(before - 60 + 15);
+    // the only coat is equipped, so it can't be sold
+    const coat = b.body.character.inventory.find((r: { itemId: string }) => r.itemId === 'traveler_coat');
+    if (coat) await agent.post('/api/character/equip').send({ instanceId: coat.instanceId }).expect(200);
+    await agent.post('/api/shop/sell').send({ shopId: 'bram', itemId: 'traveler_coat', qty: 1 }).expect(409);
+    await agent.post('/api/shop/sell').send({ shopId: 'bram', itemId: 'ilex_badge', qty: 1 }).expect(400);
+    const ledger = await db.select().from(transactions).where(eq(transactions.characterId, character.id));
+    expect(ledger.filter((t) => t.kind === 'purchase' || t.kind === 'sale').length).toBe(4);
+  });
+
+  it('crafts at the forge from materials and enhances gear', async () => {
+    const { agent, character } = await newPlayer('Smithy');
+    const hale = findChar(SUNMEADOW, 'K')!;
+    await place(character.id, 'sunmeadow', hale.x, hale.y + 1);
+    await agent.post('/api/forge/craft').send({ recipeId: 'ether' }).expect(409); // no pearls
+    await give(character.id, [['tide_pearl', 4], ['stone_chip', 6]], 0, 500);
+    const c = await agent.post('/api/forge/craft').send({ recipeId: 'ether', times: 2 }).expect(200);
+    expect(c.body.character.counts.ether).toBe(2);
+    expect(c.body.character.counts.tide_pearl ?? 0).toBe(0);
+    await agent.post('/api/forge/craft').send({ recipeId: 'ember_blade' }).expect(409); // level 8 recipe
+
+    await agent.post('/api/forge/craft').send({ recipeId: 'forge_stone', times: 2 }).expect(200);
+    const blade = c.body.character.inventory.find((r: { itemId: string }) => r.itemId === 'wooden_blade')
+      ?? { instanceId: c.body.character.equipment.weapon.instanceId };
+    const e = await agent.post('/api/forge/enhance').send({ instanceId: blade.instanceId }).expect(200);
+    expect(e.body.ok).toBe(true); // +0 → +1 always succeeds
+    const [row] = await db.select().from(itemInstances).where(eq(itemInstances.id, blade.instanceId));
+    expect(row.enhance).toBe(1);
+    expect(e.body.character.counts.forge_stone).toBe(1);
+  });
+
+  it('exchanges gems for stones and summons, with pity carried over', async () => {
+    const { agent, character } = await newPlayer('Caller');
+    await agent.post('/api/summon').send({ count: 1 }).expect(409); // no stones
+    await give(character.id, [], 330);
+    await agent.post('/api/summon/stones').send({ qty: 12 }).expect(409); // 360 gems needed
+    await agent.post('/api/summon/stones').send({ qty: 11 }).expect(200);
+    const ten = await agent.post('/api/summon').send({ count: 10 }).expect(200);
+    expect(ten.body.results).toHaveLength(10);
+    expect(ten.body.results.some((r: { tier: string }) => r.tier === 'rare' || r.tier === 'epic')).toBe(true);
+    const one = await agent.post('/api/summon').send({ count: 1 }).expect(200);
+    expect(one.body.character.wallet.summon_stones).toBe(0);
+    expect((await charRow(character.id)).flags.summon_pity).toBe(one.body.pity);
+    const mine = await db.select().from(creatureInstances).where(eq(creatureInstances.ownerId, character.id));
+    expect(mine).toHaveLength(12);
   });
 });

@@ -8,7 +8,7 @@ const KIND: Record<QuestLogEntry['kind'], [string, string]> = { main: ['Main', '
 const kindChip = (k: QuestLogEntry['kind']) => h('span', { class: 'qkind', style: `--c:${KIND[k][1]}` }, KIND[k][0]);
 
 function rewardLine(r: QuestOffer['rewards']) {
-  const parts = [`${r.xp} XP`, `${r.gold} gold`, ...(r.items ?? []).map(([i, n]) => `${n}× ${ITEMS[i]?.name ?? i}`), ...(r.title ? [`title « ${r.title} »`] : [])];
+  const parts = [`${r.xp} XP`, `${r.gold} gold`, ...(r.gems ? [`${r.gems} gems`] : []), ...(r.items ?? []).map(([i, n]) => `${n}× ${ITEMS[i]?.name ?? i}`), ...(r.title ? [`title « ${r.title} »`] : [])];
   return h('p', { class: 'qreward' }, h('b', {}, 'Rewards: '), parts.join(' · '));
 }
 

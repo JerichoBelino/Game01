@@ -41,7 +41,7 @@ export const SALTWIND: MapDef = {
   npcs: [
     { id: 'coral', char: 'C', name: 'Harbormaster Coral', role: 'villager',
       lines: ['Harbormaster Coral: Welcome to Saltwind! Ships come and go, storms come and stay.', 'Harbormaster Coral: The tidepools east of the pier are thick with Water creatures. Bring Lightning or Nature.'] },
-    { id: 'tamsin', char: 'F', name: 'Fisher Tamsin', role: 'villager',
+    { id: 'tamsin', char: 'F', name: 'Fisher Tamsin', role: 'villager', shop: 'tamsin',
       lines: ['Fisher Tamsin: Quiet morning. The dunes hum when the wind picks up — that\'s the Gustlings.', 'Fisher Tamsin: If you hear crackling in the shallows, that\'s a Sparkeel. Mind your fingers.'] },
     { id: 'tidewyrm', char: 'Y', name: 'Tidewyrm', role: 'boss', bossId: 'tidewyrm' },
   ],

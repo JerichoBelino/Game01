@@ -2,7 +2,7 @@
 
 Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not started (planned phase in brackets)
 
-"Tested" means one of: **U** shared unit tests (`packages/shared/src/shared.test.ts`, 29 tests), **A** API tests against a real PostgreSQL test database (`apps/server/src/tests/api.test.ts`, 17 tests), **B** played end to end in the browser on 2026-12-09.
+"Tested" means one of: **U** shared unit tests (`packages/shared/src/shared.test.ts`, 33 tests), **A** API tests against a real PostgreSQL test database (`apps/server/src/tests/api.test.ts`, 20 tests), **B** played end to end in the browser on 2026-12-09.
 
 ## 1. Character system
 | Feature | Status | Tested |
@@ -60,12 +60,22 @@ Status key: ✅ done and tested · 🟡 done, partly tested or basic · ⬜ not 
 | Coast battle arena (sand, sea, white walls) | ✅ | B |
 | Coast-only species in the dunes and tidepools; Tidewyrm boss unlocked by the story | ✅ | U, A, B |
 
-## 5–12. Later phases
+## 5. Economy
+| Feature | Status | Tested |
+|---|---|---|
+| Shops: Bram (village supplies), Hale (forge goods), Tamsin (coast tackle); buy and sell at half price; must stand next to the shopkeeper; worn gear and quest items can't be sold | ✅ | U, A · 🟡 Bram/Tamsin shop screens not opened in the browser (Hale's Buy tab uses the same code) |
+| Crafting materials: each element drops its own material from wild creatures (40%), bosses always drop 2; Forge Stones are rare drops | ✅ | U |
+| Forge at Smith Hale: 10 recipes (seals, potions, forge stones, 5 pieces of gear), level-gated | ✅ | A, B |
+| Enhancement +1 to +10: +10% base stats per level, rising cost, 100% up to +3 then down to 30%; failure never breaks or drops the item | ✅ | U, A, B |
+| 20 new items: Greater Draught, Prime Seal, 8 materials, Forge Stone, 9 pieces of gear | ✅ | U |
+| Gems earned from quests and first boss wins (no real money); 30 gems per summon stone | ✅ | A, B |
+| Summon altar (U): ×1 / ×10, published odds 55/32/11/2%, Epic pity at 50, at least one Rare per ×10, pity saved per character, room check | ✅ | U, A, B |
+
+## 6–12. Later phases
 | Feature | Status |
 |---|---|
 | Quests: 6 main, 4 side, 2 daily (UTC reset); defeat / catch / boss / talk / reach objectives | ✅ | U, A, B |
 | Quest offers at NPCs, ❗/❓ markers, tracker, quest log (J), abandon, rewards paid once with ledger rows | ✅ | A, B |
-| Shop, crafting, enhancement, gacha/summons, gems | ⬜ (5) |
 | Multiplayer: see other players, chat, friends, trade, guilds (Socket.IO) — tables exist | ⬜ (6) |
 | Dungeons, world events, achievements — tables exist | ⬜ (7) |
 | Admin panel, bans, live config | ⬜ (8) |

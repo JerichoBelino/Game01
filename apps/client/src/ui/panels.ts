@@ -5,9 +5,10 @@ import { portraitSvg } from '../art/portrait';
 import { bar, chip, clear, h, svg, toast } from '../dom';
 import { store } from '../store';
 import { questPanel } from './quests';
+import { summonPanel } from './market';
 
-export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex' | 'quests';
-const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex', quests: 'Quests' };
+export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex' | 'quests' | 'summon';
+const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex', quests: 'Quests', summon: 'Summon Altar' };
 
 let stageEl: HTMLElement;
 let drawerEl: HTMLElement | null = null;
@@ -56,6 +57,7 @@ function renderDrawer() {
   if (current === 'bag') body.append(...bagPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'dex') body.append(...dexPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'quests') body.append(...questPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
+  if (current === 'summon') body.append(...summonPanel(c, () => undefined).filter((n): n is NonNullable<typeof n> => !!n));
   const el = h('aside', { class: 'drawer frame', 'aria-label': TITLES[current] },
     h('header', {}, h('h2', {}, TITLES[current]), h('button', { class: 'x', 'aria-label': 'Close', onclick: closeDrawer }, '✕')),
     body);
@@ -252,7 +254,7 @@ export function modal(title: string, body: (Node | null)[], buttons: [string, 'p
   stageEl.append(modalEl);
   store.busy = true;
   // focus after the key that opened it is released, so a held Space/Enter can't click the first button
-  setTimeout(() => (first.querySelector('button') as HTMLButtonElement | null)?.focus(), 250);
+  setTimeout(() => (first.querySelector('button') as HTMLButtonElement | null)?.focus({ preventScroll: true }), 250);
 }
 export function closeModal() {
   modalEl?.remove();

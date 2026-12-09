@@ -5,6 +5,7 @@ import {
   Rng, createBattle, characterFighter, petFighter, wildFighter, bossFighters, resolveRound, validateActions, computeRewards,
   SUNMEADOW, MAPS, isSolid, tileAt, BOSSES, ITEMS, CLASSES,
   QUESTS, BOSS_CORE, applyQuestEvents, questReady, questAvailable, initialProgress, npcQuestMark, objectiveNeed,
+  rollSummons, SUMMON, RECIPES, SHOPS, enhanceChance, enhanceCost, sellPrice,
   type Action, type BattleState, type Fighter,
 } from './index.js';
 
@@ -326,5 +327,31 @@ describe('quests', () => {
     expect(npcQuestMark('maple', 1, {})).toBe('!');
     expect(npcQuestMark('maple', 1, { main_first_steps: { status: 'active', have: [1] } })).toBe(null);
     expect(npcQuestMark('maple', 1, { main_first_steps: { status: 'active', have: [3] } })).toBe('?');
+  });
+});
+
+describe('economy rules', () => {
+  it('summon pity guarantees an epic by the 50th pull and resets', () => {
+    const rng = new Rng(7);
+    const r = rollSummons(rng, 1, SUMMON.pity - 1);
+    expect(r.results[0].tier).toBe('epic');
+    expect(r.pity).toBe(0);
+    const ten = rollSummons(new Rng(1), 10, 0);
+    expect(ten.results.some((x) => x.tier === 'rare' || x.tier === 'epic')).toBe(true);
+  });
+  it('summon pools only hold catchable base species; rates add to 1', () => {
+    expect(SUMMON.tiers.reduce((s, t) => s + t.rate, 0)).toBeCloseTo(1);
+    for (const t of SUMMON.tiers) for (const id of t.pool) expect(SPECIES[id], id).toBeTruthy();
+  });
+  it('recipes and shops reference real items', () => {
+    for (const r of Object.values(RECIPES)) for (const [id] of [r.out, ...r.inputs]) expect(ITEMS[id], id).toBeTruthy();
+    for (const s of Object.values(SHOPS)) for (const id of s.stock) expect(ITEMS[id], id).toBeTruthy();
+  });
+  it('enhancing is safe early and harder later, and never below 30%', () => {
+    expect(enhanceChance(0)).toBe(1);
+    expect(enhanceChance(5)).toBeLessThan(enhanceChance(3));
+    expect(enhanceChance(9)).toBeGreaterThanOrEqual(0.3);
+    expect(enhanceCost(4).gold).toBeGreaterThan(enhanceCost(1).gold);
+    expect(sellPrice('ilex_badge')).toBe(0);
   });
 });

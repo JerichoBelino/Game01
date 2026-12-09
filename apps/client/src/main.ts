@@ -38,7 +38,7 @@ async function boot() {
   await startGame();
 }
 
-const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X'], ['quests', 'Quests', 'J']];
+const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X'], ['quests', 'Quests', 'J'], ['summon', 'Summon', 'U']];
 
 async function startGame() {
   clear(root);
@@ -69,6 +69,7 @@ async function startGame() {
           'XP', bar('xp', c.xp, c.xpToNext || 1), h('span', { class: 'num' }, `${c.xp}/${c.xpToNext || '—'}`))),
       h('div', { class: 'res' },
         h('span', { title: 'Gold' }, `🪙 ${c.wallet.gold ?? 0}`),
+        h('span', { title: 'Gems' }, `💎 ${c.wallet.gems ?? 0}`),
         h('span', { title: 'Bond Seals' }, `◎ ${c.counts.bond_seal ?? 0}`),
         h('span', { title: 'Healing Draughts' }, `✚ ${c.counts.potion ?? 0}`),
         h('span', { title: 'Team' }, `🐾 ${c.team.filter((p) => p.hp > 0).length}/${c.team.length}`)),

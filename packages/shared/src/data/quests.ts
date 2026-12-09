@@ -21,7 +21,7 @@ export type QuestEvent =
   | { kind: 'talk'; npc: string }
   | { kind: 'reach'; map: string };
 
-export interface QuestRewards { xp: number; gold: number; items?: [string, number][]; title?: string; /** story flag set on hand-in */ flag?: string }
+export interface QuestRewards { xp: number; gold: number; gems?: number; items?: [string, number][]; title?: string; /** story flag set on hand-in */ flag?: string }
 
 export interface QuestDef {
   id: string;
@@ -54,7 +54,7 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     reminder: ['Elder Maple: The tall grass west of the village is gentle. Three wins, then come see me.'],
     complete: ['Elder Maple: Three wins already! You and your team move well together.'],
     objectives: [{ kind: 'defeat', count: 3, text: 'Defeat wild creatures' }],
-    rewards: { xp: 80, gold: 60, items: [['bond_seal', 2]] },
+    rewards: { xp: 80, gold: 60, gems: 20, items: [['bond_seal', 2]] },
   }),
   q({
     id: 'main_a_bond', kind: 'main', title: 'A Bond Is Born', giver: 'maple', turnIn: 'maple', minLevel: 1, requires: ['main_first_steps'],
@@ -63,7 +63,7 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     reminder: ['Elder Maple: Bring its HP down first. A sleeping creature can\'t shake a seal loose.'],
     complete: ['Elder Maple: Look at that — it trusts you already. Treat it well.'],
     objectives: [{ kind: 'catch', count: 1, text: 'Bond with a wild creature' }],
-    rewards: { xp: 120, gold: 80, items: [['great_seal', 1]] },
+    rewards: { xp: 120, gold: 80, gems: 20, items: [['great_seal', 1]] },
   }),
   q({
     id: 'main_warden', kind: 'main', title: 'The Warden\'s Trial', giver: 'maple', turnIn: 'maple', minLevel: 6, requires: ['main_a_bond'],
@@ -72,7 +72,7 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     reminder: ['Elder Maple: Ilex waits in the thicket. Rest at the spring before you go.'],
     complete: ['Elder Maple: The Warden\'s badge… I knew you had it in you.'],
     objectives: [{ kind: 'boss', boss: 'ilex', text: 'Defeat Warden Ilex' }],
-    rewards: { xp: 400, gold: 250 },
+    rewards: { xp: 400, gold: 250, gems: 40 },
   }),
   q({
     id: 'main_coast_road', kind: 'main', title: 'The Coast Road', giver: 'maple', turnIn: 'coral', minLevel: 10, requires: ['main_warden'],
@@ -81,7 +81,7 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     reminder: ['Elder Maple: The road starts at the far south-east of the East Meadow.'],
     complete: ['Harbormaster Coral: Maple sent you? Thank the tides. We need help out here.'],
     objectives: [{ kind: 'reach', map: 'saltwind', text: 'Travel to Saltwind Coast' }, { kind: 'talk', npc: 'coral', text: 'Speak to Harbormaster Coral' }],
-    rewards: { xp: 300, gold: 150, items: [['potion', 3]] },
+    rewards: { xp: 300, gold: 150, gems: 30, items: [['potion', 3]] },
   }),
   q({
     id: 'main_storm_tides', kind: 'main', title: 'Storm-Tossed Tides', giver: 'coral', turnIn: 'coral', minLevel: 12, requires: ['main_coast_road'],
@@ -93,7 +93,7 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
       { kind: 'defeat', count: 4, element: 'water', map: 'saltwind', text: 'Defeat Water creatures on the coast' },
       { kind: 'defeat', count: 4, element: 'lightning', map: 'saltwind', text: 'Defeat Lightning creatures on the coast' },
     ],
-    rewards: { xp: 900, gold: 500, items: [['great_seal', 2]], title: 'Tidewalker', flag: 'tides_calmed' },
+    rewards: { xp: 900, gold: 500, items: [['great_seal', 2]], title: 'Tidewalker', flag: 'tides_calmed', gems: 50 },
   }),
   q({
     id: 'main_maelstrom', kind: 'main', title: 'Eye of the Maelstrom', giver: 'coral', turnIn: 'coral', minLevel: 15, requires: ['main_storm_tides'],
@@ -102,7 +102,7 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     reminder: ['Harbormaster Coral: The far eastern tidepools, past the pier. Bring Lightning and Nature, and plenty of draughts.'],
     complete: ['Harbormaster Coral: Clear skies over Saltwind! Whatever you did out there, the whole harbor saw it.'],
     objectives: [{ kind: 'boss', boss: 'tidewyrm', text: 'Defeat the Tidewyrm' }],
-    rewards: { xp: 1500, gold: 800, items: [['great_seal', 3], ['potion', 3]], title: 'Stormbreaker' },
+    rewards: { xp: 1500, gold: 800, gems: 80, items: [['great_seal', 3], ['potion', 3]], title: 'Stormbreaker' },
   }),
   // ------------------------------------------------------------------ side quests
   q({
@@ -112,7 +112,7 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     reminder: ['Quartermaster Bram: Three Emberats. West meadow. My grain thanks you.'],
     complete: ['Quartermaster Bram: Peace and quiet in the storeroom. Here, for your trouble.'],
     objectives: [{ kind: 'defeat', count: 3, species: ['emberat'], text: 'Defeat Emberats' }],
-    rewards: { xp: 100, gold: 150, items: [['potion', 2]] },
+    rewards: { xp: 100, gold: 150, gems: 15, items: [['potion', 2]] },
   }),
   q({
     id: 'side_spark', kind: 'side', title: 'A Spark of Curiosity', giver: 'rowan', turnIn: 'rowan', minLevel: 4,
@@ -121,7 +121,7 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     reminder: ['Sage Rowan: Zapkins hop about in the meadows. Mothwisps glow in the thicket.'],
     complete: ['Sage Rowan: Marvellous! Feel the static in its fur. Thank you, young tamer.'],
     objectives: [{ kind: 'catch', count: 1, element: 'lightning', text: 'Bond with a Lightning creature' }],
-    rewards: { xp: 200, gold: 100, items: [['ether', 2]] },
+    rewards: { xp: 200, gold: 100, gems: 15, items: [['ether', 2]] },
   }),
   q({
     id: 'side_tidepool_census', kind: 'side', title: 'Tidepool Census', giver: 'tamsin', turnIn: 'tamsin', minLevel: 12,
@@ -130,7 +130,7 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     reminder: ['Fisher Tamsin: Two Water creatures. Shellnooks are the easy ones.'],
     complete: ['Fisher Tamsin: Healthy shells, bright eyes. The pools are doing well. Take these.'],
     objectives: [{ kind: 'catch', count: 2, element: 'water', text: 'Bond with Water creatures' }],
-    rewards: { xp: 350, gold: 300, items: [['great_seal', 2]] },
+    rewards: { xp: 350, gold: 300, gems: 20, items: [['great_seal', 2]] },
   }),
   q({
     id: 'side_new_faces', kind: 'side', title: 'New Faces on the Shore', giver: 'tamsin', turnIn: 'tamsin', minLevel: 12, requires: ['side_tidepool_census'],
@@ -139,7 +139,7 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     reminder: ['Fisher Tamsin: Seapups and Skerrows in the dunes, Jellumes and the odd Coralisk in the tidepools.'],
     complete: ['Fisher Tamsin: A true Saltwind native! My notebook is nearly full.'],
     objectives: [{ kind: 'catch', count: 1, species: ['seapup', 'skerrow', 'jellume', 'coralisk'], text: 'Bond with a creature native to Saltwind' }],
-    rewards: { xp: 400, gold: 250, items: [['great_seal', 1], ['ether', 1]] },
+    rewards: { xp: 400, gold: 250, gems: 20, items: [['great_seal', 1], ['ether', 1]] },
   }),
   // ------------------------------------------------------------------ daily quests (reset at midnight UTC)
   q({
@@ -149,7 +149,7 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     reminder: ['Quartermaster Bram: Six wins and come back. Any wild creature counts.'],
     complete: ['Quartermaster Bram: Good work. Same again tomorrow?'],
     objectives: [{ kind: 'defeat', count: 6, text: 'Defeat wild creatures' }],
-    rewards: { xp: 150, gold: 120, items: [['bond_seal', 2]] },
+    rewards: { xp: 150, gold: 120, gems: 10, items: [['bond_seal', 2]] },
   }),
   q({
     id: 'daily_harbor_watch', kind: 'daily', title: 'Harbor Watch', giver: 'coral', turnIn: 'coral', minLevel: 12, requires: ['main_coast_road'],
@@ -158,7 +158,7 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     reminder: ['Harbormaster Coral: Five creatures anywhere on the coast.'],
     complete: ['Harbormaster Coral: Harbor\'s clear. See you tomorrow, tamer.'],
     objectives: [{ kind: 'defeat', count: 5, map: 'saltwind', text: 'Defeat creatures on Saltwind Coast' }],
-    rewards: { xp: 400, gold: 250, items: [['potion', 2], ['ether', 1]] },
+    rewards: { xp: 400, gold: 250, gems: 15, items: [['potion', 2], ['ether', 1]] },
   }),
 ].map((d) => [d.id, d]));
 

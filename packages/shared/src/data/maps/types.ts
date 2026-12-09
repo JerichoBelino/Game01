@@ -16,10 +16,12 @@ export interface NpcDef {
   id: string;
   char: string;
   name: string;
-  role: 'evolution' | 'elder' | 'quartermaster' | 'boss' | 'villager';
+  role: 'evolution' | 'elder' | 'quartermaster' | 'boss' | 'villager' | 'smith';
   bossId?: string;
   /** what a villager says when there is no quest business */
   lines?: string[];
+  /** shop id (see SHOPS) this NPC runs */
+  shop?: string;
 }
 
 /** Stepping onto the key tile ("x,y") moves you to another map. */
