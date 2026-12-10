@@ -3,6 +3,7 @@ import { api, ApiError, type CharacterView, type QuestLogEntry, type QuestOffer,
 import { h, toast } from '../dom';
 import { store } from '../store';
 import { closeModal, modal } from './panels';
+import { currentGoal, onGoal, type Goal } from './guide';
 
 const KIND: Record<QuestLogEntry['kind'], [string, string]> = { main: ['Main', '#f2c25c'], side: ['Side', '#7fc8f0'], daily: ['Daily', '#9be07a'] };
 const kindChip = (k: QuestLogEntry['kind']) => h('span', { class: 'qkind', style: `--c:${KIND[k][1]}` }, KIND[k][0]);
@@ -89,9 +90,11 @@ export function announceQuests(updates: QuestUpdate[] | undefined) {
 
 export class QuestTracker {
   el = h('div', { class: 'qtrack', 'aria-label': 'Quest tracker' });
+  private goal: Goal | null = null;
   constructor(stage: HTMLElement) {
     stage.append(this.el);
     store.onChange(() => this.render());
+    onGoal((g) => { this.goal = g; this.render(); });
     this.render();
   }
   show(v: boolean) { this.el.style.visibility = v ? '' : 'hidden'; }
@@ -101,7 +104,12 @@ export class QuestTracker {
     const active = (c?.quests ?? []).filter((q) => q.status === 'active').sort((a, b) => order(a) - order(b)).slice(0, 3);
     if (!active.length) { this.el.hidden = true; return; }
     this.el.hidden = false;
-    this.el.append(h('div', { class: 'qtitle' }, 'Quests', h('kbd', {}, 'J')),
+    // the guide: what to do next and where, for the quest the gold arrow follows
+    const g = this.goal?.quest === active[0].title ? this.goal : (c ? currentGoal(c) : null);
+    const guide = g ? h('div', { class: 'qguide' },
+      h('span', { class: 'qg-arrow', 'aria-hidden': 'true' }, '➤'),
+      h('div', {}, h('b', {}, g.todo), h('small', {}, g.where || 'Follow the gold arrow'))) : '';
+    this.el.append(h('div', { class: 'qtitle' }, 'Quests', h('kbd', {}, 'J')), guide,
       ...active.map((q) => h('div', { class: `qt${q.ready ? ' ready' : ''}` },
         h('b', {}, q.title),
         q.ready ? h('small', {}, `Return to ${q.turnIn}`)

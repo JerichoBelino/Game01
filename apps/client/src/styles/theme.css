@@ -237,6 +237,14 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; color: var(-
 @media (max-width: 700px) { .qtrack { right: 60px; top: 150px; } }
 .qtrack .qtitle { font: 700 13px Cinzel, serif; color: var(--gold2); display: flex; justify-content: space-between; align-items: center; }
 .qtrack .qt { display: grid; gap: 1px; }
+.qtrack .qguide { display: flex; gap: 8px; align-items: flex-start; justify-content: flex-end; text-align: right; padding: 6px 8px; border-radius: 6px;
+  background: linear-gradient(90deg, rgba(120, 80, 20, 0), rgba(120, 80, 20, .45)); border-right: 3px solid #f5d98c; animation: qg-in .4s ease; }
+.qtrack .qguide > div { order: -1; display: grid; gap: 1px; }
+.qtrack .qguide b { font-size: 13.5px; color: #ffe9a8; }
+.qtrack .qguide small { font-size: 12px; color: #f0dcb0; }
+.qtrack .qg-arrow { color: #f5d98c; font-size: 15px; line-height: 18px; text-shadow: 0 0 6px rgba(255, 210, 120, .8); animation: qg-nudge 1s ease-in-out infinite alternate; }
+@keyframes qg-nudge { to { translate: 3px 0; } }
+@keyframes qg-in { from { opacity: 0; translate: 6px 0; } }
 .qtrack .qt b { font-size: 13px; color: #fff3d6; }
 .qtrack .qt small { font-size: 12px; color: #d9c7a4; }
 .qtrack .qt.ready small { color: #7fe0ff; font-weight: 800; }
@@ -418,4 +426,8 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; color: var(-
   .fm-top { grid-template-columns: 1fr; }
   .fm-list { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .fm-stage { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .qtrack .qguide ~ .qt { display: none; }
+  .qtrack .qguide b { font-size: 12.5px; }
 }

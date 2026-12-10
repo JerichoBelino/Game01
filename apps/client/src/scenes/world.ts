@@ -1,3 +1,4 @@
+import { currentGoal, publishGoal } from '../ui/guide';
 import Phaser from 'phaser';
 import { api, ApiError, type BattleView, type Dir, type MapView } from '../api';
 import { buildIsoWorld, houseProp, palmProp, signProp, treeProp, TW, waystoneProp, gateProp, type IsoWorld, type Prop } from '../art/isoWorld';
@@ -73,6 +74,10 @@ export class WorldOverlay {
 
 export class WorldScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Image;
+  private guideArrow?: Phaser.GameObjects.Image;
+  private guideMark?: Phaser.GameObjects.Image;
+  private guideRing?: Phaser.GameObjects.Ellipse;
+  private guideAt: { x: number; y: number } | null = null;
   private px = 0;
   private py = 0;
   private facing: Dir = 'down';
@@ -157,6 +162,7 @@ export class WorldScene extends Phaser.Scene {
     this.nameTag = this.add.text(0, 0, '', nameStyle('#ffffff')).setOrigin(0.5, 1).setDepth(200001);
     this.titleTag = this.add.text(0, 0, '', nameStyle('#ffd23f', 12)).setOrigin(0.5, 1).setDepth(200001);
     this.refreshTags();
+    this.makeGuide();
     this.others = new OtherPlayers(this, this.iso, m.id);
     this.cameras.main.setBounds(0, -120, this.iso.width, this.iso.height + 120);
     this.cameras.main.startFollow(this.player, true, 0.2, 0.2, 0, 20);
@@ -181,7 +187,7 @@ export class WorldScene extends Phaser.Scene {
       // scene-level listeners survive restarts, so they are added once
       this.wired = true;
       this.events.on(Phaser.Scenes.Events.WAKE, () => this.syncFromStore());
-      const off = store.onChange(() => { if (!this.player) return; void this.makePlayerLook(); this.refreshTags(); this.refreshMarks(); });
+      const off = store.onChange(() => { if (!this.player) return; void this.makePlayerLook(); this.refreshTags(); this.refreshMarks(); this.refreshGuide(); });
       this.events.once(Phaser.Scenes.Events.DESTROY, off);
     }
 
@@ -290,12 +296,63 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  // ------------------------------------------------------------------ quest guide: gold arrow at your feet + marker over the goal
+  private makeGuide() {
+    if (!this.textures.exists('guide-arrow')) {
+      const g = this.make.graphics({ x: 0, y: 0 }, false);
+      g.fillStyle(0x2a1606, 1).fillTriangle(4, 4, 44, 18, 4, 32).fillStyle(0x2a1606, 1).fillRect(0, 12, 16, 12);
+      g.fillStyle(0xffd86a, 1).fillTriangle(8, 8, 38, 18, 8, 28);
+      g.fillStyle(0xfff3c0, 1).fillTriangle(10, 11, 30, 17, 10, 17);
+      g.generateTexture('guide-arrow', 48, 36);
+      g.clear();
+      g.fillStyle(0x2a1606, 1).fillRect(10, 0, 16, 20).fillTriangle(0, 18, 36, 18, 18, 42);
+      g.fillStyle(0xffd86a, 1).fillRect(13, 3, 10, 18).fillTriangle(5, 21, 31, 21, 18, 37);
+      g.fillStyle(0xfff3c0, 1).fillRect(14, 4, 4, 15);
+      g.generateTexture('guide-mark', 36, 44);
+      g.destroy();
+    }
+    this.guideRing = this.add.ellipse(0, 0, TW * 0.9, TW * 0.45).setStrokeStyle(3, 0xffd86a, 0.9).setFillStyle(0xffd86a, 0.12).setDepth(5).setVisible(false);
+    this.tweens.add({ targets: this.guideRing, scale: 1.25, alpha: 0.35, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    this.guideMark = this.add.image(0, 0, 'guide-mark').setOrigin(0.5, 1).setDepth(200003).setVisible(false);
+    this.guideArrow = this.add.image(0, 0, 'guide-arrow').setOrigin(0.3, 0.5).setDepth(150001).setAlpha(0.95).setVisible(false);
+    this.refreshGuide();
+  }
+
+  private refreshGuide() {
+    const c = store.char;
+    if (!c || !this.guideMark || !this.iso) return;
+    const goal = currentGoal({ ...c, x: this.px, y: this.py });
+    publishGoal(goal);
+    const spot = goal?.spot;
+    if (!spot) { this.guideAt = null; this.guideMark.setVisible(false); this.guideRing?.setVisible(false); return; }
+    const p = this.iso.center(spot.x, spot.y);
+    this.guideAt = { x: p.x, y: p.y };
+    const top = p.y - (spot.npc ? 140 : 46);
+    this.tweens.killTweensOf(this.guideMark);
+    this.guideMark.setPosition(p.x, top).setVisible(true);
+    this.tweens.add({ targets: this.guideMark, y: top - 10, duration: 550, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    this.guideRing?.setPosition(p.x, p.y + 2).setVisible(true);
+  }
+
+  private placeGuide() {
+    const a = this.guideArrow;
+    if (!a || !this.player) return;
+    const t = this.guideAt;
+    const dx = t ? t.x - this.player.x : 0, dy = t ? t.y - this.player.y : 0;
+    if (!t || Math.hypot(dx, dy) < TW * 0.9) { a.setVisible(false); return; }
+    // orbit the feet on a flat ellipse, pointing at the goal
+    const ang = Math.atan2(dy, dx);
+    const bob = Math.sin(this.time.now / 180) * 3;
+    a.setVisible(true).setRotation(ang).setPosition(this.player.x + Math.cos(ang) * (30 + bob), this.player.y - 6 + Math.sin(ang) * (16 + bob * 0.5));
+  }
+
   private blocked() {
     return this.moving || this.overlay.talking || !!drawerOpen() || modalOpen() || store.busy || !this.scene.isActive();
   }
 
   update() {
     this.placeTags();
+    this.placeGuide();
     this.others?.place();
     if (!this.player || this.blocked()) return;
     const k = this.keys;
@@ -333,6 +390,7 @@ export class WorldScene extends Phaser.Scene {
       this.py = r.y;
       if (r.x !== nx || r.y !== ny) { const p = this.iso.center(r.x, r.y); this.player.setPosition(p.x, p.y + 2).setDepth(p.y + 1); }
       this.overlay.setArea(r.area);
+      this.refreshGuide();
       announceQuests(r.quests);
       if (r.warp) { await this.changeMap(); return; }
       if (r.refresh || r.quests?.length) void refreshChar();
