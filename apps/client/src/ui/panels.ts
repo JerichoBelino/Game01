@@ -124,20 +124,20 @@ function characterPanel(c: CharacterView) {
       h('div', { class: 'statgrid' }, stat('Won', c.record.won), stat('Lost', c.record.lost), stat('Bonded', c.record.caught), stat('Steps', c.record.steps))),
   ];
 }
-/** Pick which painted hero of your class you appear as (look only; stats come from the class). */
+/** Pick, once, which painted hero of your class you appear as (look only; stats come from the class). */
 function heroSection(c: CharacterView) {
-  const mine = Object.values(HEROES).filter((hd) => hd.classId === c.classId);
-  if (!mine.length) return null;
   const current = c.appearance.hero;
+  const mine = Object.values(HEROES).filter((hd) => hd.classId === c.classId && (!current || hd.id === current));
+  if (!mine.length) return null;
   return h('section', { class: 'sect' }, h('h3', {}, current ? 'Hero' : 'Choose your hero'),
-    current ? null : h('p', { class: 'muted' }, 'Pick how your tamer looks. Your level, gear and creatures stay the same.'),
+    h('p', { class: 'muted' }, current ? 'Your hero is yours for good.' : 'Pick how your tamer looks, once. Your level, gear and creatures stay the same.'),
     h('div', { class: 'hero-grid small', role: 'group', 'aria-label': 'Heroes' }, ...mine.map((hd) => {
       const url = heroCard(hd.id);
       const cls = CLASSES[hd.classId];
       return h('button', {
         type: 'button', class: 'hero-card', style: `--c:${cls.color}`, 'aria-pressed': String(hd.id === current),
-        'aria-label': `Appear as ${hd.name}`,
-        onclick: () => { if (hd.id !== current) void run(api.chooseHero(hd.id), `You now appear as ${hd.name}`); },
+        'aria-label': current ? hd.name : `Choose ${hd.name}`, disabled: !!current,
+        onclick: () => { if (!current && confirm(`Become ${hd.name}? You can only choose once.`)) void run(api.chooseHero(hd.id), `You are now ${hd.name}`); },
       }, h('span', { class: 'hc-art' }, url ? h('img', { src: url, alt: '', draggable: 'false' }) : svg(chibiSvg(playerChibi(hd.look, hd.classId), 'down', 0, 2))),
       h('b', {}, hd.name), h('small', {}, hd.blurb));
     })));

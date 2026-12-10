@@ -145,12 +145,13 @@ export async function unequipSlot(db: Db, characterId: string, slot: 'weapon' | 
   await db.delete(characterEquipment).where(and(eq(characterEquipment.characterId, characterId), eq(characterEquipment.slot, slot)));
 }
 
-/** Switch to one of the playable heroes of the character's own class (keeps everything else). */
+/** Pick a playable hero of the character's own class, once: a character that has a hero keeps it. */
 export async function chooseHero(db: Db, characterId: string, heroId: string) {
   const hero = HEROES[heroId];
   if (!hero) throw new HttpError(400, 'Unknown hero');
   await db.transaction(async (tx) => {
     const c = await lockCharacter(tx, characterId);
+    if ((c.appearance as Appearance).hero) throw new HttpError(409, 'Your hero is already chosen');
     if (hero.classId !== c.classId) throw new HttpError(400, `${hero.name} is not a ${CLASSES[c.classId as ClassId].name}`);
     const appearance: Appearance = { ...hero.look, hero: hero.id };
     await tx.update(characters).set({ appearance, updatedAt: new Date() }).where(eq(characters.id, characterId));
