@@ -72,6 +72,8 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; color: var(-
 .hero-card b { font-family: Cinzel, serif; font-size: 15px; }
 .hero-card small { color: var(--mute); font-size: 12px; }
 .hero-card:hover { transform: translateY(-2px); }
+.hero-grid.small { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hero-grid.small .hero-card small { text-align: center; padding: 0 4px; line-height: 1.3; }
 .hero-card[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(245,217,140,.35), 0 0 18px color-mix(in srgb, var(--c) 60%, transparent); }
 .hero-card:focus-visible { outline: 3px solid #fff3c0; outline-offset: 2px; }
 .choices { display: grid; gap: 16px; }

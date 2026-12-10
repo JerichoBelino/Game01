@@ -89,6 +89,7 @@ export const api = {
   character: () => call<{ character: CharacterView }>('GET', '/character'),
   createCharacter: (b: { name: string; classId: string; starter: string; appearance: Appearance }) => call<{ character: CharacterView }>('POST', '/characters', b),
   equip: (instanceId: string) => call<{ character: CharacterView }>('POST', '/character/equip', { instanceId }),
+  chooseHero: (hero: string) => call<{ character: CharacterView }>('POST', '/character/hero', { hero }),
   unequip: (slot: string) => call<{ character: CharacterView }>('POST', '/character/unequip', { slot }),
   useItem: (itemId: string, creatureId?: string) => call<{ message: string; character: CharacterView }>('POST', '/items/use', { itemId, creatureId }),
   moveCreature: (id: string, location: 'team' | 'den', slot?: number) => call<{ character: CharacterView }>('POST', `/creatures/${id}/move`, { location, slot }),

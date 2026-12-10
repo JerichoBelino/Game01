@@ -1,7 +1,7 @@
 import { activeEvents } from '../live/events.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
-  characterStats, classSkillsAt, CLASSES, getItem, rollIvs, Rng, randomSeed, SUNMEADOW, getMap, areaName, xpToNext, MAX_CHAR_LEVEL,
+  characterStats, classSkillsAt, CLASSES, HEROES, getItem, rollIvs, Rng, randomSeed, SUNMEADOW, getMap, areaName, xpToNext, MAX_CHAR_LEVEL,
   type ClassId, type ClassStats, type Appearance,
 } from '@wildbond/shared';
 import type { Db, Tx } from '../../db/client.js';
@@ -143,4 +143,16 @@ export async function equipItem(db: Db, characterId: string, instanceId: string)
 
 export async function unequipSlot(db: Db, characterId: string, slot: 'weapon' | 'armor' | 'accessory') {
   await db.delete(characterEquipment).where(and(eq(characterEquipment.characterId, characterId), eq(characterEquipment.slot, slot)));
+}
+
+/** Switch to one of the playable heroes of the character's own class (keeps everything else). */
+export async function chooseHero(db: Db, characterId: string, heroId: string) {
+  const hero = HEROES[heroId];
+  if (!hero) throw new HttpError(400, 'Unknown hero');
+  await db.transaction(async (tx) => {
+    const c = await lockCharacter(tx, characterId);
+    if (hero.classId !== c.classId) throw new HttpError(400, `${hero.name} is not a ${CLASSES[c.classId as ClassId].name}`);
+    const appearance: Appearance = { ...hero.look, hero: hero.id };
+    await tx.update(characters).set({ appearance, updatedAt: new Date() }).where(eq(characters.id, characterId));
+  });
 }

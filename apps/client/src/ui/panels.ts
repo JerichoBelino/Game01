@@ -1,8 +1,10 @@
-import { CLASSES, ELEMENT_INFO, ITEMS, PASSIVES, RARITY_INFO, SKILLS, SPECIES, STATUS_INFO, getSkill, type ClassId } from '@wildbond/shared';
+import { CLASSES, ELEMENT_INFO, HEROES, ITEMS, PASSIVES, RARITY_INFO, SKILLS, SPECIES, STATUS_INFO, getSkill, type ClassId } from '@wildbond/shared';
 import { api, ApiError, type CharacterView, type CreatureView } from '../api';
 import { creatureSvg } from '../art/creatureArt';
 import { portraitSvg } from '../art/portrait';
 import { itemSvg } from '../art/itemArt';
+import { heroCard } from '../art/heroArt';
+import { chibiSvg, playerChibi } from '../art/chibi';
 import { bar, chip, clear, h, svg, toast } from '../dom';
 import { store } from '../store';
 import { questPanel } from './quests';
@@ -104,6 +106,7 @@ function characterPanel(c: CharacterView) {
         h('small', { class: 'muted num' }, `XP ${c.xp} / ${c.xpToNext || 'max'}`), bar('xp', c.xp, c.xpToNext || 1),
         h('small', { class: 'muted num' }, `HP ${c.hp} / ${c.stats.hp}`), bar('hp', c.hp, c.stats.hp),
         h('small', { class: 'muted num' }, `MP ${c.mp} / ${c.stats.mp}`), bar('mp', c.mp, c.stats.mp))),
+    heroSection(c),
     h('section', { class: 'sect' }, h('h3', {}, 'Stats (with gear)'),
       h('div', { class: 'statgrid' }, stat('Attack', c.stats.atk), stat('Defense', c.stats.def), stat('Speed', c.stats.spd), stat('Crit', `${c.stats.crit}%`), stat('Resist', c.stats.res))),
     h('section', { class: 'sect' }, h('h3', {}, 'Equipment'),
@@ -120,6 +123,24 @@ function characterPanel(c: CharacterView) {
     h('section', { class: 'sect' }, h('h3', {}, 'Record'),
       h('div', { class: 'statgrid' }, stat('Won', c.record.won), stat('Lost', c.record.lost), stat('Bonded', c.record.caught), stat('Steps', c.record.steps))),
   ];
+}
+/** Pick which painted hero of your class you appear as (look only; stats come from the class). */
+function heroSection(c: CharacterView) {
+  const mine = Object.values(HEROES).filter((hd) => hd.classId === c.classId);
+  if (!mine.length) return null;
+  const current = c.appearance.hero;
+  return h('section', { class: 'sect' }, h('h3', {}, current ? 'Hero' : 'Choose your hero'),
+    current ? null : h('p', { class: 'muted' }, 'Pick how your tamer looks. Your level, gear and creatures stay the same.'),
+    h('div', { class: 'hero-grid small', role: 'group', 'aria-label': 'Heroes' }, ...mine.map((hd) => {
+      const url = heroCard(hd.id);
+      const cls = CLASSES[hd.classId];
+      return h('button', {
+        type: 'button', class: 'hero-card', style: `--c:${cls.color}`, 'aria-pressed': String(hd.id === current),
+        'aria-label': `Appear as ${hd.name}`,
+        onclick: () => { if (hd.id !== current) void run(api.chooseHero(hd.id), `You now appear as ${hd.name}`); },
+      }, h('span', { class: 'hc-art' }, url ? h('img', { src: url, alt: '', draggable: 'false' }) : svg(chibiSvg(playerChibi(hd.look, hd.classId), 'down', 0, 2))),
+      h('b', {}, hd.name), h('small', {}, hd.blurb));
+    })));
 }
 const statLine = (s?: Partial<Record<string, number>>) => s ? Object.entries(s).map(([k, v]) => `+${v} ${k.toUpperCase()}`).join(' · ') : '';
 

@@ -18,7 +18,7 @@ import type { Config } from './config.js';
 import { errorHandler, HttpError, notFoundHandler } from './middleware/errors.js';
 import { requireCharacter, requireJson, requireUser, Sessions } from './middleware/auth.js';
 import { body } from './middleware/validate.js';
-import { characterState, createCharacter, equipItem, fullStats, lockCharacter, unequipSlot } from './modules/characters/service.js';
+import { characterState, chooseHero, createCharacter, equipItem, fullStats, lockCharacter, unequipSlot } from './modules/characters/service.js';
 import { evolveCreature, moveCreature } from './modules/creatures/service.js';
 import { allMapViews, interact, step, travel } from './modules/world/service.js';
 import { abandonQuest, acceptQuest } from './modules/quests/service.js';
@@ -120,6 +120,12 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     const { slot } = req.body ?? {};
     if (!['weapon', 'armor', 'accessory'].includes(slot)) throw new HttpError(400, 'Bad slot');
     await unequipSlot(db, req.characterId!, slot);
+    res.json({ character: await characterState(db, req.characterId!) });
+  }));
+  api.post('/character/hero', requireUser, needChar, h(async (req, res) => {
+    const { hero } = req.body ?? {};
+    if (typeof hero !== 'string' || hero.length > 32) throw new HttpError(400, 'hero required');
+    await chooseHero(db, req.characterId!, hero);
     res.json({ character: await characterState(db, req.characterId!) });
   }));
   api.post('/items/use', requireUser, needChar, h(async (req, res) => {
