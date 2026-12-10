@@ -79,13 +79,19 @@ def main(src: str, dst: str, mirror: bool, pockets: bool = True) -> None:
     im = im.crop(bbox)
     if mirror:
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
-    S, FEET, MAXW, MAXH = 200, 176, 188, 170
+    if PERSON:
+        # people: 160x240 frame (the 80x120 sprite at 2x), feet at y=228
+        SW, SH, FEET, MAXW, MAXH = 160, 240, 228, 156, 222
+    else:
+        SW, SH, FEET, MAXW, MAXH = 200, 200, 176, 188, 170
     k = min(MAXW / im.width, MAXH / im.height)
     im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
-    out = Image.new('RGBA', (S, S), (0, 0, 0, 0))
-    out.paste(im, ((S - im.width) // 2, FEET - im.height), im)
+    out = Image.new('RGBA', (SW, SH), (0, 0, 0, 0))
+    out.paste(im, ((SW - im.width) // 2, FEET - im.height), im)
     out.save(dst, 'WEBP', quality=86, method=6) if dst.endswith('.webp') else out.save(dst, optimize=True)
     print(dst, out.size)
+
+PERSON = '--person' in sys.argv
 
 if __name__ == '__main__':
     a = [x for x in sys.argv[1:] if not x.startswith('--')]
