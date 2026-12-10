@@ -320,14 +320,41 @@ export function houseProp(w: number, h: number): Prop {
   return { canvas: cv, ax: B.x, ay: B.y };
 }
 
+/** A weathered wooden signpost with two carved arrow boards. */
 export function signProp(): Prop {
-  const cv = document.createElement('canvas'); cv.width = 40; cv.height = 46;
+  const w = 64, h = 76, ax = 32, ay = 68;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const g = cv.getContext('2d')!;
-  ell(g, 21, 41, 10, 4, 'rgba(0,0,0,.22)');
-  g.fillStyle = '#6e4524'; g.fillRect(18, 18, 5, 24);
-  g.fillStyle = '#c98f52'; g.beginPath(); g.roundRect(5, 6, 30, 16, 3); g.fill();
-  g.fillStyle = '#8a5a2b'; g.fillRect(10, 11, 20, 2); g.fillRect(10, 16, 14, 2);
-  return { canvas: cv, ax: 20, ay: 41 };
+  const sh = g.createRadialGradient(ax + 3, ay, 0, ax + 3, ay, 18);
+  sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = sh; g.beginPath(); g.ellipse(ax + 3, ay, 18, 6, 0, 0, 7); g.fill();
+  // post with bark shading, set in a few stones
+  const pg = g.createLinearGradient(ax - 3, 0, ax + 3, 0); pg.addColorStop(0, '#8a6038'); pg.addColorStop(1, '#3e2812');
+  g.fillStyle = pg; g.fillRect(ax - 3, 10, 6, ay - 10);
+  for (const [x, y, r] of [[-6, 0, 4], [5, 1, 3.5], [0, 2, 3]]) { ell(g, ax + x, ay + y - 1, r, r * 0.6, '#6a645a'); ell(g, ax + x - 0.8, ay + y - 1.8, r * 0.6, r * 0.3, '#8f887c'); }
+  // two arrow boards pointing different ways
+  const board = (y: number, dir: 1 | -1, len: number, tilt: number) => {
+    g.save(); g.translate(ax, y); g.rotate(tilt);
+    const x0 = dir > 0 ? -6 : 6, x1 = x0 + dir * len;
+    const bg = g.createLinearGradient(0, -6, 0, 6); bg.addColorStop(0, '#c89a5c'); bg.addColorStop(1, '#7a5228');
+    g.fillStyle = '#2a1a0a';
+    g.beginPath(); g.moveTo(x0, -7); g.lineTo(x1 - dir * 6, -7); g.lineTo(x1 + dir * 1, 0); g.lineTo(x1 - dir * 6, 7); g.lineTo(x0, 7); g.closePath(); g.fill();
+    g.fillStyle = bg;
+    g.beginPath(); g.moveTo(x0 + dir, -5.6); g.lineTo(x1 - dir * 6.5, -5.6); g.lineTo(x1 - dir * 0.8, 0); g.lineTo(x1 - dir * 6.5, 5.6); g.lineTo(x0 + dir, 5.6); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(70,40,15,.55)'; g.lineWidth = 0.8;
+    for (const yy of [-2.5, 1, 3.6]) { g.beginPath(); g.moveTo(x0 + dir * 2, yy); g.lineTo(x1 - dir * 8, yy + 0.4); g.stroke(); }
+    g.fillStyle = '#3a2410';
+    for (let i = 0; i < 4; i++) g.fillRect(x0 + dir * (5 + i * 4.5) - 1.2, -1.6, 2.4, 3.2);
+    g.fillStyle = '#c8c0b0'; g.beginPath(); g.arc(dir > 0 ? x0 + 2.5 : x0 - 2.5, 0, 1.1, 0, 7); g.fill();
+    g.restore();
+  };
+  board(20, 1, 26, -0.06);
+  board(34, -1, 22, 0.05);
+  // a cap on the post and a tuft of grass at its foot
+  g.fillStyle = '#2e1d0c'; g.fillRect(ax - 4, 8, 8, 3);
+  g.lineCap = 'round';
+  for (let i = 0; i < 8; i++) { g.strokeStyle = i % 2 ? '#4f7a2c' : '#6a9438'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(ax - 6 + i * 1.6, ay - 1); g.lineTo(ax - 8 + i * 2.2, ay - 7 - (i % 3) * 2); g.stroke(); }
+  return { canvas: cv, ax, ay };
 }
 
 /** A leaning coconut palm. */
@@ -354,48 +381,111 @@ export function palmProp(variant: number): Prop {
   return { canvas: cv, ax, ay };
 }
 
-/** A carved standing stone with a glowing rune, used for fast travel. */
-/** A dungeon entrance: a mossy stone arch over a dark stair (sea-worn and pale on the coast). */
+/** A dungeon entrance: a carved stone archway over a stair into the dark (sea-worn and pale on the coast). */
 export function gateProp(coast = false): Prop {
-  const w = 96, h = 96, ax = 48, ay = 86;
+  const w = 120, h = 120, ax = 60, ay = 108;
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const g = cv.getContext('2d')!;
-  const stone = coast ? '#c9bfa8' : '#8b8f86', side = coast ? '#a89c84' : '#6f7369', moss = coast ? '#5fa7a0' : '#4f8a3a';
-  ell(g, ax, ay, 40, 12, 'rgba(0,0,0,.28)');
-  // dark opening
-  g.fillStyle = '#120b08';
-  g.beginPath(); g.moveTo(ax - 22, ay - 2); g.lineTo(ax - 22, ay - 40); g.quadraticCurveTo(ax, ay - 66, ax + 22, ay - 40); g.lineTo(ax + 22, ay - 2); g.closePath(); g.fill();
-  // stairs going down
-  g.fillStyle = '#3a2c22';
-  for (let i = 0; i < 4; i++) g.fillRect(ax - 18 + i * 2, ay - 8 - i * 7, 36 - i * 4, 3);
-  // arch stones
-  g.lineWidth = 12; g.lineCap = 'round'; g.strokeStyle = stone;
-  g.beginPath(); g.moveTo(ax - 28, ay); g.lineTo(ax - 28, ay - 42); g.quadraticCurveTo(ax, ay - 76, ax + 28, ay - 42); g.lineTo(ax + 28, ay); g.stroke();
-  g.lineWidth = 4; g.strokeStyle = side;
-  g.beginPath(); g.moveTo(ax + 32, ay); g.lineTo(ax + 32, ay - 40); g.stroke();
-  g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1.5;
-  for (const y of [-14, -28]) { g.beginPath(); g.moveTo(ax - 34, ay + y); g.lineTo(ax - 22, ay + y); g.moveTo(ax + 22, ay + y); g.lineTo(ax + 34, ay + y); g.stroke(); }
-  // moss / weed tufts
-  for (const [x, y, r] of [[-30, -44, 7], [-20, -60, 6], [8, -66, 7], [26, -50, 6], [30, -6, 5], [-32, -4, 5]]) ell(g, ax + x, ay + y, r, r * 0.7, moss);
-  // a glint of something waiting in the dark
-  ell(g, ax - 4, ay - 30, 2.2, 2.2, coast ? '#9ff0ff' : '#ffe27a'); ell(g, ax + 4, ay - 30, 2.2, 2.2, coast ? '#9ff0ff' : '#ffe27a');
+  const [s1, s2, s3] = coast ? ['#d6ccb4', '#a89c84', '#7a7060'] : ['#8e9288', '#6a6e66', '#44473f'];
+  const moss = coast ? ['#4f9a94', '#7fc4b8'] : ['#3f6a24', '#6a9438'];
+  const glowC = coast ? '120,230,255' : '255,170,80';
+  const sh = g.createRadialGradient(ax + 4, ay, 0, ax + 4, ay, 52);
+  sh.addColorStop(0, 'rgba(0,0,0,.5)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = sh; g.beginPath(); g.ellipse(ax + 4, ay, 52, 15, 0, 0, 7); g.fill();
+  // the dark mouth with a faint glow rising from below
+  const mouth = () => { g.beginPath(); g.moveTo(ax - 24, ay - 2); g.lineTo(ax - 24, ay - 46); g.quadraticCurveTo(ax, ay - 76, ax + 24, ay - 46); g.lineTo(ax + 24, ay - 2); g.closePath(); };
+  mouth(); g.fillStyle = '#07040a'; g.fill();
+  g.save(); mouth(); g.clip();
+  const mg = g.createRadialGradient(ax, ay - 4, 2, ax, ay - 4, 40);
+  mg.addColorStop(0, `rgba(${glowC},.55)`); mg.addColorStop(1, `rgba(${glowC},0)`);
+  g.fillStyle = mg; g.fillRect(ax - 30, ay - 80, 60, 80);
+  // steps going down, lit from the bottom
+  for (let i = 0; i < 6; i++) {
+    const y = ay - 4 - i * 6, inset = i * 2.4;
+    g.fillStyle = `rgba(${glowC},${0.28 - i * 0.04})`; g.fillRect(ax - 22 + inset, y - 2, 44 - inset * 2, 2);
+    g.fillStyle = `rgba(40,30,30,${0.9 - i * 0.12})`; g.fillRect(ax - 22 + inset, y, 44 - inset * 2, 3.5);
+  }
+  g.restore();
+  // pillars and arch made of individual blocks
+  const block = (x: number, y: number, bw: number, bh: number) => {
+    const bg = g.createLinearGradient(x, y, x + bw, y + bh); bg.addColorStop(0, s1); bg.addColorStop(1, s2);
+    g.fillStyle = s3; g.beginPath(); g.roundRect(x, y, bw, bh, 2); g.fill();
+    g.fillStyle = bg; g.beginPath(); g.roundRect(x + 0.6, y + 0.6, bw - 1.6, bh - 1.8, 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x + 1.5, y + 1.2, bw - 4, 1.4);
+  };
+  for (let i = 0; i < 5; i++) { block(ax - 36, ay - 10 - i * 9.5, 13, 10); block(ax + 23, ay - 10 - i * 9.5, 13, 10); }
+  // pillar side faces in shadow
+  g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(ax + 33, ay - 56, 3, 56);
+  // voussoirs along the arch
+  const N = 9;
+  for (let i = 0; i < N; i++) {
+    const t0 = Math.PI + (i / N) * Math.PI, t1 = Math.PI + ((i + 1) / N) * Math.PI;
+    const R1 = 30, R2 = 42, cy = ay - 50;
+    const p = (t: number, r: number) => ({ x: ax + Math.cos(t) * r, y: cy + Math.sin(t) * r * 0.9 });
+    const a1 = p(t0 + 0.02, R1), a2 = p(t1 - 0.02, R1), b2 = p(t1 - 0.02, R2), b1 = p(t0 + 0.02, R2);
+    const vg = g.createLinearGradient(a1.x, a1.y, b2.x, b2.y); vg.addColorStop(0, s2); vg.addColorStop(1, s1);
+    g.fillStyle = s3; g.beginPath(); g.moveTo(a1.x, a1.y + 1); g.lineTo(a2.x, a2.y + 1); g.lineTo(b2.x, b2.y + 1); g.lineTo(b1.x, b1.y + 1); g.closePath(); g.fill();
+    g.fillStyle = vg; g.beginPath(); g.moveTo(a1.x, a1.y); g.lineTo(a2.x, a2.y); g.lineTo(b2.x, b2.y); g.lineTo(b1.x, b1.y); g.closePath(); g.fill();
+  }
+  // keystone with a carved beast-eye rune that glows
+  const kx = ax, ky = ay - 50 - 37;
+  g.fillStyle = s3; g.beginPath(); g.moveTo(kx - 7, ky - 6); g.lineTo(kx + 7, ky - 6); g.lineTo(kx + 5, ky + 9); g.lineTo(kx - 5, ky + 9); g.closePath(); g.fill();
+  g.fillStyle = s1; g.beginPath(); g.moveTo(kx - 6, ky - 5); g.lineTo(kx + 6, ky - 5); g.lineTo(kx + 4.2, ky + 8); g.lineTo(kx - 4.2, ky + 8); g.closePath(); g.fill();
+  const rg = g.createRadialGradient(kx, ky + 1.5, 0, kx, ky + 1.5, 9); rg.addColorStop(0, `rgba(${glowC},.9)`); rg.addColorStop(1, `rgba(${glowC},0)`);
+  g.fillStyle = rg; g.fillRect(kx - 10, ky - 8, 20, 20);
+  g.fillStyle = coast ? '#d8fbff' : '#ffe2a0'; g.beginPath(); g.ellipse(kx, ky + 1.5, 3, 1.6, 0, 0, 7); g.fill();
+  g.fillStyle = '#1a0e06'; g.beginPath(); g.ellipse(kx, ky + 1.5, 0.9, 1.5, 0, 0, 7); g.fill();
+  // cracks, moss and hanging vines
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1;
+  for (const [x1, y1, x2, y2] of [[-33, -40, -28, -30], [26, -24, 31, -16], [-8, -82, -3, -74]]) { g.beginPath(); g.moveTo(ax + x1, ay + y1); g.lineTo(ax + (x1 + x2) / 2 + 2, ay + (y1 + y2) / 2); g.lineTo(ax + x2, ay + y2); g.stroke(); }
+  let sd = coast ? 7 : 3; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (const [x, y, rad] of [[-34, -54, 6], [-24, -72, 5], [-12, -86, 5], [14, -84, 6], [28, -66, 5], [34, -8, 5], [-36, -6, 6], [36, -48, 4]]) {
+    for (let i = 0; i < 5; i++) ell(g, ax + x + (r() - 0.5) * rad * 1.4, ay + y + (r() - 0.5) * rad * 0.8, rad * (0.4 + r() * 0.5), rad * (0.3 + r() * 0.3), moss[i % 2]);
+  }
+  g.strokeStyle = moss[0]; g.lineWidth = 1.4; g.lineCap = 'round';
+  for (const [x, len] of [[-20, 18], [-10, 12], [12, 16], [20, 10]]) { const y0 = ay - 50 - Math.sqrt(Math.max(0, 900 - x * x)) * 0.9 - 2; g.beginPath(); g.moveTo(ax + x, y0); g.quadraticCurveTo(ax + x + 2, y0 + len / 2, ax + x - 1, y0 + len); g.stroke(); }
   return { canvas: cv, ax, ay };
 }
 
+/** A carved standing stone with a glowing rune, used for fast travel. */
 export function waystoneProp(): Prop {
-  const w = 60, h = 92, ax = 30, ay = 84;
+  const w = 80, h = 116, ax = 40, ay = 106;
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const g = cv.getContext('2d')!;
-  ell(g, ax, ay, 22, 8, 'rgba(0,0,0,.25)');
-  ell(g, ax, ay - 2, 20, 8, '#8a8f96');
-  g.fillStyle = '#9aa3ad';
-  g.beginPath(); g.moveTo(ax - 13, ay - 4); g.lineTo(ax - 10, ay - 58); g.lineTo(ax, ay - 70); g.lineTo(ax + 10, ay - 58); g.lineTo(ax + 13, ay - 4); g.closePath(); g.fill();
-  g.fillStyle = '#7b848e';
-  g.beginPath(); g.moveTo(ax + 2, ay - 4); g.lineTo(ax + 2, ay - 66); g.lineTo(ax + 10, ay - 58); g.lineTo(ax + 13, ay - 4); g.closePath(); g.fill();
-  const grad = g.createRadialGradient(ax - 2, ay - 38, 1, ax - 2, ay - 38, 18);
-  grad.addColorStop(0, 'rgba(120,230,255,.9)'); grad.addColorStop(1, 'rgba(120,230,255,0)');
-  g.fillStyle = grad; g.fillRect(ax - 22, ay - 58, 40, 40);
-  g.strokeStyle = '#d8fbff'; g.lineWidth = 2.5; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(ax - 2, ay - 48); g.lineTo(ax - 2, ay - 28); g.moveTo(ax - 8, ay - 42); g.lineTo(ax - 2, ay - 36); g.lineTo(ax + 4, ay - 42); g.stroke();
+  // soft blue light pooled on the ground
+  const pool = g.createRadialGradient(ax, ay - 2, 0, ax, ay - 2, 38);
+  pool.addColorStop(0, 'rgba(110,220,255,.35)'); pool.addColorStop(1, 'rgba(110,220,255,0)');
+  g.fillStyle = pool; g.beginPath(); g.ellipse(ax, ay - 2, 38, 13, 0, 0, 7); g.fill();
+  // stepped stone base
+  ell(g, ax, ay + 1, 26, 9, 'rgba(0,0,0,.4)');
+  ell(g, ax, ay - 1, 24, 8.5, '#4c4e52'); ell(g, ax, ay - 4, 23, 8, '#7a7f86');
+  ell(g, ax, ay - 6, 17, 6, '#5a5e64'); ell(g, ax, ay - 8.5, 16, 5.6, '#8c929a');
+  // the monolith: lit left face, shaded right face, chipped edges
+  const lf = g.createLinearGradient(ax - 14, 0, ax, 0); lf.addColorStop(0, '#9aa3ad'); lf.addColorStop(1, '#7d868f');
+  g.fillStyle = lf;
+  g.beginPath(); g.moveTo(ax - 13, ay - 9); g.lineTo(ax - 11, ay - 64); g.lineTo(ax - 5, ay - 78); g.lineTo(ax + 1, ay - 84); g.lineTo(ax + 1, ay - 9); g.closePath(); g.fill();
+  const rf = g.createLinearGradient(ax, 0, ax + 14, 0); rf.addColorStop(0, '#5e666f'); rf.addColorStop(1, '#3e444b');
+  g.fillStyle = rf;
+  g.beginPath(); g.moveTo(ax + 1, ay - 9); g.lineTo(ax + 1, ay - 84); g.lineTo(ax + 8, ay - 74); g.lineTo(ax + 12, ay - 62); g.lineTo(ax + 13, ay - 9); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 1;
+  for (const [x1, y1, x2, y2] of [[-10, -40, -6, -34], [6, -56, 10, -50], [-4, -22, -8, -16]]) { g.beginPath(); g.moveTo(ax + x1, ay + y1); g.lineTo(ax + x2, ay + y2); g.stroke(); }
+  // glowing rune carved down the face
+  const halo = g.createRadialGradient(ax - 5, ay - 46, 1, ax - 5, ay - 46, 24);
+  halo.addColorStop(0, 'rgba(140,235,255,.85)'); halo.addColorStop(1, 'rgba(140,235,255,0)');
+  g.fillStyle = halo; g.fillRect(ax - 30, ay - 72, 50, 52);
+  g.strokeStyle = '#e6fdff'; g.lineWidth = 2.2; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(ax - 5, ay - 64); g.lineTo(ax - 5, ay - 28);
+  g.moveTo(ax - 11, ay - 56); g.lineTo(ax - 5, ay - 50); g.lineTo(ax + 1, ay - 56);
+  g.moveTo(ax - 10, ay - 38); g.lineTo(ax - 5, ay - 43); g.lineTo(ax, ay - 38);
+  g.stroke();
+  g.fillStyle = '#e6fdff'; g.beginPath(); g.arc(ax - 5, ay - 68, 1.8, 0, 7); g.fill();
+  // floating motes of light
+  for (const [x, y, rr] of [[-18, -70, 1.4], [16, -80, 1.2], [-14, -92, 1], [20, -50, 1.3], [-22, -36, 1]]) {
+    const m = g.createRadialGradient(ax + x, ay + y, 0, ax + x, ay + y, rr * 4); m.addColorStop(0, 'rgba(200,250,255,.95)'); m.addColorStop(1, 'rgba(200,250,255,0)');
+    g.fillStyle = m; g.fillRect(ax + x - rr * 4, ay + y - rr * 4, rr * 8, rr * 8);
+  }
+  // moss creeping up the base
+  for (const [x, y, r2] of [[-12, -12, 4], [10, -11, 3.5], [-6, -16, 3]]) { ell(g, ax + x, ay + y, r2, r2 * 0.55, '#3f6a24'); ell(g, ax + x - 0.8, ay + y - 0.8, r2 * 0.6, r2 * 0.3, '#6a9438'); }
   return { canvas: cv, ax, ay };
 }

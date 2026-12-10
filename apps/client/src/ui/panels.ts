@@ -2,6 +2,7 @@ import { CLASSES, ELEMENT_INFO, ITEMS, PASSIVES, RARITY_INFO, SKILLS, SPECIES, S
 import { api, ApiError, type CharacterView, type CreatureView } from '../api';
 import { creatureSvg } from '../art/creatureArt';
 import { portraitSvg } from '../art/portrait';
+import { itemSvg } from '../art/itemArt';
 import { bar, chip, clear, h, svg, toast } from '../dom';
 import { store } from '../store';
 import { questPanel } from './quests';
@@ -109,7 +110,7 @@ function characterPanel(c: CharacterView) {
       h('ul', { class: 'items' }, ...(['weapon', 'armor', 'accessory'] as const).map((slot) => {
         const e = c.equipment[slot];
         const it = e ? ITEMS[e.itemId] : null;
-        return h('li', {},
+        return h('li', { class: 'has-ic' }, it ? h('span', { class: 'it-ic' }, svg(itemSvg(e!.itemId))) : h('span', { class: 'it-ic empty' }),
           h('div', {}, h('b', {}, it ? it.name : `No ${slot}`), h('small', {}, it ? statLine(it.stats) : 'Equip one from your bag.')),
           it ? h('button', { class: 'btn small dark', onclick: () => run(api.unequip(slot)) }, 'Remove') : '');
       }))),
@@ -221,7 +222,7 @@ function bagPanel(c: CharacterView) {
       const btn = it.slot
         ? h('button', { class: 'btn small', onclick: () => run(api.equip(instanceId), `Equipped ${it.name}`) }, 'Equip')
         : it.use && !it.use.captureMult ? h('button', { class: 'btn small', onclick: () => useItem(id, c) }, 'Use') : '';
-      return h('li', {}, h('div', {}, h('b', {}, it.name), ' ', h('span', { class: 'muted num' }, `×${qty}`), h('small', {}, it.desc + (it.stats ? ` (${statLine(it.stats)})` : ''))), btn);
+      return h('li', { class: 'has-ic' }, h('span', { class: 'it-ic' }, svg(itemSvg(id))), h('div', {}, h('b', {}, it.name), ' ', h('span', { class: 'muted num' }, `×${qty}`), h('small', {}, it.desc + (it.stats ? ` (${statLine(it.stats)})` : ''))), btn);
     })),
     rows.length ? null : h('p', { class: 'muted' }, 'Your bag is empty.'),
   ];

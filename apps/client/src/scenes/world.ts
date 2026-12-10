@@ -121,11 +121,11 @@ export class WorldScene extends Phaser.Scene {
         else if (t === 'D') {
           place(`gate-${m.theme}`, gateProp(m.theme === 'coast'), c.x, c.y + 4);
           const gate = m.npcs.find((n) => n.role === 'dungeon');
-          if (gate) this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 80, `⛰ ${gate.name}`, nameStyle('#ffb86a', 12)).setOrigin(0.5, 1).setDepth(200000)] });
+          if (gate) this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 100, `⛰ ${gate.name}`, nameStyle('#ffb86a', 12)).setOrigin(0.5, 1).setDepth(200000)] });
         }
         else if (t === 'O') {
           place('waystone', waystoneProp(), c.x, c.y + 4);
-          if (m.waystone) this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 74, m.waystone.name, nameStyle('#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+          if (m.waystone) this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 96, m.waystone.name, nameStyle('#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
         }
       }
     }

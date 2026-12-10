@@ -4,6 +4,7 @@ import {
 } from '@wildbond/shared';
 import { api, ApiError, type CharacterView } from '../api';
 import { creatureSvg } from '../art/creatureArt';
+import { itemSvg } from '../art/itemArt';
 import { chip, h, svg, toast } from '../dom';
 import { store } from '../store';
 import { closeModal, modal } from './panels';
@@ -35,7 +36,7 @@ function buyList(shopId: string, c: CharacterView, redraw: () => void) {
     const it = ITEMS[id];
     const gold = c.wallet.gold ?? 0;
     const qtys = it.stackable ? [1, 5] : [1];
-    return h('li', {},
+    return h('li', { class: 'has-ic' }, h('span', { class: 'it-ic' }, svg(itemSvg(id))),
       h('div', {}, h('b', {}, it.name), ' ', rarity(it), ' ', h('span', { class: 'muted num' }, `owned ${c.counts[id] ?? 0}`),
         h('small', {}, it.desc + (it.stats ? ` (${statLine(it.stats)})` : ''))),
       h('div', { class: 'buyrow' }, h('span', { class: 'price num' }, `🪙 ${it.price}`),
@@ -49,7 +50,7 @@ function sellList(shopId: string, c: CharacterView, redraw: () => void) {
   for (const r of c.inventory) counts.set(r.itemId, (counts.get(r.itemId) ?? 0) + r.qty);
   const rows = [...counts].filter(([id]) => sellPrice(id) > 0);
   if (!rows.length) return h('p', { class: 'muted' }, 'Nothing to sell.');
-  return h('ul', { class: 'items' }, ...rows.map(([id, n]) => h('li', {},
+  return h('ul', { class: 'items' }, ...rows.map(([id, n]) => h('li', { class: 'has-ic' }, h('span', { class: 'it-ic' }, svg(itemSvg(id))),
     h('div', {}, h('b', {}, ITEMS[id].name), ' ', h('span', { class: 'muted num' }, `×${n}`), h('small', {}, `${sellPrice(id)} gold each`)),
     h('div', { class: 'buyrow' },
       h('button', { class: 'btn small dark', onclick: () => act(api.sell(shopId, id, 1), redraw) }, 'Sell 1'),
@@ -101,7 +102,7 @@ function enhanceList(c: CharacterView, redraw: () => void) {
       const max = lv >= MAX_ENHANCE;
       const cost = enhanceCost(lv);
       const can = !max && stones >= cost.stones && (c.wallet.gold ?? 0) >= cost.gold;
-      return h('li', {},
+      return h('li', { class: 'has-ic' }, h('span', { class: 'it-ic' }, svg(itemSvg(g.itemId))),
         h('div', {}, h('b', {}, `${it.name}${lv ? ` +${lv}` : ''}`), g.worn ? h('span', { class: 'muted' }, ` (worn)`) : null,
           h('small', {}, statLine(it.stats, 1 + lv * 0.1) + (max ? '' : `  →  ${statLine(it.stats, 1 + (lv + 1) * 0.1)}`)),
           max ? h('small', {}, 'Fully enhanced.') : h('small', { class: 'needs' },
