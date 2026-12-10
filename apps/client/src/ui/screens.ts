@@ -2,7 +2,7 @@ import { CLASSES, ELEMENT_INFO, HEROES, SPECIES, STARTERS, PASSIVES, type Appear
 import { api, ApiError } from '../api';
 import { creatureSvg } from '../art/creatureArt';
 import { chibiSvg, playerChibi } from '../art/chibi';
-import { heroBody } from '../art/heroArt';
+import { heroCard } from '../art/heroArt';
 import { chip, clear, h, svg } from '../dom';
 
 function titleArt() {
@@ -60,7 +60,7 @@ export function authScreen(root: HTMLElement): Promise<void> {
 
 /** Full-body art for a hero: their painting, or a drawn figure in their colours until it exists. */
 function heroFigure(hd: HeroDef): Element {
-  const url = heroBody(hd.id);
+  const url = heroCard(hd.id);
   if (url) return h('img', { src: url, alt: '', draggable: 'false' });
   return svg(chibiSvg(playerChibi(hd.look, hd.classId), 'down', 0, 2));
 }
