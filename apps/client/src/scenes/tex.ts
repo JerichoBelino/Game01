@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Appearance } from '@wildbond/shared';
+import { CYCLE, strideFrame } from './stride';
 import { creatureSvg, svgDataUrl } from '../art/creatureArt';
 import { NPC_LOOKS, paintPerson, playerLook } from '../art/tiles';
 import { chibiSvg, NPC_CHIBI, type ChibiLook, type Facing } from '../art/chibi';
@@ -59,8 +60,11 @@ function loadImg(url: string) {
   if (!loaded.has(url)) loaded.set(url, new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = url; }));
   return loaded.get(url)!;
 }
-/** Draws a painted figure into a sprite texture: mirrored for left, lifted a little for the mid-step frame. */
-function paintedFrame(scene: Phaser.Scene, key: string, im: HTMLImageElement, mirror: boolean, frame: number) {
+/**
+ * Draws a painted figure into a sprite texture, mirrored for left. Frame 0 stands; `w1..w8` walk and
+ * `r1..r8` run (see stride.ts). Frame 1 is kept as an alias of a mid-stride walk frame.
+ */
+function paintedFrame(scene: Phaser.Scene, key: string, im: HTMLImageElement, mirror: boolean, frame: number | string) {
   if (scene.textures.exists(key)) return;
   const cv = document.createElement('canvas');
   cv.width = 160; cv.height = 240;
@@ -69,12 +73,29 @@ function paintedFrame(scene: Phaser.Scene, key: string, im: HTMLImageElement, mi
   const sh = g.createRadialGradient(80, 229, 0, 80, 229, 34);
   sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = sh; g.beginPath(); g.ellipse(80, 229, 34, 9, 0, 0, Math.PI * 2); g.fill();
-  const lift = frame ? 4 : 0;
   if (mirror) { g.translate(160, 0); g.scale(-1, 1); }
-  // mid-step: a slight lean and squash so walking reads without separate leg frames
-  if (frame) { g.translate(80, 228); g.rotate((mirror ? -1 : 1) * 0.03); g.scale(1.02, 0.98); g.translate(-80, -228); }
-  g.drawImage(im, 0, -lift);
+  const f = frame === 1 ? 'w3' : frame;
+  if (typeof f === 'string') g.drawImage(strideFrame(im, Number(f.slice(1)), f[0] === 'r'), 0, 0);
+  else g.drawImage(im, 0, 0);
   scene.textures.addCanvas(key, cv);
+}
+const WALK_FRAMES = Array.from({ length: CYCLE }, (_, i) => [`w${i + 1}`, `r${i + 1}`]).flat();
+
+/**
+ * Texture key for a figure part-way through its stride. `phase` counts footfalls (one per tile, so
+ * 0.5 = halfway across a tile). Painted figures use the walk/run cycle; drawn ones alternate 0 and 1.
+ */
+export function strideKey(scene: Phaser.Scene, prefix: string, dir: string, phase: number, run = false) {
+  const i = Math.floor((((phase / 2) % 1) + 1) % 1 * CYCLE) + 1;
+  const k = `${prefix}-${dir}-${run ? 'r' : 'w'}${i}`;
+  if (scene.textures.exists(k)) return k;
+  const p = ((phase % 1) + 1) % 1;
+  return `${prefix}-${dir}-${p > 0.15 && p < 0.75 ? 1 : 0}`;
+}
+/** True when the frame at this phase is a footfall (for dust). */
+export function isFootfall(prev: number, next: number) {
+  // footfalls land at phases 0.5, 1.5, 2.5 … (legs fully apart, half-way across each tile)
+  return Math.floor(prev - 0.5) !== Math.floor(next - 0.5);
 }
 export const hasPaintedClass = (gear: string) => !!PEOPLE[`class-${gear}-front`];
 
@@ -85,7 +106,9 @@ export async function chibiTextures(scene: Phaser.Scene, prefix: string, look: C
     const back = look.hero && PEOPLE[`hero-${look.hero}`] ? PEOPLE[`hero-${look.hero}-back`] : PEOPLE[`class-${look.gear}-back`];
     const [fi, bi] = await Promise.all([loadImg(front), back ? loadImg(back) : Promise.resolve(null)]);
     if (fi) {
-      for (const d of dirs) for (const f of frames) {
+      // a moving figure also gets the full walk and run cycles
+      const all: (number | string)[] = frames.includes(1) ? [...frames, ...WALK_FRAMES] : frames;
+      for (const d of dirs) for (const f of all) {
         const im = d === 'up' && bi ? bi : fi;
         paintedFrame(scene, `${prefix}-${d}-${f}`, im, d === 'left', f);
       }

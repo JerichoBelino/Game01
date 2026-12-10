@@ -3,9 +3,9 @@ import Phaser from 'phaser';
 import type { IsoWorld } from '../art/isoWorld';
 import { playerChibi } from '../art/chibi';
 import { net, type Presence } from '../net';
-import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures } from './tex';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, strideKey } from './tex';
 
-interface Sprite { p: Presence; img: Phaser.GameObjects.Image; name: Phaser.GameObjects.Text; title: Phaser.GameObjects.Text; fight: Phaser.GameObjects.Text; prefix: string }
+interface Sprite { p: Presence; img: Phaser.GameObjects.Image; name: Phaser.GameObjects.Text; title: Phaser.GameObjects.Text; fight: Phaser.GameObjects.Text; prefix: string; phase?: number; idle?: number }
 const style = (color: string, size = 13): Phaser.Types.GameObjects.Text.TextStyle =>
   ({ fontFamily: 'Nunito', fontSize: `${size}px`, fontStyle: '800', color, stroke: '#140b05', strokeThickness: 4 });
 
@@ -82,10 +82,16 @@ export class OtherPlayers {
     const far = Math.abs(prev.x - p.x) + Math.abs(prev.y - p.y) > 1;
     this.scene.tweens.killTweensOf(s.img);
     if (far) { s.img.setPosition(to.x, to.y + 2).setDepth(to.y).setTexture(`${s.prefix}-${p.facing}-0`); return; }
+    clearTimeout(s.idle);
+    const start = s.phase ?? 0;
     this.scene.tweens.add({
       targets: s.img, x: to.x, y: to.y + 2, duration: 180,
-      onUpdate: (tw) => s.img.setDepth(s.img.y - 1).setTexture(`${s.prefix}-${p.facing}-${tw.progress > 0.15 && tw.progress < 0.75 ? 1 : 0}`),
-      onComplete: () => s.img.setTexture(`${s.prefix}-${p.facing}-0`),
+      onUpdate: (tw) => s.img.setDepth(s.img.y - 1).setTexture(strideKey(this.scene, s.prefix, p.facing, start + tw.progress)),
+      onComplete: () => {
+        s.phase = start + 1;
+        // stand once they stop: the next step usually arrives within a moment
+        s.idle = window.setTimeout(() => { if (s.img.active) { s.img.setTexture(`${s.prefix}-${s.p.facing}-0`); s.phase = 0; } }, 260);
+      },
     });
   }
 

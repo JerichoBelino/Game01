@@ -5,7 +5,7 @@ import { buildIsoWorld, houseProp, palmProp, signProp, treeProp, TW, waystonePro
 import { h, toast } from '../dom';
 import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen } from '../ui/panels';
-import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, npcChibi } from './tex';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, isFootfall, npcChibi, strideKey } from './tex';
 import { NPC_CHIBI, playerChibi } from '../art/chibi';
 import { BOSS_CORE, npcQuestMark } from '@wildbond/shared';
 import { announceQuests, QuestTracker, questOfferModal, travelModal } from '../ui/quests';
@@ -87,6 +87,9 @@ export class WorldScene extends Phaser.Scene {
   private py = 0;
   private facing: Dir = 'down';
   private moving = false;
+  /** footfalls taken so far: drives the walk cycle so consecutive steps flow into each other */
+  private stridePhase = 0;
+  private idleTimer = 0;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private overlay!: WorldOverlay;
   private lookKey = '';
@@ -187,7 +190,7 @@ export class WorldScene extends Phaser.Scene {
 
     const kb = this.input.keyboard!;
     kb.removeAllKeys(true);
-    this.keys = kb.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D,SPACE,ENTER,E') as Record<string, Phaser.Input.Keyboard.Key>;
+    this.keys = kb.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D,SPACE,ENTER,E,SHIFT') as Record<string, Phaser.Input.Keyboard.Key>;
     kb.removeCapture('W,A,S,D,E,SPACE,ENTER');
     const act = () => this.action();
     this.keys.SPACE.on('down', act);
@@ -471,21 +474,35 @@ export class WorldScene extends Phaser.Scene {
 
   private async step(dir: Dir) {
     this.moving = true;
+    clearTimeout(this.idleTimer);
+    const turned = dir !== this.facing;
     this.facing = dir;
-    this.player.setTexture(this.frameKey(dir, 0));
     const [dx, dy] = DIRS[dir];
     const nx = this.px + dx, ny = this.py + dy;
     if (this.solid(nx, ny)) {
       // just turn; no server call needed to face a wall
+      this.player.setTexture(this.frameKey(dir, 0));
       setTimeout(() => (this.moving = false), 90);
       return;
     }
+    if (turned) this.player.setTexture(strideKey(this, this.plPrefix, dir, this.stridePhase));
+    // run with Shift, or along a long click-to-walk route
+    const run = this.keys.SHIFT?.isDown || this.route.length >= 4;
+    const start = this.stridePhase;
+    let last = start;
     const tween = Promise.race([
-      new Promise<void>((res) => { const to = this.iso.center(nx, ny); this.tweens.add({ targets: this.player, x: to.x, y: to.y + 2, duration: 170,
-        onUpdate: (tw) => { this.player.setDepth(this.player.y - 1).setTexture(this.frameKey(dir, tw.progress > 0.15 && tw.progress < 0.75 ? 1 : 0)); },
-        onComplete: () => { this.player.setTexture(this.frameKey(dir, 0)); res(); } }); }),
-      new Promise<void>((res) => setTimeout(res, 300)),
+      new Promise<void>((res) => { const to = this.iso.center(nx, ny); this.tweens.add({ targets: this.player, x: to.x, y: to.y + 2, duration: run ? 120 : 190,
+        onUpdate: (tw) => {
+          const ph = start + tw.progress;
+          if (isFootfall(last, ph)) this.dust(run);
+          last = ph;
+          this.player.setDepth(this.player.y - 1).setTexture(strideKey(this, this.plPrefix, dir, ph, run));
+        },
+        onComplete: () => { this.stridePhase = start + 1; res(); } }); }),
+      new Promise<void>((res) => setTimeout(res, 320)),
     ]);
+    // settle into the standing pose only if no further step follows straight away
+    void tween.then(() => { this.idleTimer = window.setTimeout(() => { if (!this.moving && this.player.active) { this.player.setTexture(this.frameKey(this.facing, 0)); this.stridePhase = 0; } }, 140); });
     try {
       const [r] = await Promise.all([api.step(dir), tween]);
       this.px = r.x;
@@ -504,6 +521,15 @@ export class WorldScene extends Phaser.Scene {
       await this.recover(e);
     }
     this.moving = false;
+  }
+
+  /** A small puff of dust where a foot lands (footsteps get small feedback only, no shake). */
+  private dust(run: boolean) {
+    const p = this.player;
+    for (let i = 0; i < (run ? 3 : 2); i++) {
+      const d = this.add.ellipse(p.x + (Math.random() - 0.5) * 14, p.y - 1, 7, 3, 0xd9c9a0, run ? 0.5 : 0.35).setDepth(p.depth - 0.5);
+      this.tweens.add({ targets: d, scaleX: 2.4, scaleY: 2, y: d.y - 4, alpha: 0, duration: 320 + i * 60, ease: 'Quad.out', onComplete: () => d.destroy() });
+    }
   }
 
   /** On any error, trust the server: re-read position, or join the battle we are already in. */
