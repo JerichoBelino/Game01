@@ -10,6 +10,7 @@ import { playerChibi } from '../art/chibi';
 import { leaveDungeon, nextStage } from '../ui/live';
 import { loadBackdrop, paintArena, GRID_D, makeIso, type ArenaTheme, type Iso } from './arena';
 import { auraFx, ensureFxTextures, healFx, impactFx, puffFx } from './fx';
+import { installFx, ShockFX } from './shaders';
 
 interface View {
   f: Fighter;
@@ -38,6 +39,12 @@ export class BattleScene extends Phaser.Scene {
   private resolving = false;
   private iso!: Iso;
   private cur: { actor: string; skill?: Skill } | null = null;
+  // impact feel (see feel()): decaying trauma drives the shake; only the newest hit-stop restores time
+  private trauma = 0;
+  private shakeT = 0;
+  private stopId = 0;
+  private shock: ShockFX | null = null;
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor() { super('battle'); }
 
@@ -50,6 +57,14 @@ export class BattleScene extends Phaser.Scene {
     const stage = this.game.canvas.parentElement!;
     ensureFxTextures(this);
     this.bg = this.add.image(0, 0, '__DEFAULT').setOrigin(0).setDepth(-10);
+    // dev only: lets the browser console poke the scene (e.g. __battle.feel('large', 500, 300))
+    if (import.meta.env.DEV) (window as unknown as { __battle?: BattleScene }).__battle = this;
+    this.trauma = 0;
+    this.shock = null;
+    if (installFx(this.game) && !this.calm) {
+      this.cameras.main.setPostPipeline(ShockFX);
+      this.shock = this.cameras.main.getPostPipeline(ShockFX) as ShockFX;
+    }
     this.turnTag = h('div', { class: 'turn-tag' });
     stage.append(this.turnTag);
     this.ui = new CommandBar(stage, this);
@@ -240,6 +255,46 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** Real-time pacing (not the frame clock), so a throttled background tab still plays rounds. */
+  /**
+   * Hit feedback in three tiers (game-feel): small = a light shake; medium = shake, a 50 ms freeze and a
+   * small ripple; large = a big shake, a 110 ms freeze, a strong ripple with a colour split and a zoom punch.
+   * Shake and freeze run in real time so neither can stick.
+   */
+  private feel(tier: 'small' | 'medium' | 'large', x: number, y: number) {
+    const k = this.calm ? 0.3 : 1;
+    this.trauma = Math.min(1, this.trauma + { small: 0.18, medium: 0.4, large: 0.8 }[tier] * k);
+    if (tier === 'small') return;
+    this.shock?.fire(x, y, tier === 'large' ? 1 : 0.55, tier === 'large' ? 1 : 0);
+    const id = ++this.stopId;
+    this.tweens.timeScale = 0.05;
+    setTimeout(() => { if (id === this.stopId && this.sys.isActive()) this.tweens.timeScale = 1; }, tier === 'large' ? 110 : 50);
+    if (tier === 'large' && !this.calm) {
+      const cam = this.cameras.main;
+      cam.zoomTo(1.06, 70, 'Quad.easeOut', true);
+      setTimeout(() => { if (this.sys.isActive()) cam.zoomTo(1, 260, 'Back.easeOut', true); }, 130);
+    }
+  }
+
+  update(_time: number, delta: number) {
+    this.shock?.advance(delta);
+    const cam = this.cameras.main;
+    if (this.trauma > 0) {
+      this.trauma = Math.max(0, this.trauma - delta / 1000 * 1.6);
+      this.shakeT += delta / 1000 * 30;
+      const s = this.trauma * this.trauma;
+      // summed sines: smooth, never a per-frame random buzz
+      cam.setScroll(14 * s * Math.sin(this.shakeT * 1.7), 9 * s * Math.sin(this.shakeT * 2.3));
+      cam.setRotation(0.012 * s * Math.sin(this.shakeT * 1.1));
+    } else if (cam.scrollX || cam.scrollY) { cam.setScroll(0, 0); cam.setRotation(0); }
+  }
+
+  /** The actor glows in the skill's element colour as it lets the skill go (Phaser's glow shader). */
+  private glow(v: View, color: number) {
+    const fx = v.sprite.preFX?.addGlow(color, 0, 0, false, 0.1, 10);
+    if (!fx) return;
+    this.tweens.add({ targets: fx, outerStrength: 5, duration: 160, yoyo: true, hold: 120, ease: 'Sine.easeOut', onComplete: () => v.sprite.preFX?.remove(fx) });
+  }
+
   private wait(ms: number) { return new Promise<void>((r) => setTimeout(r, ms)); }
   /** Await a tween, but never longer than its duration plus a margin. */
   private tween(cfg: Phaser.Types.Tweens.TweenBuilderConfig, ms: number) {
@@ -260,6 +315,7 @@ export class BattleScene extends Phaser.Scene {
             // lunge along the iso diagonal toward the other team
             const dx = v.f.side === 'ally' ? 30 : -30, dy = v.f.side === 'ally' ? 15 : -15;
             this.tweens.add({ targets: v.box, x: v.box.x + dx, y: v.box.y + dy, duration: 120, yoyo: true, ease: 'Quad.easeOut' });
+            if (skill) this.glow(v, skill.element === 'neutral' ? 0xfff1c0 : hex(ELEMENT_INFO[skill.element].color));
             if (skill && skill.kind !== 'damage') auraFx(this, v.box.x, v.box.y, v.size, hex(ELEMENT_INFO[skill.element].color));
             else if (skill && skill.element !== 'neutral') auraFx(this, v.box.x, v.box.y, v.size * 0.6, hex(ELEMENT_INFO[skill.element].color));
           }
@@ -273,10 +329,14 @@ export class BattleScene extends Phaser.Scene {
             impactFx(this, el, v.box.x, v.box.y - v.size * 0.4, v.size);
             v.f.hp = e.hp; v.f.shield = e.shield;
             this.paint(v);
-            v.sprite.setTintFill(0xffffff);
-            setTimeout(() => v.sprite.clearTint(), 90);
-            this.tweens.add({ targets: v.sprite, x: { from: v.f.side === 'enemy' ? 10 : -10, to: 0 }, duration: 200, ease: 'Bounce.easeOut' });
-            if (e.crit || e.amount >= v.f.maxHp * 0.3) this.cameras.main.shake(180, e.crit ? 0.009 : 0.005);
+            // flash the element's colour, then white, then back
+            const flash = el === 'neutral' ? 0xffffff : hex(ELEMENT_INFO[el as keyof typeof ELEMENT_INFO]?.color ?? '#ffffff');
+            v.sprite.setTintFill(flash);
+            setTimeout(() => v.sprite.active && v.sprite.setTintFill(0xffffff), 50);
+            setTimeout(() => v.sprite.active && v.sprite.clearTint(), 110);
+            this.tweens.add({ targets: v.sprite, x: { from: v.f.side === 'enemy' ? 14 : -14, to: 0 }, duration: 220, ease: 'Back.easeOut' });
+            const hx = v.box.x, hy = v.box.y - v.size * 0.4;
+            this.feel(e.crit ? 'large' : e.amount >= v.f.maxHp * 0.3 || e.mult >= 1.4 ? 'medium' : 'small', hx, hy);
           }
           const tag = e.mult >= 1.4 ? ' Strong!' : e.mult > 0 && e.mult <= 0.7 ? ' Resisted' : '';
           this.float(e.target, `${e.amount}${e.crit ? '!' : ''}`, e.crit ? '#ffe066' : '#ffffff', e.crit);
@@ -345,7 +405,10 @@ export class BattleScene extends Phaser.Scene {
         }
         case 'faint': {
           const v = this.views.get(e.target);
-          if (v) this.tweens.add({ targets: v.sprite, alpha: 0.3, y: 8, duration: 350, onComplete: () => v.sprite.setTint(0x555555) });
+          if (v) {
+            this.tweens.add({ targets: v.sprite, alpha: 0.3, y: 8, duration: 350, onComplete: () => v.sprite.setTint(0x555555) });
+            this.feel('medium', v.box.x, v.box.y - v.size * 0.3);
+          }
           this.ui.log(`${this.names.get(e.target)} fainted!`, true);
           await this.wait(380);
           break;

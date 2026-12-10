@@ -3,7 +3,8 @@
  *  - WaterFX: moving caustic light, wave shading and sparkles over the water (reads a depth mask);
  *  - Wind: a batched pipeline whose vertex shader sways the tops of trees and palms;
  *  - RimFX: a warm light catching the hero's edge;
- *  - GradeFX: colour grade by the player's real time of day, plus a soft vignette.
+ *  - GradeFX: colour grade by the player's real time of day, plus a soft vignette;
+ *  - ShockFX: a ripple and colour split that rings out from big battle hits.
  * Everything is skipped on the Canvas renderer (no WebGL).
  */
 import Phaser from 'phaser';
@@ -174,6 +175,64 @@ export class WindPipeline extends Phaser.Renderer.WebGL.Pipelines.MultiPipeline 
   }
 }
 
+const SHOCK_FRAG = `
+#define SHADER_NAME WILDBOND_SHOCK
+precision mediump float;
+uniform sampler2D uMainSampler;
+uniform vec2 uCenter;   // where the hit landed, 0..1 (GL: y up)
+uniform float uT;       // wave progress 0..1
+uniform float uAmp;     // strength 0..1 (0 = no wave)
+uniform float uChroma;  // colour split for crits, 0..1
+uniform float uAspect;  // width / height
+varying vec2 outTexCoord;
+void main() {
+  vec2 uv = outTexCoord;
+  vec2 d = uv - uCenter;
+  d.x *= uAspect;
+  float dist = length(d);
+  vec2 dir = dist > 0.0001 ? d / dist : vec2(0.0);
+  dir.x /= uAspect;
+  float radius = uT * 0.42;
+  float ring = smoothstep(0.07, 0.0, abs(dist - radius)) * (1.0 - uT) * uAmp;
+  vec2 off = dir * ring * 0.03;
+  float ch = uChroma * 0.006 + ring * 0.004;
+  float r = texture2D(uMainSampler, uv - off + dir * ch).r;
+  vec4 c = texture2D(uMainSampler, uv - off);
+  float b = texture2D(uMainSampler, uv - off - dir * ch).b;
+  vec3 col = vec3(r, c.g, b) + ring * 0.10;
+  gl_FragColor = vec4(col, c.a);
+}`;
+
+/** A ripple of light that rings out from a big hit (and a colour split on crits). Drive it with fire(). */
+export class ShockFX extends Phaser.Renderer.WebGL.Pipelines.PostFXPipeline {
+  private t = 1;
+  private amp = 0;
+  private chroma = 0;
+  private cx = 0.5;
+  private cy = 0.5;
+  constructor(game: Phaser.Game) { super({ game, name: 'ShockFX', fragShader: SHOCK_FRAG }); }
+  /** x, y in screen pixels; strength 0..1. */
+  fire(x: number, y: number, strength: number, chroma = 0) {
+    this.cx = x / this.renderer.width;
+    this.cy = 1 - y / this.renderer.height;
+    this.t = 0;
+    this.amp = strength;
+    this.chroma = Math.max(this.chroma, chroma);
+  }
+  /** Advance by real milliseconds. */
+  advance(ms: number) {
+    if (this.t < 1) this.t = Math.min(1, this.t + ms / 480);
+    this.chroma = Math.max(0, this.chroma - ms / 260);
+  }
+  onPreRender() {
+    this.set2f('uCenter', this.cx, this.cy);
+    this.set1f('uT', this.t);
+    this.set1f('uAmp', this.t < 1 ? this.amp : 0);
+    this.set1f('uChroma', this.chroma);
+    this.set1f('uAspect', this.renderer.width / this.renderer.height);
+  }
+}
+
 /** Registers the shaders once per game. Returns false on the Canvas renderer. */
 export function installFx(game: Phaser.Game): boolean {
   const r = game.renderer;
@@ -184,6 +243,7 @@ export function installFx(game: Phaser.Game): boolean {
     p.addPostPipeline('WaterFX', WaterFX);
     p.addPostPipeline('RimFX', RimFX);
     p.addPostPipeline('GradeFX', GradeFX);
+    p.addPostPipeline('ShockFX', ShockFX);
   }
   return true;
 }
