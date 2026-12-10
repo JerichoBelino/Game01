@@ -14,14 +14,14 @@ export interface HeroDef {
 }
 
 export const HEROES: Record<string, HeroDef> = Object.fromEntries(([
-  { id: 'kael', name: 'Kael', classId: 'vanguard', blurb: 'A silver-haired knight who never lets a friend take the first hit.', look: { skin: '#f1c39a', hair: '#e8e8f0', outfit: '#2b3a6a', hairStyle: 'spiky' } },
-  { id: 'brynn', name: 'Brynn', classId: 'vanguard', blurb: 'A golden-armoured knight whose lion shield has never once broken.', look: { skin: '#f1c39a', hair: '#e8c050', outfit: '#3a5aa0', hairStyle: 'long' } },
-  { id: 'lyra', name: 'Lyra', classId: 'mystic', blurb: 'A gentle healer whose crystal staff hums with tidelight.', look: { skin: '#f6d3b3', hair: '#3ab0b0', outfit: '#e8e0d0', hairStyle: 'long' } },
-  { id: 'elio', name: 'Elio', classId: 'mystic', blurb: 'A starry-eyed young mage who reads the sky like a book.', look: { skin: '#f1c39a', hair: '#e0b050', outfit: '#3a3a8a', hairStyle: 'short' } },
-  { id: 'rin', name: 'Rin', classId: 'striker', blurb: 'Quick, quiet and deadly with a violet-edged dagger.', look: { skin: '#b07a4f', hair: '#b090e0', outfit: '#6a4aa0', hairStyle: 'long' } },
-  { id: 'jax', name: 'Jax', classId: 'striker', blurb: 'A red-haired swordsman who charges first and plans later.', look: { skin: '#d9a06e', hair: '#c83a1e', outfit: '#2a2420', hairStyle: 'spiky' } },
-  { id: 'sora', name: 'Sora', classId: 'beastcaller', blurb: 'A forest archer whose leaf-bound bow sings to wild beasts.', look: { skin: '#f1c39a', hair: '#a0642e', outfit: '#2f6a3a', hairStyle: 'long' } },
-  { id: 'mei', name: 'Mei', classId: 'beastcaller', blurb: 'A mint-haired ranger whose bond with creatures runs deep.', look: { skin: '#f6d3b3', hair: '#7ad0a8', outfit: '#c9923a', hairStyle: 'cap' } },
+  { id: 'kael', name: 'Kael', classId: 'vanguard', blurb: 'A silver-haired swordsman whose sun blade burns brightest for his friends.', look: { skin: '#f1c39a', hair: '#e8e8f0', outfit: '#b0302a', hairStyle: 'spiky' } },
+  { id: 'brynn', name: 'Brynn', classId: 'vanguard', blurb: 'A phoenix valkyrie whose winged shield rises again after every blow.', look: { skin: '#f6d3b3', hair: '#c8284a', outfit: '#ece4d4', hairStyle: 'long' } },
+  { id: 'lyra', name: 'Lyra', classId: 'mystic', blurb: 'A tide priestess who heals with ribbons of living water.', look: { skin: '#f6d3b3', hair: '#1f6a6a', outfit: '#1e2f6a', hairStyle: 'long' } },
+  { id: 'elio', name: 'Elio', classId: 'mystic', blurb: 'An elf druid whose budding staff mends what the wild breaks.', look: { skin: '#f6d3b3', hair: '#d8d4b8', outfit: '#4a7a3a', hairStyle: 'short' } },
+  { id: 'rin', name: 'Rin', classId: 'striker', blurb: 'A silent ninja with twin violet daggers and a scarf like a flame.', look: { skin: '#f1c39a', hair: '#2a1e3a', outfit: '#2a2a36', hairStyle: 'spiky' } },
+  { id: 'jax', name: 'Jax', classId: 'striker', blurb: 'A brawler whose bandaged fists crackle with lightning.', look: { skin: '#d9a06e', hair: '#1a1a22', outfit: '#2a4a8a', hairStyle: 'spiky' } },
+  { id: 'sora', name: 'Sora', classId: 'beastcaller', blurb: 'A star-armoured lancer who calls beasts down from the night sky.', look: { skin: '#f6d3b3', hair: '#2a2a5a', outfit: '#2a2238', hairStyle: 'long' } },
+  { id: 'mei', name: 'Mei', classId: 'beastcaller', blurb: 'A cheerful tinkerer whose crystal blaster charms even wild creatures.', look: { skin: '#f6d3b3', hair: '#d8502a', outfit: '#7a4a2a', hairStyle: 'cap' } },
 ] satisfies HeroDef[]).map((h) => [h.id, h]));
 
 export const HERO_IDS = Object.keys(HEROES);
