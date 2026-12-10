@@ -5,6 +5,7 @@ export * from './formulas.js';
 export * from './data/skills.js';
 export * from './data/creatures.js';
 export * from './data/classes.js';
+export * from './data/heroes.js';
 export * from './data/items.js';
 export * from './data/bosses.js';
 export * from './data/maps/index.js';

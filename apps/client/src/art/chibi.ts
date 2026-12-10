@@ -16,6 +16,8 @@ export interface ChibiLook {
   gear: Gear;
   eyes?: string;
   beard?: boolean;
+  /** a playable hero with painted art */
+  hero?: string;
 }
 
 export function shade(hex: string, amt: number) {
@@ -286,8 +288,8 @@ export function chibiSvg(l: ChibiLook, facing: Facing, frame = 0, scale = 2): st
 }
 
 /** The player's look from their saved appearance and class. */
-export function playerChibi(a: { skin: string; hair: string; outfit: string; hairStyle: string }, classId: string): ChibiLook {
-  return { skin: a.skin, hair: a.hair, outfit: a.outfit, hairStyle: a.hairStyle as HairStyle, gear: classId as Gear };
+export function playerChibi(a: { skin: string; hair: string; outfit: string; hairStyle: string; hero?: string }, classId: string): ChibiLook {
+  return { skin: a.skin, hair: a.hair, outfit: a.outfit, hairStyle: a.hairStyle as HairStyle, gear: classId as Gear, hero: a.hero };
 }
 
 /** NPCs by map letter. */

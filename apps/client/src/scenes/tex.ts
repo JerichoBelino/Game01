@@ -80,9 +80,9 @@ export const hasPaintedClass = (gear: string) => !!PEOPLE[`class-${gear}-front`]
 
 /** Chibi frames `${prefix}-${dir}-${frame}` for all four directions (frame 0 standing, 1 stepping). */
 export async function chibiTextures(scene: Phaser.Scene, prefix: string, look: ChibiLook, dirs: Facing[] = ['up', 'down', 'left', 'right'], frames = [0, 1], painted = true) {
-  const front = painted && PEOPLE[`class-${look.gear}-front`];
+  const front = painted && (PEOPLE[`hero-${look.hero}`] ?? PEOPLE[`class-${look.gear}-front`]);
   if (front) {
-    const back = PEOPLE[`class-${look.gear}-back`];
+    const back = look.hero && PEOPLE[`hero-${look.hero}`] ? PEOPLE[`hero-${look.hero}-back`] : PEOPLE[`class-${look.gear}-back`];
     const [fi, bi] = await Promise.all([loadImg(front), back ? loadImg(back) : Promise.resolve(null)]);
     if (fi) {
       for (const d of dirs) for (const f of frames) {

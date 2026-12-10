@@ -1,5 +1,6 @@
 import { CLASSES, type Appearance, type ClassId } from '@wildbond/shared';
 import { shade } from './chibi';
+import { heroFace } from './heroArt';
 
 let pid = 0;
 const O = '#160f0b';
@@ -10,6 +11,12 @@ const S = (d: string, c: string, w: number, extra = '') => `<path d="${d}" fill=
 export function portraitSvg(a: Appearance, classId: ClassId, size?: number): string {
   const cls = CLASSES[classId];
   const id = `pt${pid++}`;
+  const face = heroFace(a.hero);
+  if (face) {
+    // painted hero: their own art on a class-coloured backdrop
+    const sz = size ? ` width="${size}" height="${size}"` : '';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 130"${sz} role="img" aria-label="Character portrait"><defs><radialGradient id="${id}-bg" cx=".5" cy=".35" r=".8"><stop offset="0" stop-color="${shade(cls.color, -0.1)}"/><stop offset="1" stop-color="${shade(cls.color, -0.75)}"/></radialGradient></defs><rect width="120" height="130" fill="url(#${id}-bg)"/><image href="${face}" x="-5" y="0" width="130" height="130" preserveAspectRatio="xMidYMin slice"/></svg>`;
+  }
   const { hair, skin, outfit } = a;
   const hairD = shade(hair, -0.38), skinD = shade(skin, -0.22), outD = shade(outfit, -0.4);
   const defs = `<defs>

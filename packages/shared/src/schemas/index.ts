@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CLASS_IDS } from '../data/classes.js';
 import { STARTERS } from '../data/creatures.js';
+import { HERO_IDS, HEROES } from '../data/heroes.js';
 
 export const registerSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(200),
@@ -12,7 +13,7 @@ export const loginSchema = z.object({
 });
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
-export const appearanceSchema = z.object({ skin: hex, hair: hex, outfit: hex, hairStyle: z.enum(['short', 'long', 'spiky', 'cap']) });
+export const appearanceSchema = z.object({ skin: hex, hair: hex, outfit: hex, hairStyle: z.enum(['short', 'long', 'spiky', 'cap']), hero: z.enum(HERO_IDS as [string, ...string[]]).optional() });
 export type Appearance = z.infer<typeof appearanceSchema>;
 
 export const createCharacterSchema = z.object({
@@ -20,7 +21,7 @@ export const createCharacterSchema = z.object({
   classId: z.enum(CLASS_IDS as [string, ...string[]]),
   starter: z.enum(STARTERS as unknown as [string, ...string[]]),
   appearance: appearanceSchema,
-});
+}).refine((c) => !c.appearance.hero || HEROES[c.appearance.hero].classId === c.classId, { message: 'That hero belongs to another class', path: ['classId'] });
 
 export const stepSchema = z.object({ dir: z.enum(['up', 'down', 'left', 'right']) });
 export const travelSchema = z.object({ to: z.string().max(32) });

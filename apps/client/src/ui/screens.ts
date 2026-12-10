@@ -1,7 +1,8 @@
-import { CLASSES, ELEMENT_INFO, SPECIES, STARTERS, PASSIVES, type Appearance, type ClassId } from '@wildbond/shared';
+import { CLASSES, ELEMENT_INFO, HEROES, SPECIES, STARTERS, PASSIVES, type Appearance, type ClassId, type HeroDef } from '@wildbond/shared';
 import { api, ApiError } from '../api';
 import { creatureSvg } from '../art/creatureArt';
-import { portraitSvg } from '../art/portrait';
+import { chibiSvg, playerChibi } from '../art/chibi';
+import { heroBody } from '../art/heroArt';
 import { chip, clear, h, svg } from '../dom';
 
 function titleArt() {
@@ -57,20 +58,28 @@ export function authScreen(root: HTMLElement): Promise<void> {
   });
 }
 
-const SKINS = ['#f6d3b3', '#f1c39a', '#d9a06e', '#b07a4f', '#8a5a3a', '#5e3b26'];
-const HAIRS = ['#2b1d14', '#5a3a1a', '#a0642e', '#e0b050', '#d8d0c8', '#b8402e', '#3a4a8a', '#2f7a4a'];
-const OUTFITS = ['#3a7bd5', '#b8452e', '#2f8a4a', '#6a4aa0', '#c9923a', '#2b3045', '#1b6f73', '#a0306a'];
-const STYLES: Appearance['hairStyle'][] = ['short', 'long', 'spiky', 'cap'];
+/** Full-body art for a hero: their painting, or a drawn figure in their colours until it exists. */
+function heroFigure(hd: HeroDef): Element {
+  const url = heroBody(hd.id);
+  if (url) return h('img', { src: url, alt: '', draggable: 'false' });
+  return svg(chibiSvg(playerChibi(hd.look, hd.classId), 'down', 0, 2));
+}
 
-/** Character creation: name, class, starter, look. Resolves when the server has created it. */
+/** Character creation: pick a hero (which sets the class), name them, pick a first companion. */
 export function createScreen(root: HTMLElement): Promise<void> {
   return new Promise((done) => {
     clear(root);
-    const look: Appearance = { skin: SKINS[1], hair: HAIRS[1], outfit: OUTFITS[0], hairStyle: 'short' };
-    let classId: ClassId = 'vanguard';
+    const heroes = Object.values(HEROES);
+    let hero: HeroDef = heroes[0];
     let starter: string = STARTERS[0];
-    const portrait = h('div', { class: 'portrait', 'aria-label': 'Portrait preview' });
-    const drawPortrait = () => { clear(portrait); portrait.append(svg(portraitSvg(look, classId))); };
+    const showcase = h('div', { class: 'hero-show', 'aria-live': 'polite' });
+    const drawShowcase = () => {
+      const c = CLASSES[hero.classId];
+      clear(showcase);
+      showcase.style.setProperty('--c', c.color);
+      showcase.append(h('div', { class: 'hero-art' }, heroFigure(hero)),
+        h('div', { class: 'hero-info' }, h('b', {}, hero.name), chip(c.name, c.color), h('p', {}, hero.blurb), h('small', { class: 'muted' }, `${c.role}. ${c.desc}`)));
+    };
 
     const name = h('input', { id: 'cname', maxlength: 16, required: true, autocomplete: 'off', placeholder: '3–16 letters' });
     const err = h('p', { class: 'err', role: 'alert' });
@@ -79,26 +88,23 @@ export function createScreen(root: HTMLElement): Promise<void> {
       const btns = items.map((v) => {
         const b = render(v);
         b.setAttribute('aria-pressed', String(v === current()));
-        b.addEventListener('click', () => { set(v); btns.forEach((x, i) => x.setAttribute('aria-pressed', String(items[i] === current()))); drawPortrait(); });
+        b.addEventListener('click', () => { set(v); btns.forEach((x, i) => x.setAttribute('aria-pressed', String(items[i] === current()))); drawShowcase(); });
         return b;
       });
       return btns;
     };
 
-    const classBtns = pressGroup(Object.keys(CLASSES) as ClassId[], () => classId, (v) => (classId = v), (id) => {
-      const c = CLASSES[id];
-      return h('button', { type: 'button', class: 'opt', style: `--c:${c.color}` }, h('b', {}, c.name), h('small', {}, `${c.role}. ${c.desc}`));
+    const heroBtns = pressGroup(heroes, () => hero, (v) => (hero = v), (hd) => {
+      const c = CLASSES[hd.classId];
+      return h('button', { type: 'button', class: 'hero-card', style: `--c:${c.color}`, 'aria-label': `${hd.name}, ${c.name}` },
+        h('span', { class: 'hc-art' }, heroFigure(hd)), h('b', {}, hd.name), h('small', {}, c.name));
     });
     const starterBtns = pressGroup([...STARTERS] as string[], () => starter, (v) => (starter = v), (id) => {
       const s = SPECIES[id];
       return h('button', { type: 'button', class: 'opt starter' }, svg(creatureSvg(id)), h('b', {}, s.name),
         chip(ELEMENT_INFO[s.element].name, ELEMENT_INFO[s.element].color), h('small', {}, PASSIVES[s.passive].name + ': ' + PASSIVES[s.passive].desc));
     });
-    const swatches = (label: string, list: string[], key: 'skin' | 'hair' | 'outfit') => h('div', {},
-      h('h3', {}, label),
-      h('div', { class: 'swatches', role: 'group', 'aria-label': label },
-        ...pressGroup(list, () => look[key], (v) => (look[key] = v), (c) => h('button', { type: 'button', class: 'sw', style: `--c:${c}`, 'aria-label': `${label} ${c}` }))));
-    const styleBtns = pressGroup(STYLES, () => look.hairStyle, (v) => (look.hairStyle = v), (s) => h('button', { type: 'button', class: 'btn small dark' }, s[0].toUpperCase() + s.slice(1)));
+    const lookOf = (): Appearance => ({ ...hero.look, hero: hero.id });
 
     const go = h('button', { class: 'btn', type: 'submit' }, 'Begin your journey');
     const form = h('form', {
@@ -110,7 +116,7 @@ export function createScreen(root: HTMLElement): Promise<void> {
         if (!/^[A-Za-z][A-Za-z0-9 _-]{2,15}$/.test(n)) { err.textContent = 'Name: 3–16 characters, start with a letter.'; name.focus(); return; }
         go.toggleAttribute('disabled', true);
         try {
-          await api.createCharacter({ name: n, classId, starter, appearance: look });
+          await api.createCharacter({ name: n, classId: hero.classId as ClassId, starter, appearance: lookOf() });
           done();
         } catch (x) {
           err.textContent = x instanceof ApiError ? (x.status === 409 ? 'That name is taken. Try another.' : x.message) : 'Something went wrong.';
@@ -119,17 +125,14 @@ export function createScreen(root: HTMLElement): Promise<void> {
         }
       },
     },
-    h('h2', {}, 'Create your tamer'),
+    h('h2', {}, 'Choose your hero'),
     h('div', { class: 'create-grid' },
-      h('div', { style: 'display:grid;gap:12px;align-content:start' }, portrait, h('label', { for: 'cname' }, 'Name', name)),
+      h('div', { style: 'display:grid;gap:12px;align-content:start' }, showcase, h('label', { for: 'cname' }, 'Name', name)),
       h('div', { class: 'choices' },
-        h('section', {}, h('h3', {}, 'Class'), h('div', { class: 'opt-row' }, ...classBtns)),
-        h('section', {}, h('h3', {}, 'First companion'), h('div', { class: 'starters' }, ...starterBtns)),
-        h('section', { class: 'look-grid' },
-          swatches('Skin', SKINS, 'skin'), swatches('Hair', HAIRS, 'hair'), swatches('Outfit', OUTFITS, 'outfit'),
-          h('div', {}, h('h3', {}, 'Hair style'), h('div', { class: 'swatches' }, ...styleBtns))))),
+        h('section', {}, h('h3', {}, 'Hero'), h('div', { class: 'hero-grid', role: 'group', 'aria-label': 'Heroes' }, ...heroBtns)),
+        h('section', {}, h('h3', {}, 'First companion'), h('div', { class: 'starters' }, ...starterBtns)))),
     h('div', { style: 'display:flex;gap:12px;align-items:center;justify-content:flex-end;flex-wrap:wrap' }, err, go));
-    drawPortrait();
+    drawShowcase();
     root.append(h('main', { class: 'screen' }, form));
     name.focus();
   });
