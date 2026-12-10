@@ -107,6 +107,14 @@ export class WorldScene extends Phaser.Scene {
     if (this.textures.exists('map')) this.textures.remove('map');
     this.textures.addCanvas('map', this.iso.ground);
     this.add.image(0, 0, 'map').setOrigin(0).setDepth(-1000);
+    // light glinting on ponds and the sea: little streaks that fade in and out
+    for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) {
+      if (!'wp'.includes(m.tiles[y][x]) || Math.random() > 0.5) continue;
+      const c = this.iso.center(x, y);
+      const gl = this.add.ellipse(c.x + (Math.random() - 0.5) * TW * 0.5, c.y + (Math.random() - 0.5) * TW * 0.2, 6 + Math.random() * 8, 1.6, 0xeaffff, 0)
+        .setDepth(-999).setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({ targets: gl, alpha: { from: 0, to: 0.7 }, x: gl.x + 4, duration: 900 + Math.random() * 900, yoyo: true, repeat: -1, delay: Math.random() * 2500, hold: 200, repeatDelay: Math.random() * 1800 });
+    }
 
     // props stand on their tiles and sort by screen y, so the player walks behind and in front of them
     const place = (key: string, prop: Prop, x: number, y: number, depthY?: number) => {
@@ -324,7 +332,8 @@ export class WorldScene extends Phaser.Scene {
     const goal = currentGoal({ ...c, x: this.px, y: this.py });
     publishGoal(goal);
     const spot = goal?.spot;
-    if (!spot) { this.guideAt = null; this.guideMark.setVisible(false); this.guideRing?.setVisible(false); return; }
+    const here = spot && Math.abs(spot.x - this.px) + Math.abs(spot.y - this.py) <= 1 && !spot.npc;
+    if (!spot || here) { this.guideAt = null; this.guideMark.setVisible(false); this.guideRing?.setVisible(false); return; }
     const p = this.iso.center(spot.x, spot.y);
     this.guideAt = { x: p.x, y: p.y };
     const top = p.y - (spot.npc ? 140 : 46);

@@ -41,7 +41,7 @@ const PAL: Record<ArenaTheme, Pal> = {
   meadow: {
     void: ['#3a2716', '#0b0704'], town: ['#2a1d13', '#33241a', '#24190f', '#3d2b1c'], glow: '#ff9a3a',
     stone: ['#8c7a5c', '#7d6c50', '#9a8866', '#6f604a', '#a39274'], dirt: '#6b5638', grout: '#3a2e20', cliff: ['#4a3622', '#1e150c'],
-    grass: ['#e0a43a', '#c98a25', '#f2c25a', '#a86e1c', '#d99a30'], wall: ['#e2c58f', '#b8945c', '#7a5a34'], arch: '#24160c', trim: '#c9963c', cloth: '#a8281c', fire: '#ffb347',
+    grass: ['#8ab04a', '#6a9a3a', '#b8c45a', '#557a2a', '#c8b858'], wall: ['#e2c58f', '#b8945c', '#7a5a34'], arch: '#24160c', trim: '#c9963c', cloth: '#a8281c', fire: '#ffb347',
   },
   coast: {
     void: ['#143040', '#03090d'], town: ['#0f2a38', '#12333f', '#0b222d', '#16394a'], glow: '#7fd6ff',
@@ -169,56 +169,10 @@ export function paintArena(iso: Iso, W: number, H: number, theme: ArenaTheme): H
   path(edge);
   g.clip();
   const topG = g.createLinearGradient(at(0, D).x, at(0, 0).y, at(L, 0).x, at(L, D).y);
-  topG.addColorStop(0, shade(c.dirt, 0.12)); topG.addColorStop(1, shade(c.dirt, -0.25));
+  topG.addColorStop(0, shade(GROUND[theme].base, 0.12)); topG.addColorStop(1, shade(GROUND[theme].base, -0.3));
   g.fillStyle = topG;
   g.fillRect(0, 0, W, H);
-  // cobbles: iso-squashed stones, lit top-left and shadowed bottom-right
-  const stones = Math.round((L + 2) * (D + 2) * 14);
-  for (let i = 0; i < stones; i++) {
-    const p = at(-1 + rnd() * (L + 2), -1 + rnd() * (D + 2));
-    const rx = tw * (0.07 + rnd() * 0.07), ry = rx * (0.5 + rnd() * 0.15);
-    const col = c.stone[Math.floor(rnd() * c.stone.length)];
-    g.fillStyle = 'rgba(0,0,0,.45)';
-    g.beginPath(); g.ellipse(p.x + 1, p.y + 1.5, rx, ry, 0, 0, Math.PI * 2); g.fill();
-    const sg = g.createLinearGradient(p.x - rx, p.y - ry, p.x + rx, p.y + ry);
-    sg.addColorStop(0, shade(col, 0.22)); sg.addColorStop(1, shade(col, -0.25));
-    g.fillStyle = sg;
-    g.beginPath(); g.ellipse(p.x, p.y, rx, ry, (rnd() - 0.5) * 0.4, 0, Math.PI * 2); g.fill();
-  }
-  // worn dirt patches and grit
-  for (let i = 0; i < 26; i++) {
-    const p = at(rnd() * L, rnd() * D);
-    const r = tw * (0.4 + rnd() * 0.9);
-    const dg = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-    dg.addColorStop(0, hexA(c.dirt, 0.85)); dg.addColorStop(1, hexA(c.dirt, 0));
-    g.fillStyle = dg;
-    g.beginPath(); g.ellipse(p.x, p.y, r, r * 0.5, 0, 0, Math.PI * 2); g.fill();
-  }
-  for (let i = 0; i < 900; i++) {
-    const p = at(-1 + rnd() * (L + 2), -1 + rnd() * (D + 2));
-    g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,.25)' : 'rgba(255,240,210,.12)';
-    g.fillRect(p.x, p.y, 1.5, 1);
-  }
-  // cracks
-  g.strokeStyle = hexA(c.grout, 0.7);
-  g.lineWidth = 1.2;
-  for (let i = 0; i < 18; i++) {
-    let p = at(rnd() * L, rnd() * D);
-    g.beginPath(); g.moveTo(p.x, p.y);
-    for (let k = 0; k < 4; k++) { p = { x: p.x + (rnd() - 0.4) * tw * 0.35, y: p.y + (rnd() - 0.4) * th * 0.35 }; g.lineTo(p.x, p.y); }
-    g.stroke();
-  }
-  // faint flagstone squares where the two sides stand
-  g.lineWidth = 1;
-  for (let gx = 0; gx < L; gx++) {
-    if (gx === 5 || gx === 6) continue;
-    for (let gy = 0; gy < D; gy++) {
-      const pts = [at(gx, gy), at(gx + 1, gy), at(gx + 1, gy + 1), at(gx, gy + 1)];
-      g.fillStyle = (gx + gy) % 2 ? 'rgba(0,0,0,.08)' : 'rgba(255,230,180,.05)';
-      path(pts); g.fill();
-      g.strokeStyle = 'rgba(30,18,8,.35)'; path(pts); g.stroke();
-    }
-  }
+  groundFor(theme, g, iso, c, rnd);
   // light from the upper left, shade toward the lower right
   const lit = g.createLinearGradient(at(0, D).x, at(0, 0).y - th * 2, at(L, D).x, at(L, D).y);
   lit.addColorStop(0, 'rgba(255,225,170,.16)'); lit.addColorStop(0.55, 'rgba(0,0,0,0)'); lit.addColorStop(1, 'rgba(0,0,0,.35)');
@@ -264,6 +218,129 @@ export function paintArena(iso: Iso, W: number, H: number, theme: ArenaTheme): H
   g.fillStyle = vg;
   g.fillRect(0, 0, W, H);
   return cv;
+}
+
+// ---------------------------------------------------------------- themed ground + duelling ring
+const GROUND: Record<ArenaTheme, { base: string; blades: string[]; patch: string; ring: string[]; rune: string }> = {
+  meadow: { base: '#4f6a2c', blades: ['#6f9a3a', '#86b04a', '#5a8030', '#9cc25a', '#4a6a26'], patch: '#7a6440', ring: ['#a39274', '#8c7a5c', '#b3a284', '#7d6c50'], rune: '#ffd27a' },
+  coast: { base: '#b89c70', blades: ['#d8c49a', '#c8b088', '#e4d4ae', '#a8906a'], patch: '#8a7a5c', ring: ['#b3b2a2', '#9a9a8c', '#c4c3b4', '#8a8b7e'], rune: '#8ae6ff' },
+  thicket: { base: '#2e3a22', blades: ['#4a6a2c', '#5a7a34', '#3a5424', '#6a8a3a'], patch: '#3a2e1e', ring: ['#787e6c', '#6c7262', '#83897a', '#5e6456'], rune: '#c8a0ff' },
+};
+
+function groundFor(theme: ArenaTheme, g: CanvasRenderingContext2D, iso: Iso, c: Pal, rnd: () => number) {
+  const { L, D, tw, th, at } = iso;
+  const G = GROUND[theme];
+  const any = () => at(-1.2 + rnd() * (L + 2.4), -1.2 + rnd() * (D + 2.4));
+  // broad soft light/dark patches so the ground never looks flat
+  for (let i = 0; i < 40; i++) {
+    const p = any(), r = tw * (0.6 + rnd() * 1.4);
+    const pg = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+    const col = rnd() < 0.5 ? shade(G.base, 0.18) : shade(G.base, -0.22);
+    pg.addColorStop(0, hexA(col, 0.7)); pg.addColorStop(1, hexA(col, 0));
+    g.fillStyle = pg; g.beginPath(); g.ellipse(p.x, p.y, r, r * 0.5, 0, 0, Math.PI * 2); g.fill();
+  }
+  // bare earth where fighters have scuffed the ground
+  for (let i = 0; i < 14; i++) {
+    const p = at(1 + rnd() * (L - 2), 0.5 + rnd() * (D - 1)), r = tw * (0.4 + rnd() * 0.7);
+    const dg = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+    dg.addColorStop(0, hexA(G.patch, 0.75)); dg.addColorStop(1, hexA(G.patch, 0));
+    g.fillStyle = dg; g.beginPath(); g.ellipse(p.x, p.y, r, r * 0.5, 0, 0, Math.PI * 2); g.fill();
+  }
+  if (theme === 'coast') {
+    // wind ripples in the sand, wet dark sand toward the front, shells and pebbles
+    g.lineWidth = 1.1;
+    for (let i = 0; i < 160; i++) {
+      const p = any(), w = tw * (0.2 + rnd() * 0.4);
+      g.strokeStyle = rnd() < 0.5 ? 'rgba(90,70,40,.35)' : 'rgba(255,245,220,.3)';
+      g.beginPath(); g.moveTo(p.x - w, p.y); g.quadraticCurveTo(p.x, p.y - th * 0.12, p.x + w, p.y + th * 0.05); g.stroke();
+    }
+    const wet = g.createLinearGradient(0, at(0, 0).y, 0, at(L, D).y);
+    wet.addColorStop(0, 'rgba(40,60,70,0)'); wet.addColorStop(1, 'rgba(40,60,70,.35)');
+    g.fillStyle = wet; g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+    for (let i = 0; i < 5; i++) {
+      const p = at(rnd() * L, rnd() * D), r = tw * (0.3 + rnd() * 0.4);
+      const wg = g.createRadialGradient(p.x - r * 0.3, p.y - r * 0.15, 0, p.x, p.y, r);
+      wg.addColorStop(0, '#9ad8e8'); wg.addColorStop(0.7, '#3a7a90'); wg.addColorStop(1, 'rgba(58,122,144,0)');
+      g.fillStyle = wg; g.beginPath(); g.ellipse(p.x, p.y, r, r * 0.45, 0, 0, Math.PI * 2); g.fill();
+    }
+    for (let i = 0; i < 60; i++) {
+      const p = any(), r = 1.2 + rnd() * 2.4;
+      g.fillStyle = rnd() < 0.3 ? '#f4e8e0' : rnd() < 0.5 ? '#e8b8a0' : '#7a7a70';
+      g.beginPath(); g.ellipse(p.x, p.y, r, r * 0.6, rnd(), 0, Math.PI * 2); g.fill();
+    }
+  } else {
+    // dense short grass (meadow) or moss with fallen leaves and roots (thicket)
+    const n = theme === 'meadow' ? 5200 : 2600;
+    for (let i = 0; i < n; i++) {
+      const p = any(), len = th * (0.08 + rnd() * 0.16);
+      g.strokeStyle = G.blades[Math.floor(rnd() * G.blades.length)];
+      g.globalAlpha = 0.3 + rnd() * 0.4;
+      g.lineWidth = 0.7 + rnd() * 0.6;
+      g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x + (rnd() - 0.5) * len * 0.8, p.y - len); g.stroke();
+    }
+    g.globalAlpha = 1;
+    if (theme === 'meadow') {
+      for (let i = 0; i < 120; i++) {
+        const p = any();
+        g.fillStyle = ['#fff4c8', '#ffd84a', '#e8a8d8', '#ffffff', '#a8c8ff'][Math.floor(rnd() * 5)];
+        g.beginPath(); g.arc(p.x, p.y, 1 + rnd() * 1.3, 0, Math.PI * 2); g.fill();
+      }
+    } else {
+      g.lineCap = 'round';
+      for (let i = 0; i < 9; i++) {
+        let p = any();
+        g.strokeStyle = '#2a1e12'; g.lineWidth = 3 + rnd() * 3;
+        g.beginPath(); g.moveTo(p.x, p.y);
+        for (let k = 0; k < 4; k++) { p = { x: p.x + (rnd() - 0.5) * tw * 0.7, y: p.y + (rnd() - 0.3) * th * 0.4 }; g.lineTo(p.x, p.y); }
+        g.stroke();
+      }
+      g.lineCap = 'butt';
+      for (let i = 0; i < 160; i++) {
+        const p = any(), r = 1.5 + rnd() * 2.5;
+        g.fillStyle = ['#8a5a20', '#a8742a', '#6a3e18', '#c89040'][Math.floor(rnd() * 4)];
+        g.beginPath(); g.ellipse(p.x, p.y, r, r * 0.5, rnd() * 3, 0, Math.PI * 2); g.fill();
+      }
+      for (let i = 0; i < 14; i++) {
+        const p = at(-0.8 + rnd() * (L + 1.6), rnd() < 0.5 ? -0.8 + rnd() * 1.2 : D - 0.4 + rnd() * 1.2), r = 2 + rnd() * 3;
+        g.fillStyle = '#e8e0d0'; g.fillRect(p.x - 0.8, p.y - r, 1.6, r);
+        g.fillStyle = rnd() < 0.5 ? '#c84a3a' : '#b89adc';
+        g.beginPath(); g.ellipse(p.x, p.y - r, r, r * 0.6, 0, Math.PI, 0); g.fill();
+      }
+    }
+  }
+
+  // the old duelling ring in the middle: a circle of set flagstones with faintly glowing runes
+  const mid = at(L / 2, D / 2);
+  const RX = tw * 2.6, RY = RX * 0.5;
+  const ringStones = 34;
+  for (let i = 0; i < ringStones; i++) {
+    const a0 = (i / ringStones) * Math.PI * 2, a1 = ((i + 0.86) / ringStones) * Math.PI * 2;
+    const pt = (a: number, k: number) => ({ x: mid.x + Math.cos(a) * RX * k, y: mid.y + Math.sin(a) * RY * k });
+    const q = [pt(a0, 0.9), pt(a1, 0.9), pt(a1, 1.08), pt(a0, 1.08)];
+    const col = G.ring[Math.floor(rnd() * G.ring.length)];
+    g.fillStyle = 'rgba(0,0,0,.4)';
+    g.beginPath(); q.forEach((p, j) => (j ? g.lineTo(p.x + 1, p.y + 1.5) : g.moveTo(p.x + 1, p.y + 1.5))); g.closePath(); g.fill();
+    const sg = g.createLinearGradient(q[0].x, q[0].y - 4, q[2].x, q[2].y + 4);
+    sg.addColorStop(0, shade(col, 0.2)); sg.addColorStop(1, shade(col, -0.22));
+    g.fillStyle = sg;
+    g.beginPath(); q.forEach((p, j) => (j ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath(); g.fill();
+    if (i % 4 === 0) {
+      const m = pt((a0 + a1) / 2, 0.99);
+      glow(g, m.x, m.y, tw * 0.22, G.rune, 0.5);
+      g.strokeStyle = G.rune; g.lineWidth = 1.2; g.globalAlpha = 0.85;
+      g.beginPath(); g.moveTo(m.x - 3, m.y + 1.5); g.lineTo(m.x, m.y - 1.5); g.lineTo(m.x + 3, m.y + 1.5); g.moveTo(m.x, m.y - 1.5); g.lineTo(m.x, m.y + 2); g.stroke();
+      g.globalAlpha = 1;
+    }
+  }
+  // worn centre stone with a faded crest
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(mid.x + 1, mid.y + 2, RX * 0.3, RY * 0.3, 0, 0, Math.PI * 2); g.fill();
+  const cg = g.createRadialGradient(mid.x - RX * 0.08, mid.y - RY * 0.1, 0, mid.x, mid.y, RX * 0.3);
+  cg.addColorStop(0, shade(G.ring[0], 0.2)); cg.addColorStop(1, shade(G.ring[3], -0.15));
+  g.fillStyle = cg; g.beginPath(); g.ellipse(mid.x, mid.y, RX * 0.28, RY * 0.28, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = hexA(G.rune, 0.45); g.lineWidth = 1.4;
+  g.beginPath(); g.ellipse(mid.x, mid.y, RX * 0.18, RY * 0.18, 0, 0, Math.PI * 2); g.stroke();
+  for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2 + Math.PI / 4; g.beginPath(); g.moveTo(mid.x, mid.y); g.lineTo(mid.x + Math.cos(a) * RX * 0.18, mid.y + Math.sin(a) * RY * 0.18); g.stroke(); }
+  void c;
 }
 
 // ---------------------------------------------------------------- pieces
@@ -445,6 +522,7 @@ function shade(h: string, f: number) {
   return `rgb(${r},${gg},${b})`;
 }
 function hexA(h: string, a: number) {
+  if (h.startsWith('rgb(')) return h.replace('rgb(', 'rgba(').replace(')', `,${a})`);
   const n = parseInt(h.slice(1), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 }

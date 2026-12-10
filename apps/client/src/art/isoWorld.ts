@@ -24,7 +24,7 @@ let sd = 3;
 const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
 
 const GROUND_OF: Record<string, string> = { T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', K: '.', D: '.', W: 'G', A: 'G', O: '.', C: '.', F: '.', P: 'd', Y: 'p' };
-const TUFTS: Record<string, [string, string, number]> = { g: ['#3a6420', '#6a9a3a', 11], h: ['#3a5e1e', '#8aa848', 13], G: ['#16301a', '#2f5a36', 13], k: ['#7a7a3a', '#b8b06a', 12] };
+const TUFTS: Record<string, [string, string, number, string]> = { g: ['#2f5a1a', '#5f9036', 18, '#a8d060'], h: ['#34561a', '#7a9c40', 20, '#d0c870'], G: ['#12281a', '#2a5232', 19, '#4f8a5a'], k: ['#6a6a32', '#a8a060', 17, '#e0d8a0'] };
 
 export function buildIsoWorld(m: MapLike): IsoWorld {
   const W = m.width, H = m.height;
@@ -54,12 +54,25 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
     quad(g, b, r, CLIFF, '#5e4630', '#46331f');
   }
 
+  const isWater = (x: number, y: number) => { const k = m.tiles[y]?.[x]; return k === 'w' || k === 'p' || k === 'Y'; };
+  /** The land a shore blends into: the commonest non-water ground within two tiles. */
+  const landNear = (x: number, y: number) => {
+    const n: Record<string, number> = {};
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const k = m.tiles[y + dy]?.[x + dx];
+      if (!k || isWater(x + dx, y + dy)) continue;
+      const kind = GROUND_OF[k] ?? (TILE_PAINTERS[k] ? k : '.');
+      if (['.', 'd', 'k', 'g', 'h', 'G', ','].includes(kind)) n[kind] = (n[kind] ?? 0) + 1;
+    }
+    return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '.';
+  };
   // ground diamonds: the square tile painters, projected onto each diamond
   const S = 48;
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const ch = m.tiles[y][x];
-      const kind = GROUND_OF[ch] ?? (TILE_PAINTERS[ch] ? ch : '.');
+      let kind = GROUND_OF[ch] ?? (TILE_PAINTERS[ch] ? ch : '.');
+      if (kind === 'w' || kind === 'p') kind = landNear(x, y);
       const t = top(x, y);
       g.save();
       g.beginPath();
@@ -70,7 +83,6 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
       g.scale(1.03, 1.03);
       TILE_PAINTERS[kind](g, S);
       g.restore();
-      if (kind === 'w' || kind === 'p') { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(t.x - 8 + rnd() * 10, t.y + TH * 0.45, 10, 2); }
     }
   }
   // upright grass tufts in encounter zones, drawn back-to-front
@@ -80,10 +92,23 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
       if (x < 0 || x >= W) continue;
       const tf = TUFTS[m.tiles[y][x]];
       if (!tf) continue;
-      for (let i = 0; i < 4; i++) {
-        const u = 0.15 + rnd() * 0.7, v = 0.15 + rnd() * 0.7;
-        const t = top(x, y);
-        tuft(g, t.x + ((u - v) * TW) / 2, t.y + ((u + v) * TH) / 2, tf[2] + rnd() * 4, tf[0], tf[1]);
+      const t = top(x, y);
+      // a dark, lush bed under the tall grass so encounter zones read at a glance
+      const bed = g.createRadialGradient(t.x, t.y + TH / 2, 0, t.x, t.y + TH / 2, TW * 0.6);
+      bed.addColorStop(0, 'rgba(10,25,5,.35)'); bed.addColorStop(1, 'rgba(10,25,5,0)');
+      g.fillStyle = bed; g.beginPath(); g.ellipse(t.x, t.y + TH / 2, TW * 0.6, TH * 0.6, 0, 0, 7); g.fill();
+      const pts: [number, number][] = [];
+      for (let i = 0; i < 9; i++) pts.push([0.08 + rnd() * 0.84, 0.08 + rnd() * 0.84]);
+      pts.sort((a, b) => a[0] + a[1] - (b[0] + b[1]));
+      for (const [u, v] of pts) {
+        const px = t.x + ((u - v) * TW) / 2, py = t.y + ((u + v) * TH) / 2;
+        tuft(g, px, py, tf[2] + rnd() * 6, tf[0], tf[1], tf[3]);
+      }
+      // the odd seed head or bloom poking out of the grass
+      if (rnd() < 0.45) {
+        const px = t.x + (rnd() - 0.5) * TW * 0.5, py = t.y + TH * (0.3 + rnd() * 0.4) - tf[2] * 1.05;
+        g.fillStyle = ['#f0e0a0', '#e8a8d8', '#fff4d0', '#c8a0f0'][Math.floor(rnd() * 4)];
+        g.beginPath(); g.ellipse(px, py, 2, 3, 0, 0, 7); g.fill();
       }
     }
   }
@@ -97,6 +122,44 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
     wg.addColorStop(0, '#9af0ff'); wg.addColorStop(0.5, '#3ab0c8'); wg.addColorStop(1, '#1a6a80');
     g.fillStyle = wg; g.beginPath(); g.ellipse(c.x, c.y + 1, TW * 0.31, TH * 0.27, 0, 0, 7); g.fill();
     ell(g, c.x - 6, c.y - 2, TW * 0.1, TH * 0.05, 'rgba(230,253,255,.8)');
+  }
+
+  paintWater(g, m, W, H, width, height, top, isWater);
+
+  // lily pads on still pond water
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!isWater(x, y)) continue;
+    if (m.tiles[y][x] === 'w' && rnd() < 0.3) {
+      const c = center(x, y), px = c.x + (rnd() - 0.5) * TW * 0.4, py = c.y + (rnd() - 0.5) * TH * 0.4, r = 5 + rnd() * 3;
+      ell(g, px + 1, py + 1.5, r, r * 0.5, 'rgba(0,30,30,.35)');
+      g.fillStyle = '#4f8a3a'; g.beginPath(); g.ellipse(px, py, r, r * 0.5, 0, 0.35, Math.PI * 2 - 0.1); g.lineTo(px, py); g.closePath(); g.fill();
+      g.strokeStyle = '#7ab05a'; g.lineWidth = 0.8; g.beginPath(); g.ellipse(px, py, r * 0.7, r * 0.35, 0, 0.5, Math.PI * 1.6); g.stroke();
+      if (rnd() < 0.5) { ell(g, px - 1, py - 2, 2.4, 1.6, '#ffd8ec'); ell(g, px - 1, py - 2.4, 1, 0.8, '#ffe27a'); }
+    }
+  }
+
+  // wildflower clumps and stones scattered over open grass
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (m.tiles[y][x] !== '.' || rnd() > 0.16) continue;
+    const c = center(x, y);
+    const px = c.x + (rnd() - 0.5) * TW * 0.5, py = c.y + (rnd() - 0.5) * TH * 0.5;
+    if (rnd() < 0.3) {
+      // a mossy stone
+      const r = 3 + rnd() * 4;
+      ell(g, px + 1, py + 1.5, r, r * 0.55, 'rgba(0,0,0,.3)');
+      const sg = g.createLinearGradient(px - r, py - r, px + r, py + r);
+      sg.addColorStop(0, '#b0aa98'); sg.addColorStop(1, '#5a5648');
+      g.fillStyle = sg; g.beginPath(); g.ellipse(px, py - r * 0.2, r, r * 0.6, 0, 0, 7); g.fill();
+      ell(g, px - r * 0.2, py - r * 0.6, r * 0.5, r * 0.2, 'rgba(100,140,60,.7)');
+    } else {
+      const col = ['#fff4d0', '#ffd84a', '#e88ac0', '#a8b8ff', '#ff8a6a'][Math.floor(rnd() * 5)];
+      for (let k = 0; k < 6; k++) {
+        const fx = px + (rnd() - 0.5) * 14, fy = py + (rnd() - 0.5) * 6;
+        g.strokeStyle = '#3f6a22'; g.lineWidth = 1; g.beginPath(); g.moveTo(fx, fy + 4); g.lineTo(fx, fy); g.stroke();
+        ell(g, fx, fy, 2, 1.5, col);
+        ell(g, fx, fy - 0.3, 0.8, 0.6, '#fff8c0');
+      }
+    }
   }
 
   // grass creeping over the edges of cobbled paths
@@ -171,13 +234,105 @@ function quad(g: G, a: { x: number; y: number }, b: { x: number; y: number }, d:
 function ell(g: G, x: number, y: number, rx: number, ry: number, c: string) {
   g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill();
 }
-function tuft(g: G, x: number, y: number, h: number, a: string, b: string) {
+function tuft(g: G, x: number, y: number, h: number, a: string, b: string, tip?: string) {
   g.lineCap = 'round';
+  // soft contact shadow, then blades back to front with lighter tips
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(x, y + 1, h * 0.38, h * 0.12, 0, 0, 7); g.fill();
   for (let i = 0; i < 7; i++) {
     const dx = (i - 3) * h * 0.09, lean = (i - 3) * h * 0.12 + (rnd() - 0.5) * h * 0.2;
-    g.strokeStyle = i % 2 ? a : b; g.lineWidth = 1.2 + rnd() * 0.6;
-    g.beginPath(); g.moveTo(x + dx, y); g.quadraticCurveTo(x + dx + lean * 0.3, y - h * 0.6, x + dx + lean, y - h * (0.75 + rnd() * 0.35)); g.stroke();
+    const ex = x + dx + lean, ey = y - h * (0.75 + rnd() * 0.35);
+    const cx = x + dx + lean * 0.3, cy = y - h * 0.6;
+    if (tip) {
+      const gr = g.createLinearGradient(x, y, ex, ey);
+      gr.addColorStop(0, a); gr.addColorStop(0.55, b); gr.addColorStop(1, tip);
+      g.strokeStyle = gr;
+    } else g.strokeStyle = i % 2 ? a : b;
+    g.lineWidth = 1.3 + rnd() * 0.7;
+    g.beginPath(); g.moveTo(x + dx, y); g.quadraticCurveTo(cx, cy, ex, ey); g.stroke();
   }
+}
+
+// ------------------------------------------------------------------ water: one smooth body instead of square tiles
+/**
+ * Blurs a mask of the water tiles and thresholds it, so shores curve naturally. Depth comes from a wider blur:
+ * shallow turquoise at the edge, deep blue in the middle, a foam rim and a dark wet bank just outside.
+ */
+function paintWater(g: G, m: MapLike, W: number, H: number, width: number, height: number,
+  top: (x: number, y: number) => { x: number; y: number }, isWater: (x: number, y: number) => boolean) {
+  const mask = document.createElement('canvas');
+  mask.width = width; mask.height = height;
+  const mg = mask.getContext('2d')!;
+  mg.fillStyle = '#fff';
+  const diamond = (x: number, y: number) => {
+    const t = top(x, y);
+    mg.beginPath(); mg.moveTo(t.x, t.y - 1); mg.lineTo(t.x + TW / 2 + 1, t.y + TH / 2); mg.lineTo(t.x, t.y + TH + 1); mg.lineTo(t.x - TW / 2 - 1, t.y + TH / 2); mg.closePath(); mg.fill();
+  };
+  let any = false;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!isWater(x, y)) continue;
+    any = true;
+    diamond(x, y);
+    // water at the map border runs on past it, so the sea doesn't round off at the island's edge
+    for (let d = 1; d <= 3; d++) {
+      if (x === 0) diamond(-d, y); if (y === 0) diamond(x, -d);
+      if (x === W - 1) diamond(W - 1 + d, y); if (y === H - 1) diamond(x, H - 1 + d);
+    }
+  }
+  if (!any) return;
+  const blurred = (r: number) => {
+    const c = document.createElement('canvas'); c.width = width; c.height = height;
+    const cg = c.getContext('2d')!; cg.filter = `blur(${r}px)`; cg.drawImage(mask, 0, 0);
+    return cg.getImageData(0, 0, width, height).data;
+  };
+  const edge = blurred(TW * 0.07), deep = blurred(TW * 0.28);
+  const out = g.createImageData(width, height);
+  const o = out.data;
+  const shallow = [74, 168, 178], mid = [31, 106, 138], dark = [16, 58, 88], foam = [226, 246, 248], bank = [40, 46, 26];
+  let n = 7;
+  for (let i = 0; i < o.length; i += 4) {
+    const a = edge[i + 3];
+    if (a < 70) continue;
+    if (a < 112) { // wet bank just outside the water
+      const k = (a - 70) / 42;
+      o[i] = bank[0]; o[i + 1] = bank[1]; o[i + 2] = bank[2]; o[i + 3] = 110 * k;
+      continue;
+    }
+    if (a < 128) { // foam rim
+      o[i] = foam[0]; o[i + 1] = foam[1]; o[i + 2] = foam[2]; o[i + 3] = 200;
+      continue;
+    }
+    const d = Math.min(1, deep[i + 3] / 255);
+    const t = Math.min(1, Math.max(0, (d - 0.45) / 0.5));
+    const [p, q, u] = t < 0.5 ? [shallow, mid, t * 2] : [mid, dark, (t - 0.5) * 2];
+    n = (n * 16807) % 2147483647;
+    const jitter = ((n / 2147483647) - 0.5) * 8;
+    o[i] = p[0] + (q[0] - p[0]) * u + jitter; o[i + 1] = p[1] + (q[1] - p[1]) * u + jitter; o[i + 2] = p[2] + (q[2] - p[2]) * u + jitter; o[i + 3] = 255;
+  }
+  const wc = document.createElement('canvas'); wc.width = width; wc.height = height;
+  const wg = wc.getContext('2d')!;
+  wg.putImageData(out, 0, 0);
+  // ripples and sky reflections, only on the water itself
+  wg.globalCompositeOperation = 'source-atop';
+  wg.lineCap = 'round';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!isWater(x, y)) continue;
+    const t = top(x, y);
+    for (let k = 0; k < 2; k++) {
+      const px = t.x + (rnd() - 0.5) * TW * 0.6, py = t.y + TH * (0.25 + rnd() * 0.5), w = 6 + rnd() * 10;
+      wg.strokeStyle = 'rgba(200,240,255,.28)'; wg.lineWidth = 1.2;
+      wg.beginPath(); wg.moveTo(px - w, py); wg.quadraticCurveTo(px, py - 2.5, px + w, py); wg.stroke();
+    }
+  }
+  const sky = wg.createLinearGradient(0, 0, width, height);
+  sky.addColorStop(0, 'rgba(255,255,255,.1)'); sky.addColorStop(1, 'rgba(0,10,30,.12)');
+  wg.fillStyle = sky; wg.fillRect(0, 0, width, height);
+  // keep it on the island
+  wg.globalCompositeOperation = 'destination-in';
+  wg.fillStyle = '#000';
+  const c0 = top(0, 0), c1 = top(W, 0), c2 = top(W, H), c3 = top(0, H);
+  wg.beginPath(); wg.moveTo(c0.x, c0.y); wg.lineTo(c1.x, c1.y); wg.lineTo(c2.x, c2.y); wg.lineTo(c3.x, c3.y); wg.closePath(); wg.fill();
+  g.drawImage(wc, 0, 0);
+  void m;
 }
 
 // ------------------------------------------------------------------ props (each returns a canvas + its foot anchor)

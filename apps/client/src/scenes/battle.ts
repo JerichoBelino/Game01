@@ -34,6 +34,7 @@ export class BattleScene extends Phaser.Scene {
   private ui!: CommandBar;
   private turnTag!: HTMLElement;
   private bg!: Phaser.GameObjects.Image;
+  private motes: Phaser.GameObjects.Arc[] = [];
   private resolving = false;
   private iso!: Iso;
   private cur: { actor: string; skill?: Skill } | null = null;
@@ -52,7 +53,8 @@ export class BattleScene extends Phaser.Scene {
     this.turnTag = h('div', { class: 'turn-tag' });
     stage.append(this.turnTag);
     this.ui = new CommandBar(stage, this);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.events.off('cmd-resize'); this.ui.destroy(); this.turnTag.remove(); this.scale.off('resize', this.layout, this); });
+    document.body.classList.add('in-battle');
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { document.body.classList.remove('in-battle'); this.events.off('cmd-resize'); this.ui.destroy(); this.turnTag.remove(); this.scale.off('resize', this.layout, this); });
     this.scale.on('resize', this.layout, this);
     let lastH = 0;
     this.events.on('cmd-resize', () => {
@@ -96,18 +98,18 @@ export class BattleScene extends Phaser.Scene {
       if (f.pos !== undefined) {
         const col = f.pos % 3;
         const row = Math.floor(f.pos / 3);
-        return this.iso.at(0.7 + col * 1.75 + (row === 1 ? 0.25 : 0), D * [0.12, 0.5, 0.88][row]);
+        return this.iso.at(0.5 + col * 1.45 + (row === 1 ? 0.25 : 0), D * [0.12, 0.5, 0.88][row]);
       }
-      if (f.kind === 'character') return this.iso.at(1.5, D * 0.5);
+      if (f.kind === 'character') return this.iso.at(1.1, D * 0.5);
       const pets = this.b.allies.length - 1;
       const rows = pets === 1 ? [0.5] : pets === 2 ? [0.25, 0.75] : [0.14, 0.5, 0.86];
-      return this.iso.at(3.3 + (i % 2 ? 0 : 0.3), D * rows[i - 1]);
+      return this.iso.at(2.7 + (i % 2 ? 0 : 0.3), D * rows[i - 1]);
     }
     const spots: [number, number][][] = [
-      [[7.3, 0.5]],
-      [[7.1, 0.28], [7.1, 0.75]],
-      [[6.9, 0.16], [8.3, 0.5], [6.9, 0.86]],
-      [[6.8, 0.12], [8.3, 0.36], [6.8, 0.62], [8.3, 0.88]],
+      [[7.9, 0.5]],
+      [[7.6, 0.25], [7.8, 0.78]],
+      [[7.3, 0.14], [8.8, 0.5], [7.3, 0.88]],
+      [[7.2, 0.1], [8.8, 0.36], [7.2, 0.64], [8.8, 0.9]],
     ];
     const [gx, gy] = spots[Math.min(4, n) - 1][i];
     return this.iso.at(gx, D * gy);
@@ -118,7 +120,7 @@ export class BattleScene extends Phaser.Scene {
     this.views.clear();
     this.iso = makeIso(this.scale.width, this.fieldH);
     for (const f of [...this.b.allies, ...this.b.bench, ...this.b.enemies]) this.names.set(f.id, f.name);
-    const size = Phaser.Math.Clamp(this.iso.tw * 1.95, 72, 230);
+    const size = Phaser.Math.Clamp(this.iso.tw * 1.75, 72, 220);
     const text = (fs: number, color = '#ffffff') => ({ fontFamily: 'Nunito', fontSize: `${fs}px`, fontStyle: '800', color, stroke: '#140b05', strokeThickness: 4, align: 'center' });
     const make = (f: Fighter, i: number, n: number) => {
       const p = this.slot(f, i, n);
@@ -161,6 +163,29 @@ export class BattleScene extends Phaser.Scene {
     if (this.textures.exists('arena-bg')) this.textures.remove('arena-bg');
     this.textures.addCanvas('arena-bg', canvas);
     this.bg.setTexture('arena-bg').setDisplaySize(W, H);
+    this.ambient(W);
+  }
+
+  /** Drifting life above the field: pollen in the meadow, sea spray on the coast, fireflies in the thicket. */
+  private ambient(W: number) {
+    for (const m of this.motes) { this.tweens.killTweensOf(m); m.destroy(); }
+    this.motes = [];
+    const theme = this.theme();
+    const [color, glow, n] = theme === 'coast' ? [0xe8f8ff, 0.5, 26] : theme === 'thicket' ? [0xd8ff8a, 0.95, 22] : [0xfff2b0, 0.7, 30];
+    const H = this.fieldH;
+    for (let i = 0; i < n; i++) {
+      const x = Math.random() * W, y = 40 + Math.random() * (H - 40);
+      const r = theme === 'thicket' ? 1.6 + Math.random() * 1.6 : 1 + Math.random() * 1.8;
+      const m = this.add.circle(x, y, r, color, glow).setDepth(9000).setBlendMode(Phaser.BlendModes.ADD);
+      this.motes.push(m);
+      const drift = () => {
+        const dx = theme === 'coast' ? 40 + Math.random() * 60 : (Math.random() - 0.5) * 70;
+        const dy = theme === 'thicket' ? (Math.random() - 0.5) * 50 : -20 - Math.random() * 40;
+        this.tweens.add({ targets: m, x: m.x + dx, y: m.y + dy, alpha: { from: glow, to: Math.random() * 0.3 }, duration: 2600 + Math.random() * 3000, ease: 'Sine.inOut',
+          onComplete: () => { if (m.x > W + 10 || m.y < 20) { m.setPosition(Math.random() * W, H - Math.random() * 60); } drift(); } });
+      };
+      drift();
+    }
   }
 
   /** Nameplate: framed HP bar (number inside) over the head, statuses above it, name and level at the feet. */
