@@ -78,6 +78,11 @@ export class WorldScene extends Phaser.Scene {
   private guideMark?: Phaser.GameObjects.Image;
   private guideRing?: Phaser.GameObjects.Ellipse;
   private guideAt: { x: number; y: number } | null = null;
+  /** click-to-walk: the steps still to take, where we expect to be, and what to talk to on arrival */
+  private route: Dir[] = [];
+  private routeAt: { x: number; y: number } | null = null;
+  private routeTalk: { x: number; y: number } | null = null;
+  private clickMark?: Phaser.GameObjects.Ellipse;
   private px = 0;
   private py = 0;
   private facing: Dir = 'down';
@@ -190,6 +195,9 @@ export class WorldScene extends Phaser.Scene {
     this.keys.E.on('down', act);
     this.overlay.onAction = act;
     this.moving = false;
+    this.route = [];
+    this.input.off('pointerdown');
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.clickTo(p.worldX, p.worldY));
 
     if (!this.wired) {
       // scene-level listeners survive restarts, so they are added once
@@ -367,8 +375,93 @@ export class WorldScene extends Phaser.Scene {
     const k = this.keys;
     const dir: Dir | null = (k.UP.isDown || k.W.isDown) ? 'up' : (k.DOWN.isDown || k.S.isDown) ? 'down'
       : (k.LEFT.isDown || k.A.isDown) ? 'left' : (k.RIGHT.isDown || k.D.isDown) ? 'right' : this.overlay.held;
-    if (dir) void this.step(dir);
+    if (dir) { this.route = []; this.routeTalk = null; void this.step(dir); return; }
+    if (!this.route.length) return;
+    // a battle, warp or server correction moved us somewhere unexpected: drop the rest of the route
+    if (!this.routeAt || this.routeAt.x !== this.px || this.routeAt.y !== this.py) { this.endRoute(); return; }
+    const next = this.route.shift()!;
+    const [ddx, ddy] = DIRS[next];
+    this.routeAt = { x: this.px + ddx, y: this.py + ddy };
+    void this.step(next).then(() => {
+      if (this.route.length || !this.routeTalk) return;
+      const t = this.routeTalk;
+      this.routeTalk = null;
+      this.endRoute();
+      // face whoever we walked up to and talk to them
+      const face = (Object.entries(DIRS) as [Dir, [number, number]][]).find(([, [ax, ay]]) => this.px + ax === t.x && this.py + ay === t.y)?.[0];
+      if (face) { this.facing = face; this.player.setTexture(this.frameKey(face, 0)); setTimeout(() => this.action(), 60); }
+    });
   }
+
+  // ------------------------------------------------------------------ click / tap to walk
+  private tileAt(wx: number, wy: number) {
+    const u = (wx - this.iso.ox) / (TW / 2), v = (wy - this.iso.oy) / (TW / 4);
+    return { x: Math.floor((u + v) / 2), y: Math.floor((v - u) / 2) };
+  }
+
+  private clickTo(wx: number, wy: number) {
+    if (!this.player || this.overlay.talking || drawerOpen() || modalOpen() || store.busy) return;
+    const m = this.map();
+    // a click anywhere on a villager's figure (not just their feet) means them; the nearest one wins
+    const hit = m.npcs
+      .map((n) => ({ n, c: this.iso.center(n.x, n.y) }))
+      .filter(({ c }) => Math.abs(wx - c.x) < TW * 0.42 && wy < c.y + TW * 0.25 && wy > c.y - TW * 1.7)
+      .sort((a, b) => Math.abs(wx - a.c.x) - Math.abs(wx - b.c.x))[0];
+    const t = hit ? { x: hit.n.x, y: hit.n.y } : this.tileAt(wx, wy);
+    if (t.x < 0 || t.y < 0 || t.x >= m.width || t.y >= m.height) return;
+    const ch = m.tiles[t.y][t.x];
+    const talk = TALKABLE.includes(ch);
+    // walk onto the tile, or for an NPC / sign / wall, to the nearest open tile beside it
+    const goals = this.solid(t.x, t.y)
+      ? (Object.values(DIRS)).map(([ax, ay]) => ({ x: t.x + ax, y: t.y + ay })).filter((g) => !this.solid(g.x, g.y))
+      : [t];
+    if (!goals.length) return;
+    const path = this.findPath(goals);
+    if (!path) return;
+    this.route = path;
+    this.routeAt = { x: this.px, y: this.py };
+    this.routeTalk = talk ? t : null;
+    this.showClick(t.x, t.y);
+    if (!path.length && talk) { this.route = []; const face = (Object.entries(DIRS) as [Dir, [number, number]][]).find(([, [ax, ay]]) => this.px + ax === t.x && this.py + ay === t.y)?.[0];
+      if (face && !this.blocked()) { this.facing = face; this.player.setTexture(this.frameKey(face, 0)); this.action(); } this.routeTalk = null; }
+  }
+
+  /** Breadth-first search over walkable tiles from where we stand to the nearest goal. */
+  private findPath(goals: { x: number; y: number }[]): Dir[] | null {
+    const m = this.map();
+    const key = (x: number, y: number) => y * m.width + x;
+    const want = new Set(goals.map((g) => key(g.x, g.y)));
+    const from = new Map<number, [number, Dir]>();
+    const start = key(this.px, this.py);
+    if (want.has(start)) return [];
+    const queue = [[this.px, this.py]];
+    from.set(start, [-1, 'down']);
+    while (queue.length) {
+      const [x, y] = queue.shift()!;
+      for (const [d, [ax, ay]] of Object.entries(DIRS) as [Dir, [number, number]][]) {
+        const nx = x + ax, ny = y + ay, k = key(nx, ny);
+        if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height || from.has(k) || this.solid(nx, ny)) continue;
+        from.set(k, [key(x, y), d]);
+        if (want.has(k)) {
+          const out: Dir[] = [];
+          for (let c = k; c !== start; c = from.get(c)![0]) out.unshift(from.get(c)![1]);
+          return out;
+        }
+        queue.push([nx, ny]);
+      }
+    }
+    return null;
+  }
+
+  private showClick(x: number, y: number) {
+    const c = this.iso.center(x, y);
+    this.clickMark?.destroy();
+    const r = this.add.ellipse(c.x, c.y, TW * 0.7, TW * 0.35).setStrokeStyle(2.5, 0xfff0b0, 0.95).setFillStyle(0xfff0b0, 0.15).setDepth(6);
+    this.clickMark = r;
+    this.tweens.add({ targets: r, scale: 0.4, alpha: 0, duration: 550, ease: 'Quad.in', onComplete: () => r.destroy() });
+  }
+
+  private endRoute() { this.route = []; this.routeAt = null; }
 
   private solid(x: number, y: number) {
     const m = this.map();
