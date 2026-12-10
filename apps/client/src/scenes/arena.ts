@@ -57,6 +57,20 @@ const PAL: Record<ArenaTheme, Pal> = {
 
 type Pt = { x: number; y: number };
 
+/** Painted scenery seen far below the arena (one per theme), loaded once and drawn under the island. */
+const BACKDROP_URLS: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob('../art/backdrops/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)
+    .map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -5), url]),
+);
+const backdrops = new Map<string, Promise<HTMLImageElement | null>>();
+export function loadBackdrop(theme: ArenaTheme): Promise<HTMLImageElement | null> {
+  const url = BACKDROP_URLS[theme];
+  if (!url) return Promise.resolve(null);
+  if (!backdrops.has(theme)) backdrops.set(theme, new Promise((res) => { const im = new Image(); im.onload = () => { ready.set(theme, im); res(im); }; im.onerror = () => res(null); im.src = url; }));
+  return backdrops.get(theme)!;
+}
+const ready = new Map<string, HTMLImageElement>();
+
 export function paintArena(iso: Iso, W: number, H: number, theme: ArenaTheme): HTMLCanvasElement {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const cv = document.createElement('canvas');
@@ -71,35 +85,46 @@ export function paintArena(iso: Iso, W: number, H: number, theme: ArenaTheme): H
   const at = iso.at;
   const path = (pts: Pt[], dy = 0) => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y + dy) : g.moveTo(p.x, p.y + dy))); g.closePath(); };
 
-  // ------------------------------------------------ the dark world below
-  const bg = g.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, Math.max(W, H) * 0.75);
-  bg.addColorStop(0, c.void[0]);
-  bg.addColorStop(1, c.void[1]);
-  g.fillStyle = bg;
-  g.fillRect(0, 0, W, H);
-  // rooftops and alleys far below, as iso blocks
-  for (let i = 0; i < 90; i++) {
-    const x = rnd() * W, y = rnd() * H, s = tw * (0.6 + rnd() * 1.6);
-    g.fillStyle = c.town[i % c.town.length];
-    g.globalAlpha = 0.55 + rnd() * 0.35;
-    isoBlock(g, x, y, s, s * (0.3 + rnd() * 0.6), c.town[(i + 1) % c.town.length]);
-  }
-  g.globalAlpha = 1;
-  if (theme === 'coast') {
-    g.strokeStyle = 'rgba(160,220,255,.18)';
-    g.lineWidth = 1.5;
-    for (let i = 0; i < 70; i++) { const x = rnd() * W, y = rnd() * H, w = 8 + rnd() * 26; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y - 3, x + w, y); g.stroke(); }
-  }
-  if (theme === 'thicket') {
-    for (let i = 0; i < 40; i++) {
-      const x = rnd() * W, y = rnd() * H, r = tw * (0.5 + rnd());
-      const tg = g.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r);
-      tg.addColorStop(0, '#1d3a22'); tg.addColorStop(1, '#07100a');
-      g.fillStyle = tg; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  // ------------------------------------------------ the world below: painted scenery if we have it, else drawn rooftops
+  const scenery = ready.get(theme);
+  if (scenery) {
+    // cover the screen, softened and dimmed so the arena reads as the focus
+    const k = Math.max(W / scenery.width, H / scenery.height) * 1.04;
+    const sw = scenery.width * k, sh = scenery.height * k;
+    g.save();
+    g.filter = 'blur(2px) saturate(.9) brightness(.6)';
+    g.drawImage(scenery, (W - sw) / 2, (H - sh) / 2, sw, sh);
+    g.restore();
+  } else {
+    const bg = g.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, Math.max(W, H) * 0.75);
+    bg.addColorStop(0, c.void[0]);
+    bg.addColorStop(1, c.void[1]);
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    // rooftops and alleys far below, as iso blocks
+    for (let i = 0; i < 90; i++) {
+      const x = rnd() * W, y = rnd() * H, s = tw * (0.6 + rnd() * 1.6);
+      g.fillStyle = c.town[i % c.town.length];
+      g.globalAlpha = 0.55 + rnd() * 0.35;
+      isoBlock(g, x, y, s, s * (0.3 + rnd() * 0.6), c.town[(i + 1) % c.town.length]);
     }
+    g.globalAlpha = 1;
+    if (theme === 'coast') {
+      g.strokeStyle = 'rgba(160,220,255,.18)';
+      g.lineWidth = 1.5;
+      for (let i = 0; i < 70; i++) { const x = rnd() * W, y = rnd() * H, w = 8 + rnd() * 26; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y - 3, x + w, y); g.stroke(); }
+    }
+    if (theme === 'thicket') {
+      for (let i = 0; i < 40; i++) {
+        const x = rnd() * W, y = rnd() * H, r = tw * (0.5 + rnd());
+        const tg = g.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r);
+        tg.addColorStop(0, '#1d3a22'); tg.addColorStop(1, '#07100a');
+        g.fillStyle = tg; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      }
+    }
+    // window lights in the dark town
+    for (let i = 0; i < 26; i++) glow(g, rnd() * W, rnd() * H, 6 + rnd() * 10, c.glow, 0.35);
   }
-  // window lights in the dark town
-  for (let i = 0; i < 26; i++) glow(g, rnd() * W, rnd() * H, 6 + rnd() * 10, c.glow, 0.35);
 
   // ------------------------------------------------ island outline: irregular, a bit wider than the grid
   const edge: Pt[] = [];

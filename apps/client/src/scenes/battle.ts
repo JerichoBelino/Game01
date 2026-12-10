@@ -8,7 +8,7 @@ import { refreshChar } from './world';
 import { CHIBI_ORIGIN_Y, chibiTextures, creatureTexture, npcChibi } from './tex';
 import { playerChibi } from '../art/chibi';
 import { leaveDungeon, nextStage } from '../ui/live';
-import { paintArena, GRID_D, makeIso, type Iso } from './arena';
+import { loadBackdrop, paintArena, GRID_D, makeIso, type ArenaTheme, type Iso } from './arena';
 import { auraFx, ensureFxTextures, healFx, impactFx, puffFx } from './fx';
 
 interface View {
@@ -70,7 +70,7 @@ export class BattleScene extends Phaser.Scene {
     await chibiTextures(this, this.heroPrefix(), playerChibi(c.appearance, c.classId), ['right'], [0]);
     if (b.enemies.some((f) => !f.speciesId)) await npcChibi(this, 'W', 'left');
     const all = [...b.allies, ...b.bench, ...b.enemies];
-    await Promise.all(all.filter((f) => f.speciesId).map((f) => creatureTexture(this, f.speciesId!, f.side === 'enemy')));
+    await Promise.all([...all.filter((f) => f.speciesId).map((f) => creatureTexture(this, f.speciesId!, f.side === 'enemy')), loadBackdrop(this.theme(b))]);
   }
 
   private textureFor(f: Fighter) {
@@ -149,11 +149,15 @@ export class BattleScene extends Phaser.Scene {
     this.rebuild();
   }
 
-  private drawBg() {
-    const thicket = (this.b.kind === 'boss' && this.b.bossId !== 'tidewyrm') || store.char?.area === 'Dusk Thicket';
+  private theme(b: BattleView = this.b): ArenaTheme {
+    const thicket = (b.kind === 'boss' && b.bossId !== 'tidewyrm') || store.char?.area === 'Dusk Thicket';
     const coast = store.data.maps[store.char?.mapId ?? '']?.theme === 'coast';
+    return thicket ? 'thicket' : coast ? 'coast' : 'meadow';
+  }
+
+  private drawBg() {
     const W = this.scale.width, H = this.scale.height;
-    const canvas = paintArena(this.iso, W, H, thicket ? 'thicket' : coast ? 'coast' : 'meadow');
+    const canvas = paintArena(this.iso, W, H, this.theme());
     if (this.textures.exists('arena-bg')) this.textures.remove('arena-bg');
     this.textures.addCanvas('arena-bg', canvas);
     this.bg.setTexture('arena-bg').setDisplaySize(W, H);
