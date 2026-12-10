@@ -54,8 +54,22 @@ function tail(k: CreatureLook['tail'], x: number, y: number, c1: string, c3: str
 
 let gid = 0;
 
+/** Painted creature art (200×200, feet at y 176, facing right), inlined so it also works inside SVG data URLs. */
+const PAINTED: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob('./painted/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>)
+    .map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -5), url]),
+);
+
 /** Returns an SVG string for a species. `size` sets the raster size used when turned into a texture. */
 export function creatureSvg(speciesId: string, opts: { flip?: boolean; size?: number } = {}): string {
+  const art = PAINTED[speciesId];
+  if (art) {
+    const size = opts.size ? ` width="${opts.size}" height="${opts.size}"` : '';
+    const name = SPECIES[speciesId]?.name ?? speciesId;
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 200 200"${size} role="img" aria-label="${name}">`
+      + `<ellipse cx="100" cy="177" rx="58" ry="10" fill="#000" opacity=".35"/>`
+      + `<image href="${art}" xlink:href="${art}" width="200" height="200"${opts.flip ? ' transform="translate(200 0) scale(-1 1)"' : ''}/></svg>`;
+  }
   const painted = beastSvg(speciesId, opts);
   if (painted) return painted;
   const s = SPECIES[speciesId];
