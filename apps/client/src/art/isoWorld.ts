@@ -18,6 +18,8 @@ export interface IsoWorld {
   /** screen point at the middle of a tile's diamond (where feet stand) */
   center(x: number, y: number): { x: number; y: number };
   houses: { x: number; y: number; w: number; h: number }[];
+  /** water shape for the water shader: alpha = water, red = depth (0 shallow … 255 deep); null if dry */
+  water: HTMLCanvasElement | null;
 }
 
 let sd = 3;
@@ -124,7 +126,7 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
     ell(g, c.x - 6, c.y - 2, TW * 0.1, TH * 0.05, 'rgba(230,253,255,.8)');
   }
 
-  paintWater(g, m, W, H, width, height, top, isWater);
+  const water = paintWater(g, m, W, H, width, height, top, isWater);
 
   // lily pads on still pond water
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -207,7 +209,7 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
     while (m.tiles[y + h]?.[x] === 'B') h++;
     houses.push({ x, y, w, h });
   }
-  return { ground: cv, ox, oy, width, height, center, houses };
+  return { ground: cv, ox, oy, width, height, center, houses, water };
 }
 
 function quad(g: G, a: { x: number; y: number }, b: { x: number; y: number }, d: number, c1: string, c2: string) {
@@ -258,7 +260,7 @@ function tuft(g: G, x: number, y: number, h: number, a: string, b: string, tip?:
  * shallow turquoise at the edge, deep blue in the middle, a foam rim and a dark wet bank just outside.
  */
 function paintWater(g: G, m: MapLike, W: number, H: number, width: number, height: number,
-  top: (x: number, y: number) => { x: number; y: number }, isWater: (x: number, y: number) => boolean) {
+  top: (x: number, y: number) => { x: number; y: number }, isWater: (x: number, y: number) => boolean): HTMLCanvasElement | null {
   const mask = document.createElement('canvas');
   mask.width = width; mask.height = height;
   const mg = mask.getContext('2d')!;
@@ -278,7 +280,7 @@ function paintWater(g: G, m: MapLike, W: number, H: number, width: number, heigh
       if (x === W - 1) diamond(W - 1 + d, y); if (y === H - 1) diamond(x, H - 1 + d);
     }
   }
-  if (!any) return;
+  if (!any) return null;
   const blurred = (r: number) => {
     const c = document.createElement('canvas'); c.width = width; c.height = height;
     const cg = c.getContext('2d')!; cg.filter = `blur(${r}px)`; cg.drawImage(mask, 0, 0);
@@ -287,6 +289,8 @@ function paintWater(g: G, m: MapLike, W: number, H: number, width: number, heigh
   const edge = blurred(TW * 0.07), deep = blurred(TW * 0.28);
   const out = g.createImageData(width, height);
   const o = out.data;
+  const dm = g.createImageData(width, height);
+  const dd = dm.data;
   const shallow = [74, 168, 178], mid = [31, 106, 138], dark = [16, 58, 88], foam = [226, 246, 248], bank = [40, 46, 26];
   let n = 7;
   for (let i = 0; i < o.length; i += 4) {
@@ -307,6 +311,7 @@ function paintWater(g: G, m: MapLike, W: number, H: number, width: number, heigh
     n = (n * 16807) % 2147483647;
     const jitter = ((n / 2147483647) - 0.5) * 8;
     o[i] = p[0] + (q[0] - p[0]) * u + jitter; o[i + 1] = p[1] + (q[1] - p[1]) * u + jitter; o[i + 2] = p[2] + (q[2] - p[2]) * u + jitter; o[i + 3] = 255;
+    dd[i] = 255 * t; dd[i + 3] = Math.min(255, (a - 128) * 12); // fades in just inside the foam
   }
   const wc = document.createElement('canvas'); wc.width = width; wc.height = height;
   const wg = wc.getContext('2d')!;
@@ -332,7 +337,15 @@ function paintWater(g: G, m: MapLike, W: number, H: number, width: number, heigh
   const c0 = top(0, 0), c1 = top(W, 0), c2 = top(W, H), c3 = top(0, H);
   wg.beginPath(); wg.moveTo(c0.x, c0.y); wg.lineTo(c1.x, c1.y); wg.lineTo(c2.x, c2.y); wg.lineTo(c3.x, c3.y); wg.closePath(); wg.fill();
   g.drawImage(wc, 0, 0);
+  // the same shape, clipped to the island, as a depth mask for the water shader
+  const dc = document.createElement('canvas'); dc.width = width; dc.height = height;
+  const dg = dc.getContext('2d')!;
+  dg.putImageData(dm, 0, 0);
+  dg.globalCompositeOperation = 'destination-in';
+  dg.fillStyle = '#000';
+  dg.beginPath(); dg.moveTo(c0.x, c0.y); dg.lineTo(c1.x, c1.y); dg.lineTo(c2.x, c2.y); dg.lineTo(c3.x, c3.y); dg.closePath(); dg.fill();
   void m;
+  return dc;
 }
 
 // ------------------------------------------------------------------ props (each returns a canvas + its foot anchor)

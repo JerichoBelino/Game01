@@ -5,6 +5,7 @@ import { buildIsoWorld, houseProp, palmProp, signProp, treeProp, TW, waystonePro
 import { h, toast } from '../dom';
 import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen } from '../ui/panels';
+import { GradeFX, installFx, RimFX, WaterFX } from './shaders';
 import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, isFootfall, npcChibi, strideKey } from './tex';
 import { NPC_CHIBI, playerChibi } from '../art/chibi';
 import { BOSS_CORE, npcQuestMark } from '@wildbond/shared';
@@ -87,6 +88,8 @@ export class WorldScene extends Phaser.Scene {
   private py = 0;
   private facing: Dir = 'down';
   private moving = false;
+  /** WebGL shaders available */
+  private gpu = false;
   /** footfalls taken so far: drives the walk cycle so consecutive steps flow into each other */
   private stridePhase = 0;
   private idleTimer = 0;
@@ -115,19 +118,31 @@ export class WorldScene extends Phaser.Scene {
     if (this.textures.exists('map')) this.textures.remove('map');
     this.textures.addCanvas('map', this.iso.ground);
     this.add.image(0, 0, 'map').setOrigin(0).setDepth(-1000);
-    // light glinting on ponds and the sea: little streaks that fade in and out
-    for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) {
-      if (!'wp'.includes(m.tiles[y][x]) || Math.random() > 0.5) continue;
-      const c = this.iso.center(x, y);
-      const gl = this.add.ellipse(c.x + (Math.random() - 0.5) * TW * 0.5, c.y + (Math.random() - 0.5) * TW * 0.2, 6 + Math.random() * 8, 1.6, 0xeaffff, 0)
-        .setDepth(-999).setBlendMode(Phaser.BlendModes.ADD);
-      this.tweens.add({ targets: gl, alpha: { from: 0, to: 0.7 }, x: gl.x + 4, duration: 900 + Math.random() * 900, yoyo: true, repeat: -1, delay: Math.random() * 2500, hold: 200, repeatDelay: Math.random() * 1800 });
+    this.gpu = installFx(this.game);
+    if (this.gpu && this.iso.water) {
+      // moving light on the water, drawn by the water shader from a depth mask of the same shape
+      if (this.textures.exists('water')) this.textures.remove('water');
+      this.textures.addCanvas('water', this.iso.water);
+      this.add.image(0, 0, 'water').setOrigin(0).setDepth(-999).setPostPipeline(WaterFX);
+    } else {
+      // no WebGL: little streaks of light that fade in and out instead
+      for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) {
+        if (!'wp'.includes(m.tiles[y][x]) || Math.random() > 0.5) continue;
+        const c = this.iso.center(x, y);
+        const gl = this.add.ellipse(c.x + (Math.random() - 0.5) * TW * 0.5, c.y + (Math.random() - 0.5) * TW * 0.2, 6 + Math.random() * 8, 1.6, 0xeaffff, 0)
+          .setDepth(-999).setBlendMode(Phaser.BlendModes.ADD);
+        this.tweens.add({ targets: gl, alpha: { from: 0, to: 0.7 }, x: gl.x + 4, duration: 900 + Math.random() * 900, yoyo: true, repeat: -1, delay: Math.random() * 2500, hold: 200, repeatDelay: Math.random() * 1800 });
+      }
     }
+    if (this.gpu) { this.cameras.main.resetPostPipeline(); this.cameras.main.setPostPipeline(GradeFX); }
 
     // props stand on their tiles and sort by screen y, so the player walks behind and in front of them
     const place = (key: string, prop: Prop, x: number, y: number, depthY?: number) => {
       if (!this.textures.exists(key)) this.textures.addCanvas(key, prop.canvas);
-      return this.add.image(x, y, key).setOrigin(prop.ax / prop.canvas.width, prop.ay / prop.canvas.height).setDepth(depthY ?? y);
+      const img = this.add.image(x, y, key).setOrigin(prop.ax / prop.canvas.width, prop.ay / prop.canvas.height).setDepth(depthY ?? y);
+      // trees and palms sway in the wind (vertex shader, batched)
+      if (this.gpu && /^(tree|palm)-/.test(key)) img.setPipeline('Wind');
+      return img;
     };
     for (let y = 0; y < m.height; y++) {
       for (let x = 0; x < m.width; x++) {
@@ -175,6 +190,7 @@ export class WorldScene extends Phaser.Scene {
     await this.makePlayerLook();
     const p0 = this.iso.center(c.x, c.y);
     this.player = this.add.image(p0.x, p0.y + 2, this.frameKey(this.facing, 0)).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(p0.y + 1);
+    if (this.gpu) this.player.setPostPipeline(RimFX);
     this.nameTag = this.add.text(0, 0, '', nameStyle('#ffffff')).setOrigin(0.5, 1).setDepth(200001);
     this.titleTag = this.add.text(0, 0, '', nameStyle('#ffd23f', 12)).setOrigin(0.5, 1).setDepth(200001);
     this.refreshTags();
