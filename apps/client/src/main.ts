@@ -8,7 +8,7 @@ import { clear, h, svg } from './dom';
 import { store } from './store';
 import { BattleScene } from './scenes/battle';
 import { WorldOverlay, WorldScene } from './scenes/world';
-import { closeDrawer, initPanels, toggleDrawer, watchDrawer, type DrawerKind } from './ui/panels';
+import { closeDrawer, closeModal, initPanels, modal, toggleDrawer, watchDrawer, type DrawerKind } from './ui/panels';
 import { authScreen, createScreen } from './ui/screens';
 import { DuelPanel } from './ui/duel';
 import { net } from './net';
@@ -62,23 +62,28 @@ async function startGame() {
     h('button', { class: 'dk', title: key ? `${label} (${key})` : label, 'aria-label': label, onclick },
       h('span', { class: 'dk-orb' }, icon(name)), h('span', { class: 'dk-label' }, label), key ? h('kbd', {}, key) : '');
   // sound on/off, remembered on this device
-  const soundBtn = () => {
-    const b = dockBtn(sfx.muted ? 'muted' : 'sound', 'Sound', null, () => {
-      const muted = sfx.toggle();
-      b.querySelector('.dk-orb')!.replaceChildren(icon(muted ? 'muted' : 'sound'));
-      b.setAttribute('aria-pressed', String(!muted));
-      b.title = muted ? 'Sound is off' : 'Sound is on';
-    }) as HTMLButtonElement;
-    b.setAttribute('aria-pressed', String(!sfx.muted));
-    b.title = sfx.muted ? 'Sound is off' : 'Sound is on';
+  // sound and log out: two small icons at the end of the gold/gems bar, out of the dock's way
+  const sysBtn = (name: string, label: string, onclick: () => void) => {
+    const b = h('button', { class: 'sys-btn', title: label, 'aria-label': label, onclick }, icon(name)) as HTMLButtonElement;
     return b;
   };
+  const soundBtn = sysBtn(sfx.muted ? 'muted' : 'sound', sfx.muted ? 'Sound is off' : 'Sound is on', () => {
+    const muted = sfx.toggle();
+    soundBtn.replaceChildren(icon(muted ? 'muted' : 'sound'));
+    soundBtn.setAttribute('aria-pressed', String(!muted));
+    soundBtn.title = muted ? 'Sound is off' : 'Sound is on';
+    soundBtn.setAttribute('aria-label', soundBtn.title);
+  });
+  soundBtn.setAttribute('aria-pressed', String(!sfx.muted));
+  const sys = h('div', { class: 'sys' }, soundBtn,
+    sysBtn('logout', 'Log out', () => modal('Log out?', [h('p', { style: 'margin:0' }, 'Leave the game and return to the title screen?')],
+      [['Stay', 'ghost', closeModal], ['Log out', 'primary', () => { closeModal(); void logout(); }]])));
   const nav = h('nav', { class: 'dock', 'aria-label': 'Panels' }, ...NAV.map(([k, label, key]) => {
     const b = dockBtn(k, label, key, () => toggleDrawer(k)) as HTMLButtonElement;
     b.setAttribute('aria-pressed', 'false');
     navBtns.set(k, b);
     return b;
-  }), dockBtn('daily', 'Daily', null, () => openDaily()), dockBtn('news', 'News', null, () => openPatchNotes()), soundBtn(), dockBtn('logout', 'Log out', null, logout));
+  }), dockBtn('daily', 'Daily', null, () => openDaily()), dockBtn('news', 'News', null, () => openPatchNotes()));
   // a dot on Daily while today's login reward is waiting; the calendar pops up once on arrival
   const dailyBtn = nav.querySelector('[aria-label="Daily"] .dk-orb')!;
   const dailyBadge = h('span', { class: 'badge', hidden: true }, '!');
@@ -116,7 +121,7 @@ async function startGame() {
         coin('gems', 'Gems', c.wallet.gems ?? 0),
         coin('seal', 'Bond Seals', c.counts.bond_seal ?? 0),
         coin('potion', 'Healing Draughts', c.counts.potion ?? 0),
-        coin('team', 'Team ready', `${c.team.filter((p) => p.hp > 0).length}/${c.team.length}`)),
+        coin('team', 'Team ready', `${c.team.filter((p) => p.hp > 0).length}/${c.team.length}`), sys),
       keep);
   };
   renderHud();

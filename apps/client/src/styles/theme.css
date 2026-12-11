@@ -701,3 +701,11 @@ select:focus { border-color: var(--gold); outline: none; box-shadow: 0 0 0 3px r
 .pn-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
 .pn-hide { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--mute); cursor: pointer; }
 .pn-hide input { width: 18px; height: 18px; accent-color: var(--gold); }
+
+/* sound and log out: small icons at the end of the gold/gems bar */
+.hud .res .sys { display: flex; align-items: center; gap: 4px; margin-left: 4px; padding-left: 8px; border-left: 1px solid rgba(184, 137, 58, .35); }
+.sys-btn { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border-radius: 50%; cursor: pointer; color: #d8bc80;
+  background: none; border: 1px solid transparent; transition: color .15s, border-color .15s, background .15s; }
+.sys-btn svg { width: 16px; height: 16px; filter: drop-shadow(0 1px 1px #000); }
+.sys-btn:hover { color: #fff1c8; border-color: rgba(226, 184, 92, .6); background: rgba(255, 220, 150, .08); }
+.sys-btn[aria-pressed=false] { color: #9a8566; }

@@ -9,6 +9,7 @@ export const PATCH_NOTES: PatchNote[] = [
     id: '2026-12-12', date: 'December 12, 2026', title: 'Heroes in the round',
     items: [
       'Patch notes: this window now greets you when you log in. Open it again any time with the News button.',
+      'Sound and Log out moved to two small icons at the right end of the gold and gems bar. Log out now asks first.',
       'Character panel: your hero stands on a lit pedestal. Hold and drag to turn them all the way round, double-click to face front.',
       'All eight heroes have a painted back view, shown when you turn them and when you walk up the map.',
       'New look: leather-textured panels with gold corners, glossier buttons, and the painted village behind the title screen.',
