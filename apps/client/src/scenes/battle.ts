@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import { ELEMENT_INFO, ITEMS, RAID, SKILLS, SPECIES, STATUS_INFO, captureChance, elementMultiplier, isDisabled, type Action, type BattleEvent, type Fighter, type Skill } from '@wildbond/shared';
 import { api, ApiError, type BattleView, type DuelRoundView, type Outcome } from '../api';
 import { net } from '../net';
-import { clear, h, toast } from '../dom';
+import { clear, h, svg, toast } from '../dom';
+import { itemSvg } from '../art/itemArt';
+import { creatureSvg } from '../art/creatureArt';
 import { store } from '../store';
 import { closeModal, modal } from '../ui/panels';
 import { refreshChar } from './world';
@@ -654,6 +656,31 @@ function matchup(element: string, target: Fighter) {
   return m > 1 ? ' · ▲ Strong' : m < 1 ? ' · ▼ Weak' : '';
 }
 
+/** Small battle glyphs (24×24, currentColor). Original artwork. */
+const GLYPHS: Record<string, string> = {
+  attack: '<path d="M19.5 2.5 22 5l-11 11-2.5-2.5z"/><path d="M7.5 13.5 11 17l-1.6 1.6-1.2-.9-3.4 3.4-2-2 3.4-3.4-.9-1.2z"/>',
+  skills: '<path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z"/><path d="M19 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" opacity=".8"/>',
+  defend: '<path d="M12 2 20 5v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z"/><path fill="#1a0f08" d="M12 5.2 17 7v4c0 3.4-2.1 6.4-5 7.7z" opacity=".35"/>',
+  items: '<path d="M9.5 2.5h5v2h-5z"/><path d="M10 4.5h4v3.4c3 1.1 5 3.8 5 6.9 0 4-3.2 6.7-7 6.7s-7-2.7-7-6.7c0-3.1 2-5.8 5-6.9z"/>',
+  seals: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.2" fill="none" stroke="#1a0f08" stroke-width="1.8" opacity=".5"/><circle cx="12" cy="12" r="1.8" fill="#1a0f08" opacity=".5"/>',
+  flee: '<circle cx="14.5" cy="4" r="2.2"/><path d="M11 7.5l4 1.2 2.6 3.3-1.6 1.2-2-2.4-1.3 3.6 2.6 2.6V22h-2v-4.2l-2.8-2.4-1.3 3.3-4.4 1.2-.5-1.9 3.4-1 2.3-6.6-1.6.6-1.5 2.9-1.8-.9 2-3.9z"/>',
+  swap: '<path d="M4 8h12.2l-2.6-2.6L15 4l5 5-5 5-1.4-1.4 2.6-2.6H4zM20 16H7.8l2.6 2.6L9 20l-5-5 5-5 1.4 1.4L7.8 14H20z"/>',
+  slash: '<path d="M4 20 18.5 5.5l1 1L5 21zM8 20.5 20.5 8l.9 1L9 21.4zM3 16 15.5 3.6l.9 1L4 17z"/>',
+  burst: '<path d="M12 1.5l1.8 6 5.6-3-3 5.6 6 1.9-6 1.8 3 5.6-5.6-3-1.8 6-1.9-6-5.6 3 3-5.6-6-1.8 6-1.9-3-5.6 5.6 3z"/>',
+  heal: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
+  roar: '<path d="M3 9h4l5-4.5v15L7 15H3z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  buff: '<path d="M12 3l7 7h-4.5v5h-5v-5H5z"/><path d="M7 18h10v3H7z"/>',
+};
+const glyph = (name: string) => svg(`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${GLYPHS[name] ?? GLYPHS.skills}</svg>`);
+/** Picks a glyph that says what a skill does: a slash, a burst for hits-all, a cross for heals, a shield, a roar or an up-arrow. */
+function skillGlyph(s: Skill) {
+  if (s.kind === 'heal') return 'heal';
+  if (s.kind === 'damage') return s.target.startsWith('all') ? 'burst' : 'slash';
+  if (/taunt|roar|howl|cry/i.test(s.name + s.desc)) return 'roar';
+  if (/shield|guard|bulwark|wall|armor|skin/i.test(s.name + s.desc)) return 'defend';
+  return 'buff';
+}
+
 class CommandBar {
   private el: HTMLElement;
   private main: HTMLElement;
@@ -696,8 +723,8 @@ class CommandBar {
       left.textContent = deadline ? (s ? `If they don't answer in ${s}s, their team moves on its own.` : 'Their time is up: moving for them…') : '';
       setTimeout(tick, 500);
     };
-    this.main.append(h('div', { class: 'who' }, h('h3', {}, text), left),
-      h('div', { class: 'foot' }, h('button', { class: 'btn small ghost', onclick: forfeit }, 'Give up')));
+    this.main.append(h('div', { class: 'cmd-head' }, h('h3', {}, text), left),
+      h('div', { class: 'cmd-row' }, h('button', { class: 'cmd-main danger', onclick: forfeit }, 'Give up')));
     tick();
     this.scene.events.emit('cmd-resize');
   }
@@ -712,19 +739,27 @@ class CommandBar {
   }
 
   private get actor() { return this.actors[this.chosen.length]; }
+  /** Which list the middle row shows: the actor's skills, the potions or the seals. */
+  private tab: 'skills' | 'items' | 'seals' = 'skills';
+  private logOpen = false;
 
   private draw() {
     clear(this.main);
     const a = this.actor;
     if (!a) return;
-    const queue = h('div', { class: 'queue' }, ...this.actors.map((x, i) => h('span', { class: i === this.chosen.length ? 'cur' : '' },
-      i < this.chosen.length ? `${x.name}: ${this.describe(this.chosen[i])}` : x.name)));
-    const head = h('div', { class: 'who' }, h('h3', {}, this.pending ? this.prompt() : `${a.name}'s move`),
-      h('small', {}, a.kind === 'character' ? `HP ${a.hp}/${a.maxHp} · MP ${a.mp}/${a.maxMp}` : `HP ${a.hp}/${a.maxHp}`));
-    const grid = h('div', { class: 'acts-grid' }, ...(this.pending ? this.targetButtons() : this.optionButtons(a)));
-    const back = h('button', { class: 'btn small ghost', 'data-off': this.chosen.length || this.pending ? '0' : '1', disabled: !(this.chosen.length || this.pending), onclick: () => this.back() }, 'Back');
-    const speed = h('button', { class: 'btn small ghost', title: 'Battle speed', 'aria-label': `Battle speed ${battleSpeed()}×`, onclick: () => { localStorage.setItem(SPEED_KEY, battleSpeed() === 2 ? '1' : '2'); this.draw(); } }, `${battleSpeed()}×`);
-    this.main.append(head, grid, h('div', { class: 'foot' }, back, speed, queue));
+    if (!this.pending && (this.tab !== 'skills' && (a.kind !== 'character' || (this.tab === 'seals' && !this.b.capturable)))) this.tab = 'skills';
+    // header: whose move and their HP/MP on the left; back, speed, log and the round's actors on the right
+    const chips = h('div', { class: 'cmd-chips' },
+      this.chosen.length || this.pending ? h('button', { class: 'pill', onclick: () => this.back(), title: 'Undo (Esc)' }, '← Back') : null,
+      h('button', { class: 'pill', title: 'Battle speed', 'aria-label': `Battle speed ${battleSpeed()}×`, onclick: () => { localStorage.setItem(SPEED_KEY, battleSpeed() === 2 ? '1' : '2'); this.draw(); } }, `${battleSpeed()}×`),
+      h('button', { class: 'pill', 'aria-pressed': String(this.logOpen), title: 'Battle log', onclick: () => { this.logOpen = !this.logOpen; this.logEl.classList.toggle('open', this.logOpen); this.draw(); } }, 'Log'),
+      ...this.actors.map((x, i) => h('span', { class: `pill actor${i === this.chosen.length ? ' cur' : ''}${i < this.chosen.length ? ' done' : ''}`, title: i < this.chosen.length ? this.describe(this.chosen[i]) : undefined },
+        i < this.chosen.length ? '✓ ' : '', x.name)));
+    const head = h('div', { class: 'cmd-head' },
+      h('h3', {}, this.pending ? this.prompt() : `${a.name}'s move`),
+      h('small', {}, a.kind === 'character' ? `HP ${a.hp}/${a.maxHp} · MP ${a.mp}/${a.maxMp}` : `HP ${a.hp}/${a.maxHp}`), chips);
+    const row = h('div', { class: 'cmd-row' }, ...(this.pending ? this.targetButtons() : this.tabButtons(a)));
+    this.main.append(head, row, ...(this.pending ? [] : [this.mainButtons(a)]));
     this.scene.events.emit('cmd-resize');
   }
 
@@ -741,8 +776,10 @@ class CommandBar {
     return x.kind + t;
   }
 
-  private act(label: string, sub: string, color: string, onClick: () => void, off = false, title?: string) {
-    return h('button', { class: 'act', style: `--c:${color}`, 'data-off': off ? '1' : '0', disabled: off || this.locked, title, onclick: onClick }, h('b', {}, label), h('small', {}, sub));
+  /** A chip in the middle row: a small picture, a name and its cost. Numbers 1–9 press these. */
+  private chip(pic: Node, label: string, cost: string, color: string, onClick: () => void, off = false, title?: string) {
+    return h('button', { class: 'act', style: `--c:${color}`, 'data-off': off ? '1' : '0', disabled: off || this.locked, title, onclick: onClick },
+      h('span', { class: 'act-pic' }, pic), h('b', {}, label), cost ? h('small', {}, cost) : null);
   }
 
   /** Rough catch chance for a seal on a creature (the server rolls the real one). */
@@ -755,47 +792,69 @@ class CommandBar {
 
   private queuedItems(id: string) { return this.chosen.filter((c) => c.itemId === id).length; }
 
-  private optionButtons(a: Fighter) {
+  private tabButtons(a: Fighter): HTMLElement[] {
+    const counts = store.char?.counts ?? {};
+    if (this.tab === 'items') {
+      const ids = ['potion', 'hi_potion', 'mega_potion', 'ether'].filter((id) => (counts[id] ?? 0) > 0);
+      if (!ids.length) return [h('p', { class: 'cmd-empty' }, 'No potions in your bag. Shops in every town sell them.')];
+      return ids.map((id) => {
+        const left = counts[id] - this.queuedItems(id);
+        return this.chip(svg(itemSvg(id, 26)), ITEMS[id].name, `×${left}`, '#2f8a6a', () => this.choose({ kind: 'item', itemId: id, need: 'ally' }), left <= 0, ITEMS[id].desc);
+      });
+    }
+    if (this.tab === 'seals') {
+      const ids = ['bond_seal', 'great_seal', 'prime_seal'].filter((id) => (counts[id] ?? 0) > 0);
+      if (!ids.length) return [h('p', { class: 'cmd-empty' }, 'No seals left. Quartermaster Bram in Sunmeadow sells Bond Seals for 40 gold.')];
+      const wild = this.b.enemies.filter((e) => alive(e) && e.kind === 'creature');
+      return ids.map((id) => {
+        const left = counts[id] - this.queuedItems(id);
+        return this.chip(svg(itemSvg(id, 26)), ITEMS[id].name, `×${left}${wild.length === 1 ? ` · ~${this.catchPct(id, wild[0])}%` : ''}`, '#c9923a',
+          () => this.choose({ kind: 'capture', itemId: id, need: 'creature' }), left <= 0, 'Weaken it first for a better chance');
+      });
+    }
     const out: HTMLElement[] = [];
-    out.push(this.act('Attack', 'Basic hit', '#8a6a3a', () => this.choose({ kind: 'attack', need: 'enemy' })));
+    const foes = this.b.enemies.filter(alive);
     for (const id of a.skills) {
       const s = SKILLS[id];
       if (!s || id === 'strike') continue;
       const cd = a.cooldowns[id] ?? 0;
       const noMp = a.kind === 'character' && a.mp < s.mp;
-      const foes = this.b.enemies.filter(alive);
-      const tag = (s.target === 'all_enemies' || s.target === 'all_allies' ? ' · AoE' : '') + (s.kind === 'damage' && foes.length === 1 ? matchup(s.element, foes[0]) : '');
-      const sub = (cd > 0 ? `Ready in ${cd}` : a.kind === 'character' ? `${s.mp} MP · ${s.kind === 'damage' ? `Pow ${s.power}` : s.kind}` : `${s.kind === 'damage' ? `Pow ${s.power}` : s.kind}${s.cooldown ? ` · CD ${s.cooldown}` : ''}`) + tag;
+      const cost = cd > 0 ? `${cd} turn${cd > 1 ? 's' : ''}` : a.kind === 'character' ? (s.mp ? `${s.mp}MP` : '') : s.cooldown ? `CD ${s.cooldown}` : '';
+      const hint = s.kind === 'damage' && foes.length === 1 ? matchup(s.element, foes[0]).replace(' · ', ' ') : '';
+      const title = `${s.name} · ${s.kind === 'damage' ? `Power ${s.power}${s.hits ? ` ×${s.hits}` : ''}` : s.kind === 'heal' ? `Heals ${s.power}%` : 'Support'}${s.target.startsWith('all') ? ' · hits all' : ''}${hint ? ` · ${hint}` : ''}\n${s.desc}`;
       const need = s.target === 'enemy' ? 'enemy' : s.target === 'ally' ? 'ally' : null;
-      out.push(this.act(s.name, sub, ELEMENT_INFO[s.element].color, () => this.choose({ kind: 'skill', skillId: id, need }), cd > 0 || noMp, s.desc));
+      out.push(this.chip(glyph(skillGlyph(s)), s.name, cost, ELEMENT_INFO[s.element].color, () => this.choose({ kind: 'skill', skillId: id, need }), cd > 0 || noMp, title));
     }
-    out.push(this.act('Defend', 'Halve damage', '#4a5a6a', () => this.choose({ kind: 'defend', need: null })));
+    if (!out.length) out.push(h('p', { class: 'cmd-empty' }, `${a.name} has no special skills yet. They learn more as they level up.`));
+    return out;
+  }
+
+  /** The bottom row: Attack, Skills, Defend, Items, Seals and a way out (Flee, Retreat, Give up, or Swap for creatures). */
+  private mainButtons(a: Fighter) {
+    const btn = (g: string, label: string, onClick: () => void, opts: { off?: boolean; menu?: boolean; on?: boolean; title?: string; danger?: boolean } = {}) =>
+      h('button', { class: `cmd-main${opts.on ? ' on' : ''}${opts.danger ? ' danger' : ''}`, 'data-off': opts.off ? '1' : '0', disabled: !!opts.off || this.locked,
+        'aria-pressed': opts.menu ? String(!!opts.on) : undefined, title: opts.title, onclick: onClick },
+        glyph(g), h('span', {}, label), opts.menu ? h('i', { class: 'caret' }, '▾') : null);
+    const setTab = (t: typeof this.tab) => { this.tab = t; this.draw(); };
     const counts = store.char?.counts ?? {};
-    if (a.kind === 'character' && this.b.kind === 'pvp') {
-      out.push(this.act('Give up', 'Forfeit the duel', '#5a2318', () => this.scene.duelForfeit()));
-    } else if (a.kind === 'character') {
-      for (const id of ['potion', 'hi_potion', 'ether']) {
-        const left = (counts[id] ?? 0) - this.queuedItems(id);
-        if ((counts[id] ?? 0) > 0) out.push(this.act(ITEMS[id].name, `${left} left`, '#2f8a6a', () => this.choose({ kind: 'item', itemId: id, need: 'ally' }), left <= 0, ITEMS[id].desc));
-      }
-      if (this.b.capturable) {
-        // every seal you own gets a button; with none at all, a greyed Bond Seal says where to buy them
-        const seals = ['bond_seal', 'great_seal', 'prime_seal'].filter((id) => (counts[id] ?? 0) > 0);
-        for (const id of seals) {
-          const left = counts[id] - this.queuedItems(id);
-          const wild = this.b.enemies.filter((e) => alive(e) && e.kind === 'creature');
-          out.push(this.act(`Throw ${ITEMS[id].name}`, `${left} left${wild.length === 1 ? ` · ~${this.catchPct(id, wild[0])}%` : ''}`, '#c9923a', () => this.choose({ kind: 'capture', itemId: id, need: 'creature' }), left <= 0, 'Weaken it first for a better chance'));
-        }
-        if (!seals.length) out.push(this.act('Throw Bond Seal', 'None left · buy at Bram', '#c9923a', () => {}, true, 'Quartermaster Bram in Sunmeadow sells Bond Seals for 40 gold'));
-      }
-      if (this.b.kind === 'wild') out.push(this.act('Flee', 'Run away', '#5a2318', () => this.choose({ kind: 'flee', need: null })));
-      if (this.b.kind === 'raid') out.push(this.act('Retreat', 'End the fight · your damage counts', '#5a2318', () => this.choose({ kind: 'flee', need: null })));
-    } else {
+    const out: HTMLElement[] = [
+      btn('attack', 'Attack', () => this.choose({ kind: 'attack', need: 'enemy' }), { title: 'A basic hit' }),
+      btn('skills', 'Skills', () => setTab('skills'), { menu: true, on: this.tab === 'skills' }),
+      btn('defend', 'Defend', () => this.choose({ kind: 'defend', need: null }), { title: 'Halve the damage you take this turn' }),
+    ];
+    if (a.kind === 'character') {
+      const potions = ['potion', 'hi_potion', 'mega_potion', 'ether'].reduce((n, id) => n + (counts[id] ?? 0), 0);
+      if (this.b.kind !== 'pvp') out.push(btn('items', 'Items', () => setTab('items'), { menu: true, on: this.tab === 'items', title: `${potions} potions` }));
+      if (this.b.capturable) out.push(btn('seals', 'Seals', () => setTab('seals'), { menu: true, on: this.tab === 'seals' }));
+      if (this.b.kind === 'wild') out.push(btn('flee', 'Flee', () => this.choose({ kind: 'flee', need: null }), { danger: true, title: 'Run away' }));
+      if (this.b.kind === 'raid') out.push(btn('flee', 'Retreat', () => this.choose({ kind: 'flee', need: null }), { danger: true, title: 'End the fight · your damage still counts' }));
+      if (this.b.kind === 'pvp') out.push(btn('flee', 'Give up', () => this.scene.duelForfeit(), { danger: true, title: 'Forfeit the duel' }));
+    } else if (this.b.bench.length) {
       const taken = new Set(this.chosen.map((c) => c.swapWith));
       const free = this.b.bench.filter((f) => alive(f) && !taken.has(f.id));
-      if (this.b.bench.length) out.push(this.act('Swap', free.length ? `${free.length} on bench` : 'No one ready', '#3a6a8a', () => this.choose({ kind: 'swap', need: 'bench' }), !free.length));
+      out.push(btn('swap', 'Swap', () => this.choose({ kind: 'swap', need: 'bench' }), { off: !free.length, title: free.length ? `${free.length} on the bench` : 'No one ready on the bench' }));
     }
-    return out;
+    return h('div', { class: 'cmd-mains', style: `--n:${out.length}` }, ...out);
   }
 
   private targetsFor(p: Pending): Fighter[] {
@@ -813,7 +872,8 @@ class CommandBar {
       const s = p.skillId ? SKILLS[p.skillId] : undefined;
       const extra = p.kind === 'capture' && p.itemId ? ` · ~${this.catchPct(p.itemId, f)}% catch`
         : s && s.kind === 'damage' && f.side === 'enemy' ? matchup(s.element, f) : '';
-      return this.act(f.name, `Lv ${f.level} · HP ${pct}%${f.element !== 'neutral' ? ' · ' + ELEMENT_INFO[f.element].name : ''}${extra}`, ELEMENT_INFO[f.element].color, () => this.pickTarget(f.id));
+      const pic = f.speciesId ? svg(creatureSvg(f.speciesId, { size: 30 })) : glyph('attack');
+      return this.chip(pic, f.name, `Lv ${f.level} · ${pct}%${extra}`, ELEMENT_INFO[f.element].color, () => this.pickTarget(f.id), false, f.element !== 'neutral' ? ELEMENT_INFO[f.element].name : undefined);
     });
   }
 
@@ -847,7 +907,7 @@ class CommandBar {
     if (this.chosen.length >= this.actors.length) {
       const actions = this.chosen;
       clear(this.main);
-      this.main.append(h('div', { class: 'who' }, h('h3', {}, 'Resolving…')));
+      this.main.append(h('div', { class: 'cmd-head' }, h('h3', {}, 'Resolving…')));
       void this.scene.submit(actions);
       return;
     }
