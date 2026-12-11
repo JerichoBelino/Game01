@@ -15,6 +15,7 @@ import { net } from './net';
 import { ChatBox } from './ui/chat';
 import { socialHooks } from './ui/social';
 import { dailyReady, openDaily } from './ui/daily';
+import { openPatchNotes, patchNotesOnLogin } from './ui/patchNotes';
 import { EventBanner, watchAchievements } from './ui/live';
 import { refreshDrawer } from './ui/panels';
 import { icon } from './ui/icons';
@@ -77,7 +78,7 @@ async function startGame() {
     b.setAttribute('aria-pressed', 'false');
     navBtns.set(k, b);
     return b;
-  }), dockBtn('daily', 'Daily', null, () => openDaily()), soundBtn(), dockBtn('logout', 'Log out', null, logout));
+  }), dockBtn('daily', 'Daily', null, () => openDaily()), dockBtn('news', 'News', null, () => openPatchNotes()), soundBtn(), dockBtn('logout', 'Log out', null, logout));
   // a dot on Daily while today's login reward is waiting; the calendar pops up once on arrival
   const dailyBtn = nav.querySelector('[aria-label="Daily"] .dk-orb')!;
   const dailyBadge = h('span', { class: 'badge', hidden: true }, '!');
@@ -86,7 +87,8 @@ async function startGame() {
   syncDaily();
   store.onChange(syncDaily);
   setInterval(syncDaily, 60_000);
-  if (dailyReady()) setTimeout(() => { if (!document.querySelector('.modal-bg')) openDaily(); }, 1800);
+  // on arrival: the patch notes first, then today's login reward
+  setTimeout(() => { if (!document.querySelector('.modal-bg')) patchNotesOnLogin(() => { if (dailyReady()) setTimeout(() => { if (!document.querySelector('.modal-bg')) openDaily(); }, 300); }); }, 1500);
   watchDrawer((k) => navBtns.forEach((b, key) => b.setAttribute('aria-pressed', String(key === k))));
   // a dot on Social when a friend request or trade is waiting for an answer
   const socialBadge = h('span', { class: 'badge', hidden: true });
