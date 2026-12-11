@@ -66,7 +66,7 @@ export const ASTRAL_SANCTUM: MapDef = {
     a: { id: 'starlit_shoals', name: 'Starlit Shoals', minLevel: 45, maxLevel: 54, rate: 0.15, maxGroup: 3,
       table: [['starfin', 4], ['voidmoth', 3], ['duskmane', 2], ['zephyrine', 2], ['seapup', 2], ['jellume', 2], ['coralisk', 1]] },
     c: { id: 'moonpetal', name: 'Moonpetal Gardens', minLevel: 48, maxLevel: 55, rate: 0.14, maxGroup: 3,
-      table: [['halofox', 3], ['glimmit', 3], ['cloudhart', 2], ['zephyrine', 2], ['voidmoth', 2], ['duskmane', 1], ['starfin', 1]] },
+      table: [['petalwisp', 5], ['moonstag', 2], ['halofox', 2], ['glimmit', 2], ['zephyrine', 1], ['voidmoth', 2], ['duskmane', 1]] },
   },
   npcs: [
     { id: 'rift_gate', char: 'D', name: 'Eclipsed Rift', role: 'dungeon', dungeonId: 'eclipsed_rift' },

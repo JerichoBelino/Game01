@@ -66,7 +66,7 @@ export const CINDER_CRAGS: MapDef = {
     v: { id: 'ember_caldera', name: 'Ember Caldera', minLevel: 23, maxLevel: 30, rate: 0.14, maxGroup: 3,
       table: [['ashhound', 4], ['kilnback', 3], ['scorchwing', 3], ['cindrel', 2], ['emberat', 2], ['craghorn', 2], ['halofox', 1]] },
     z: { id: 'obsidian_steppe', name: 'Obsidian Steppe', minLevel: 22, maxLevel: 28, rate: 0.14, maxGroup: 3,
-      table: [['ashhound', 3], ['craghorn', 3], ['gritmole', 2], ['pebbun', 2], ['kilnback', 2], ['scorchwing', 2], ['coralisk', 1]] },
+      table: [['shardling', 5], ['ashmoth', 4], ['ashhound', 2], ['craghorn', 2], ['gritmole', 1], ['kilnback', 1], ['scorchwing', 1]] },
   },
   npcs: [
     { id: 'ashen_gate', char: 'D', name: 'Ashen Vault', role: 'dungeon', dungeonId: 'ashen_vault' },

@@ -274,9 +274,9 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries([
     id: 'side_reef_diver', kind: 'side', title: 'Under the Reef', giver: 'osk', turnIn: 'osk', minLevel: 14,
     summary: 'Diver Osk wants proof you can bond with a reef dweller.',
     offer: ['Diver Osk: Most tamers stay on the sand. Show me you can bond with something from Wreckers\' Reef.'],
-    reminder: ['Diver Osk: Shellnooks, Seapups, Coralisks… anything from the reef around Coral Isle.'],
+    reminder: ['Diver Osk: Barnaclaws, Kelpmares, Shellnooks… anything from the reef around Coral Isle.'],
     complete: ['Diver Osk: Now that\'s a reef friend. You\'ve got the gills for it.'],
-    objectives: [{ kind: 'catch', count: 1, species: ['shellnook', 'seapup', 'coralisk', 'skerrow'], text: 'Bond with a reef creature' }],
+    objectives: [{ kind: 'catch', count: 1, species: ['barnaclaw', 'kelpmare', 'shellnook', 'seapup', 'coralisk', 'skerrow'], text: 'Bond with a reef creature' }],
     rewards: { xp: 800, gold: 420, gems: 25, items: [['great_seal', 2], ['tide_pearl', 1]] },
   }),
   q({

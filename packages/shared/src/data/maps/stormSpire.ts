@@ -66,7 +66,7 @@ export const STORMSPIRE: MapDef = {
     c: { id: 'cloudcrest', name: 'Cloudcrest Meadows', minLevel: 33, maxLevel: 40, rate: 0.14, maxGroup: 3,
       table: [['cloudhart', 4], ['puffnip', 3], ['fernfawn', 3], ['voltlynx', 2], ['glimmit', 2], ['zephyrine', 1]] },
     r: { id: 'frostfang', name: 'Frostfang Scree', minLevel: 32, maxLevel: 38, rate: 0.14, maxGroup: 3,
-      table: [['voltlynx', 3], ['craghorn', 3], ['cloudhart', 2], ['skerrow', 2], ['gustling', 2], ['coralisk', 2], ['zephyrine', 1]] },
+      table: [['frostkit', 5], ['hailhorn', 3], ['voltlynx', 2], ['craghorn', 2], ['cloudhart', 2], ['skerrow', 1], ['zephyrine', 1]] },
   },
   npcs: [
     { id: 'cloud_gate', char: 'D', name: 'Cloud Sanctum', role: 'dungeon', dungeonId: 'cloud_sanctum' },

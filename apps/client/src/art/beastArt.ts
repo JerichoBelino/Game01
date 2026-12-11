@@ -73,6 +73,21 @@ const BEASTS: Record<string, Beast> = {
   aurelion: { plan: 'canine', ears: 'round', tail: 'whip', mane: 'sun', horns: 'crown', variant: 'lion' },
   umbraxis: { plan: 'drake', wings: 'bat', horns: 'pair', spikes: 'fin', tail: 'spade', variant: 'big' },
   eonwhale: { plan: 'whale' },
+  // the southern frontiers
+  reedling: { plan: 'drake', spikes: 'leaf', tail: 'whip', marks: 'spot', young: true },
+  marshdrake: { plan: 'drake', spikes: 'leaf', tail: 'whip', mane: 'leaf', marks: 'spot', variant: 'big' },
+  fogwhisp: { plan: 'spirit', tail: 'smoke', mane: 'cloud' },
+  barnaclaw: { plan: 'crab', spikes: 'coral', young: true },
+  wreckclaw: { plan: 'crab', spikes: 'rock', horns: 'pair' },
+  kelpmare: { plan: 'deer', ears: 'fin', tail: 'fin', mane: 'leaf' },
+  shardling: { plan: 'drake', spikes: 'crystal', tail: 'rock', young: true },
+  glasshulk: { plan: 'drake', spikes: 'crystal', horns: 'pair', tail: 'rock', variant: 'big' },
+  ashmoth: { plan: 'moth', marks: 'spot' },
+  frostkit: { plan: 'canine', ears: 'fox', tail: 'brush', young: true },
+  glacivix: { plan: 'canine', ears: 'fox', tail: 'brush', mane: 'fur', horns: 'crown' },
+  hailhorn: { plan: 'sheep', horns: 'ram', mane: 'cloud', marks: 'stripe' },
+  petalwisp: { plan: 'spirit', spikes: 'flower', tail: 'leaf' },
+  moonstag: { plan: 'deer', horns: 'antler', mane: 'cloud', marks: 'spot' },
 };
 
 const EYE: Record<string, string> = { fire: '#ffd23f', water: '#7fe8ff', nature: '#c8ff6a', lightning: '#fff27a', earth: '#ffb347', wind: '#d8f6ff', light: '#fff3a0', dark: '#ff3a3a' };

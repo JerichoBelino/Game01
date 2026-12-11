@@ -65,7 +65,7 @@ export const SALTWIND: MapDef = {
     p: { id: 'tidepools', name: 'Tidepools', minLevel: 13, maxLevel: 18, rate: 0.15, maxGroup: 3,
       table: [['jellume', 4], ['shellnook', 3], ['puddlop', 2], ['seapup', 2], ['sparkeel', 2], ['coralisk', 1], ['brookit', 1]] },
     r: { id: 'wreckers_reef', name: "Wreckers' Reef", minLevel: 15, maxLevel: 20, rate: 0.14, maxGroup: 3,
-      table: [['shellnook', 3], ['seapup', 3], ['skerrow', 3], ['coralisk', 2], ['jellume', 2], ['pebbun', 2], ['gritmole', 2]] },
+      table: [['barnaclaw', 5], ['kelpmare', 2], ['shellnook', 2], ['seapup', 2], ['skerrow', 2], ['coralisk', 1], ['jellume', 2]] },
   },
   npcs: [
     { id: 'grotto_gate', char: 'D', name: 'Tidecaller Grotto', role: 'dungeon', dungeonId: 'grotto' },

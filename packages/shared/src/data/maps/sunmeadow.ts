@@ -68,7 +68,7 @@ export const SUNMEADOW: MapDef = {
     G: { id: 'thicket', name: 'Dusk Thicket', minLevel: 8, maxLevel: 13, rate: 0.14, maxGroup: 3,
       table: [['mothwisp', 3], ['fernfawn', 3], ['shadepup', 3], ['gloomcap', 3], ['gritmole', 2], ['sparkeel', 1], ['halofox', 1]] },
     c: { id: 'mistfen', name: 'Mistfen Marsh', minLevel: 6, maxLevel: 11, rate: 0.14, maxGroup: 2,
-      table: [['puddlop', 3], ['sproutle', 2], ['brookit', 2], ['mossbun', 2], ['gloomcap', 2], ['fernfawn', 2], ['shellnook', 1]] },
+      table: [['reedling', 5], ['fogwhisp', 3], ['puddlop', 2], ['sproutle', 1], ['brookit', 1], ['mossbun', 2], ['gloomcap', 2], ['fernfawn', 1]] },
   },
   npcs: [
     { id: 'hollow_gate', char: 'D', name: 'Mossy Hollow', role: 'dungeon', dungeonId: 'hollow' },
