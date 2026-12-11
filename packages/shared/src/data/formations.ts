@@ -69,8 +69,8 @@ export function formationCells(id: string): number[] {
 export const cellCol = (cell: number) => cell % 3;
 export const cellRow = (cell: number) => Math.floor(cell / 3);
 
-/** every formation fields four pets (one per open pet cell), at any level */
-export const petSlots = (_level: number) => 4;
+/** Pets a formation fields at its level: 1 at Lv 1, 2 at Lv 2, 3 at Lv 3–4, and all 4 from Lv 5. */
+export const petSlots = (level: number) => (level >= 5 ? 4 : Math.max(1, Math.min(3, level)));
 
 const GRADE_PCT: Record<Grade, number> = { S: 6, A: 5, B: 4, C: 3, D: 2 };
 /** Bonus per stat at a formation level: percent for offense/defense/speed/vitality, flat points for crit. */

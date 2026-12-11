@@ -150,7 +150,8 @@ describe('battles', () => {
 
   it('fields four pets with no bench, then heals everyone fully after the battle', async () => {
     const { agent, character } = await newPlayer('Quill', 'striker', 'cindrel');
-    await db.update(characters).set({ level: 15 }).where(eq(characters.id, character.id));
+    // a level 5 formation fields all four pets
+    await db.update(characters).set({ level: 15, formation: { active: 'cross', levels: { cross: 5 }, place: {} } }).where(eq(characters.id, character.id));
     const ivs = { hp: 0, atk: 0, def: 0, spd: 0 };
     await db.transaction(async (tx) => {
       for (const speciesId of ['brookit', 'sproutle', 'cindrel', 'brookit', 'sproutle']) await giveCreature(tx, character.id, { speciesId, level: 10, ivs });

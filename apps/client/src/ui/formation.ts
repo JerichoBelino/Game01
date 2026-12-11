@@ -147,7 +147,7 @@ export function formationPanel(c: CharacterView, redraw: () => void) {
     f.next ? h('button', {
       class: 'btn dark', disabled: busy || gold < f.next.cost, onclick: () => act(api.formationUpgrade(f.id), redraw),
       title: `Level ${f.level + 1}: ${FORMATION_STATS.map((s) => `${FORMATION_STAT_NAMES[s]} ${fmt(s, f.next!.bonus[s])}`).join(', ')}${f.next.slots > f.slots ? ', +1 pet slot' : ''}`,
-    }, `Upgrade to Lv ${f.level + 1} · 🪙 ${f.next.cost.toLocaleString()}`) : f.learned ? h('span', { class: 'muted' }, 'Max level') : null);
+    }, `Upgrade to Lv ${f.level + 1}${f.next.slots > f.slots ? ' · +1 pet' : ''} · 🪙 ${f.next.cost.toLocaleString()}`) : f.learned ? h('span', { class: 'muted' }, 'Max level') : null);
 
   const roster = h('ul', { class: 'fm-roster', 'aria-label': 'Your team' },
     h('li', {}, h('button', { class: `fm-chip${held === 'c' ? ' on' : ''}`, disabled: !f.learned, onclick: () => pick('c') },
@@ -179,7 +179,7 @@ export function formationPanel(c: CharacterView, redraw: () => void) {
       roster) : null,
     h('ul', { class: 'fm-notes muted' },
       h('li', {}, 'Front line (right) gets +8% defense. Back line (left) gets +6% offense.'),
-      h('li', {}, 'Upgrading raises every bonus. Every formation holds 4 pets; a pet that faints stays down until the battle ends.'),
+      h('li', {}, 'Upgrading raises every bonus and opens pet spots: 1 pet at Lv 1, 2 at Lv 2, 3 at Lv 3, 4 at Lv 5. A pet that faints stays down until the battle ends.'),
       h('li', {}, `A pet more than ${FORMATION_LEVEL_GAP} levels above you cannot join the battle.`)),
   ];
 }

@@ -413,7 +413,7 @@ describe('formations', () => {
     expect(formationBonus('assault', 1).offense).toBeGreaterThan(formationBonus('wall', 1).offense);
   });
   it('places saved pets, skips fainted and too-strong ones, and fills the rest', () => {
-    const save = { active: 'cross', levels: { cross: 1 }, place: { cross: { 1: 'c', 4: 'd', 5: 'b', 7: 'c2' } } };
+    const save = { active: 'cross', levels: { cross: 5 }, place: { cross: { 1: 'c', 4: 'd', 5: 'b', 7: 'c2' } } };
     const r = arrangeFormation(save, 20, team);
     expect(r.charCell).toBe(1);
     expect(r.pets.map((p) => p.id)).toEqual(['d', 'a', 'e', 'f']); // b fainted, c is Lv 30 (> 20 + 5)
@@ -421,8 +421,9 @@ describe('formations', () => {
     expect(r.bench).toEqual([]);
     expect(new Set([r.charCell, ...r.pets.map((p) => p.cell)]).size).toBe(5);
   });
-  it('holds 4 pets at every level', () => {
-    for (const lv of [1, 5]) expect(arrangeFormation({ active: 'cross', levels: { cross: lv }, place: {} }, 20, team).pets).toHaveLength(4);
+  it('opens pet spots by formation level: 1, 2, 3, 3, then 4 from level 5', () => {
+    const n = (lv: number) => arrangeFormation({ active: 'cross', levels: { cross: lv }, place: {} }, 20, team).pets.length;
+    expect([1, 2, 3, 4, 5, 10].map(n)).toEqual([1, 2, 3, 3, 4, 4]);
   });
   it('applies bonuses and position to a fighter', () => {
     const ch = characterFighter({ name: 'T', classId: 'striker', level: 10, stats: { hp: 100, mp: 20, atk: 100, def: 100, spd: 100, crit: 5, res: 0 }, hp: 100, mp: 20 });
