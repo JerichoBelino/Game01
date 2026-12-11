@@ -1,4 +1,6 @@
 import express, { Router, type RequestHandler } from 'express';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -403,6 +405,13 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
 
   app.get('/health', (_req, res) => { res.json({ ok: true }); });
   app.use('/api', api);
+  // hosting: the built game on the same address (hashed assets cache for a year, pages never)
+  if (cfg.staticDir && existsSync(cfg.staticDir)) {
+    const dir = resolve(cfg.staticDir);
+    app.use('/assets', express.static(join(dir, 'assets'), { immutable: true, maxAge: '365d' }));
+    app.use(express.static(dir, { index: 'index.html', maxAge: 0 }));
+    app.get(/^\/(?!api\/|socket\.io\/).*/, (_req, res) => res.sendFile(join(dir, 'index.html')));
+  }
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;

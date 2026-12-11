@@ -6,6 +6,8 @@ export interface Config {
   production: boolean;
   /** relax rate limits in tests */
   testing: boolean;
+  /** the built game (apps/client/dist), served on the same address as the API when set */
+  staticDir?: string;
 }
 
 export function loadConfig(env = process.env): Config {
@@ -17,5 +19,6 @@ export function loadConfig(env = process.env): Config {
     clientOrigin: env.CLIENT_ORIGIN ?? 'http://localhost:5173',
     production: env.NODE_ENV === 'production',
     testing: env.NODE_ENV === 'test',
+    staticDir: env.STATIC_DIR || undefined,
   };
 }

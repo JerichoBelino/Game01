@@ -15,7 +15,11 @@
     "test": "npm run test -w @wildbond/shared && npm run test -w @wildbond/server",
     "typecheck": "tsc -p packages/shared && tsc -p apps/server && tsc -p apps/client",
     "build": "npm run build -w @wildbond/client",
+    "start": "npm run start:prod -w @wildbond/server",
     "db:local": "npm run db:local -w @wildbond/server"
+  },
+  "engines": {
+    "node": ">=22"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
