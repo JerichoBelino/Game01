@@ -728,3 +728,84 @@ describe('expanded world, awakening & release', () => {
     expect(rel.body.character.team.some((p: { id: string }) => p.id === extra.id)).toBe(false);
   });
 });
+
+describe('duels', () => {
+  /** Tamers on the Duel Grounds with a fake socket hub that says everyone is online and records what it sends. */
+  async function duellists(n1: string, n2: string) {
+    const sent: { to: string; event: string; data: unknown }[] = [];
+    app.locals.realtime = { touch() {}, notify: (to: string, event: string, data?: unknown) => { sent.push({ to, event, data }); }, isOnline: () => true };
+    const a = await newPlayer(n1), b = await newPlayer(n2);
+    const d = SUNMEADOW.duel!;
+    await db.update(characters).set({ mapId: 'sunmeadow', x: d.x0, y: d.y0 }).where(eq(characters.id, a.character.id));
+    await db.update(characters).set({ mapId: 'sunmeadow', x: d.x0 + 1, y: d.y0 }).where(eq(characters.id, b.character.id));
+    return { a, b, sent };
+  }
+  afterAll(() => { delete app.locals.realtime; });
+
+  it('only challenges inside the Duel Grounds, then plays two-sided rounds to a winner', async () => {
+    const { a, b, sent } = await duellists('DuelA', 'DuelB');
+    // outside the grounds: refused
+    await db.update(characters).set({ x: 4, y: 7 }).where(eq(characters.id, b.character.id));
+    await a.agent.post('/api/duels/challenge').send({ name: 'DuelB' }).expect(409);
+    const d = SUNMEADOW.duel!;
+    await db.update(characters).set({ x: d.x1, y: d.y1 }).where(eq(characters.id, b.character.id));
+    await a.agent.post('/api/duels/challenge').send({ name: 'DuelB' }).expect(200);
+    expect(sent.some((s) => s.to === b.character.id && s.event === 'duel:invite')).toBe(true);
+    // a stranger cannot accept someone else's challenge
+    const c = await newPlayer('DuelC');
+    await c.agent.post('/api/duels/accept').send({ id: a.character.id }).expect(409);
+    const acc = await b.agent.post('/api/duels/accept').send({ id: a.character.id }).expect(200);
+    const bView = acc.body.battle;
+    expect(bView.kind).toBe('pvp');
+    expect(bView.duel.opponent).toBe('DuelA');
+    expect(bView.allies[0].name).toBe('DuelB'); // each side sees their own team as allies
+    const aView = (await a.agent.get('/api/battles/active').expect(200)).body.battle;
+    expect(aView.allies[0].name).toBe('DuelA');
+    expect(aView.enemies[0].name).toBe('DuelB');
+    // no items, no wandering off, no second battle, no normal battle route
+    await a.agent.post('/api/world/step').send({ dir: 'up' }).expect(409);
+    await b.agent.post('/api/world/step').send({ dir: 'up' }).expect(409);
+    await a.agent.post(`/api/battles/${aView.id}/actions`).send({ turn: 1, actions: autoActions(aView) }).expect(409);
+    await a.agent.post(`/api/duels/${aView.id}/actions`).send({ turn: 1, actions: [{ actor: 'c', kind: 'item', itemId: 'potion', target: 'c' }, ...autoActions(aView).slice(1)] }).expect(400);
+
+    // rounds: a waits for b, then both see the same events
+    let va = aView, vb = bView;
+    for (let turn = 1; turn < 60 && va.status === 'active'; turn++) {
+      const r1 = await a.agent.post(`/api/duels/${va.id}/actions`).send({ turn, actions: autoActions(va) }).expect(200);
+      expect(r1.body.events).toBeNull();
+      expect(r1.body.battle.duel.waiting).toBe(true);
+      await a.agent.post(`/api/duels/${va.id}/actions`).send({ turn, actions: autoActions(va) }).expect(409); // only once
+      const r2 = await b.agent.post(`/api/duels/${vb.id}/actions`).send({ turn, actions: autoActions(vb) }).expect(200);
+      expect(r2.body.events.length).toBeGreaterThan(0);
+      vb = r2.body.battle;
+      va = (await a.agent.get(`/api/battles/active`)).body.battle ?? { ...vb, status: vb.status === 'won' ? 'lost' : 'won' };
+    }
+    expect(['won', 'lost']).toContain(vb.status);
+    const winner = vb.status === 'won' ? b.character.id : a.character.id;
+    const loser = winner === a.character.id ? b.character.id : a.character.id;
+    expect((await charRow(winner)).flags.duel_wins).toBe(1);
+    expect((await charRow(loser)).flags.duel_losses).toBe(1);
+    // both free again
+    await a.agent.post('/api/world/step').send({ dir: 'up' }).expect(200);
+    await b.agent.post('/api/world/step').send({ dir: 'up' }).expect(200);
+  });
+
+  it('forfeits, and lets the AI move for a rival who stops answering', async () => {
+    const { a, b } = await duellists('DuelD', 'DuelE');
+    await a.agent.post('/api/duels/challenge').send({ name: 'DuelE' }).expect(200);
+    const vb = (await b.agent.post('/api/duels/accept').send({ id: a.character.id }).expect(200)).body.battle;
+    const va = (await a.agent.get('/api/battles/active')).body.battle;
+    await a.agent.post(`/api/duels/${va.id}/actions`).send({ turn: 1, actions: autoActions(va) }).expect(200);
+    expect((await a.agent.post(`/api/duels/${va.id}/nudge`).send({}).expect(200)).body.resolved).toBe(false); // too early
+    await db.execute(sql`update battles set state = jsonb_set(state, '{duel,deadline}', '1') where id = ${va.id}`);
+    expect((await a.agent.post(`/api/duels/${va.id}/nudge`).send({}).expect(200)).body.resolved).toBe(true);
+    const now = (await b.agent.get('/api/battles/active')).body.battle;
+    if (now) {
+      expect(now.turn).toBe(2);
+      const f = await b.agent.post(`/api/duels/${vb.id}/forfeit`).send({}).expect(200);
+      expect(f.body.battle.status).toBe('lost');
+      expect((await charRow(a.character.id)).flags.duel_wins).toBe(1);
+    }
+    expect((await b.agent.get('/api/battles/active')).body.battle).toBeNull();
+  });
+});

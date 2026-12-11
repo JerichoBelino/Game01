@@ -15,7 +15,7 @@ import {
   nameSchema, idSchema, tradeSchema, guildCreateSchema, formationIdSchema, formationPlaceSchema,
 } from '@wildbond/shared';
 import type { Db } from './db/client.js';
-import { characterStats as statsT, creatureInstances, guildMembers, guilds, users } from './db/schema.js';
+import { characterStats as statsT, characters, creatureInstances, guildMembers, guilds, users } from './db/schema.js';
 import type { Config } from './config.js';
 import { errorHandler, HttpError, notFoundHandler } from './middleware/errors.js';
 import { requireCharacter, requireJson, requireUser, Sessions } from './middleware/auth.js';
@@ -27,6 +27,7 @@ import { abandonQuest, acceptQuest } from './modules/quests/service.js';
 import { activeBattle, battleView, getBattle, submitRound } from './modules/battles/service.js';
 import { removeItem } from './modules/economy/service.js';
 import { activeBattleGuard } from './modules/world/guards.js';
+import { acceptChallenge, challenge, CHALLENGE_MS, declineChallenge, duelists, duelView, forfeitDuel, nudgeDuel, submitDuel, type DuelRound } from './modules/duels/service.js';
 import { buy, buyStones, craft, enhance, sell, summon } from './modules/economy/market.js';
 import {
   acceptTrade, closeTrade, createGuild, createTrade, friendAccept, friendRemove, friendRequest, guildMemberIds, joinGuild, kickMember, leaveGuild, socialView,
@@ -390,7 +391,53 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   // ---------------------------------------------------------- battles
   api.get('/battles/active', requireUser, needChar, h(async (req, res) => {
     const b = await activeBattle(db, req.characterId!);
-    res.json({ battle: b ? battleView(b) : null });
+    res.json({ battle: b ? (b.kind === 'pvp' ? duelView(b, req.characterId!) : battleView(b)) : null });
+  }));
+
+  // ---------------------------------------------------------- duels (two tamers in the Duel Grounds)
+  /** After a duel round: both players get their own view of it, live. */
+  const tellDuel = (r: DuelRound) => {
+    for (const id of duelists(r.row)) {
+      if (r.events) live().notify(id, 'duel:round', { events: r.events, battle: duelView(r.row, id) });
+      else live().notify(id, 'duel:wait', { battle: duelView(r.row, id) });
+      if (r.done) live().touch(id);
+    }
+  };
+  api.post('/duels/challenge', requireUser, needChar, limit(60_000, 20), h(async (req, res) => {
+    const { me, them } = await challenge(db, req.characterId!, body(req, nameSchema).name, (id) => live().isOnline(id));
+    live().notify(them.id, 'duel:invite', { from: { id: me.id, name: me.name, level: me.level, classId: me.classId }, expires: Date.now() + CHALLENGE_MS });
+    res.json({ message: `Challenge sent to ${them.name}. Waiting for an answer…` });
+  }));
+  api.post('/duels/accept', requireUser, needChar, h(async (req, res) => {
+    const { id } = body(req, idSchema);
+    const { row, a, b } = await acceptChallenge(db, req.characterId!, id);
+    live().notify(a.id, 'duel:start', { battle: duelView(row, a.id) });
+    live().touch(a.id);
+    live().touch(b.id);
+    res.json({ battle: duelView(row, b.id) });
+  }));
+  api.post('/duels/decline', requireUser, needChar, h(async (req, res) => {
+    const { id } = body(req, idSchema);
+    declineChallenge(id, req.characterId!);
+    const [me] = await db.select({ name: characters.name }).from(characters).where(eq(characters.id, req.characterId!));
+    live().notify(id, 'duel:declined', { name: me?.name ?? 'They' });
+    res.json({ ok: true });
+  }));
+  api.post('/duels/:id/actions', requireUser, needChar, limit(10_000, 40), h(async (req, res) => {
+    const { turn, actions } = body(req, battleActionsSchema);
+    const r = await submitDuel(db, req.characterId!, String(req.params.id), turn, actions);
+    tellDuel(r);
+    res.json({ battle: duelView(r.row, req.characterId!), events: r.events });
+  }));
+  api.post('/duels/:id/nudge', requireUser, needChar, limit(10_000, 20), h(async (req, res) => {
+    const r = await nudgeDuel(db, req.characterId!, String(req.params.id));
+    if (r) tellDuel(r);
+    res.json({ resolved: !!r });
+  }));
+  api.post('/duels/:id/forfeit', requireUser, needChar, h(async (req, res) => {
+    const r = await forfeitDuel(db, req.characterId!, String(req.params.id));
+    tellDuel(r);
+    res.json({ battle: duelView(r.row, req.characterId!), events: r.events });
   }));
   api.get('/battles/:id', requireUser, needChar, h(async (req, res) => {
     res.json({ battle: battleView(await getBattle(db, req.characterId!, String(req.params.id))) });

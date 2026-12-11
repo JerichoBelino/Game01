@@ -9,7 +9,7 @@ import { getItem } from '../data/items.js';
 import { RARITY_INFO } from '../rarities.js';
 import { captureChance, creatureStats, goldYield, rollIvs, xpYield, ACTIVE_PETS as ACTIVE, type Ivs } from '../formulas.js';
 import { Rng } from '../rng.js';
-import type { Action, BattleEvent, BattleState, Fighter, Inventory, RoundResult, StatusInst } from './types.js';
+import type { Action, BattleEvent, BattleState, Fighter, Inventory, RoundResult, Side, StatusInst } from './types.js';
 import { chooseEnemyAction } from './ai.js';
 
 export const BASIC_ATTACK = 'strike';
@@ -90,7 +90,7 @@ export function bossFighters(bossId: string, rng: Rng): Fighter[] {
 }
 
 export function createBattle(opts: {
-  kind: 'wild' | 'boss' | 'dungeon';
+  kind: 'wild' | 'boss' | 'dungeon' | 'pvp';
   bossId?: string;
   dungeon?: { id: string; stage: number };
   character: Fighter;
@@ -179,6 +179,7 @@ export function validateActions(state: BattleState, actions: Action[], inv: Inve
         break;
       }
       case 'item': {
+        if (state.kind === 'pvp') return 'No items in a duel';
         if (f.kind !== 'character') return 'Only your character can use items';
         const it = a.itemId ? safeItem(a.itemId) : undefined;
         if (!it?.use || it.use.captureMult) return 'That item cannot be used here';
@@ -235,13 +236,38 @@ interface Ctx {
   used: Inventory;
 }
 
-export function resolveRound(input: BattleState, actions: Action[], inv: Inventory): RoundResult {
+/**
+ * The battle seen from the other side: enemies become allies and the result flips.
+ * Duels use it to check and pick side b's moves with the same rules as side a's.
+ */
+export function mirrorState(s: BattleState): BattleState {
+  const flip = (f: Fighter, side: Side): Fighter => ({ ...f, side });
+  const status = s.status === 'won' ? 'lost' : s.status === 'lost' ? 'won' : s.status;
+  return { ...s, status, allies: s.enemies.map((f) => flip(f, 'ally')), enemies: s.allies.map((f) => flip(f, 'enemy')), bench: [] };
+}
+
+/** Moves picked by the AI for every living fighter on the player's side (an idle duellist's turn). */
+export function autoActions(state: BattleState, seed: number): Action[] {
+  const m = mirrorState(state);
+  const rng = new Rng(seed >>> 0);
+  return m.enemies.filter(alive).map((f) => chooseEnemyAction(f, m, rng));
+}
+
+/**
+ * Resolves one round. In a duel, `foeActions` are side b's moves (checked against the mirrored battle);
+ * otherwise the enemy AI chooses.
+ */
+export function resolveRound(input: BattleState, actions: Action[], inv: Inventory, foeActions?: Action[]): RoundResult {
   const err = validateActions(input, actions, inv);
   if (err) throw new Error(err);
+  if (foeActions) {
+    const ferr = validateActions(mirrorState(input), foeActions, {});
+    if (ferr) throw new Error(ferr);
+  }
   const state: BattleState = structuredClone(input);
   const ctx: Ctx = { state, rng: new Rng(state.rng), ev: [], used: {} };
 
-  const enemyActions = state.enemies.filter(alive).map((e) => chooseEnemyAction(e, state, ctx.rng));
+  const enemyActions = foeActions ?? state.enemies.filter(alive).map((e) => chooseEnemyAction(e, state, ctx.rng));
   const all = [...actions, ...enemyActions];
   const priority = (a: Action) => (a.kind === 'swap' ? 4 : a.kind === 'flee' ? 3 : a.kind === 'item' ? 2 : a.kind === 'capture' ? 1 : 0);
   const order = all
@@ -345,7 +371,7 @@ function useSkill(ctx: Ctx, actor: Fighter, sk: Skill, targetId?: string) {
   const { state } = ctx;
   ctx.ev.push({ t: 'act', actor: actor.id, name: actor.name, skill: sk.name });
   if (sk.id !== BASIC_ATTACK) {
-    if (actor.kind === 'character' && actor.side === 'ally') actor.mp -= sk.mp;
+    if (actor.kind === 'character' && (actor.side === 'ally' || state.kind === 'pvp')) actor.mp -= sk.mp;
     if (sk.cooldown) actor.cooldowns[sk.id] = sk.cooldown;
   }
 
@@ -364,7 +390,7 @@ function useSkill(ctx: Ctx, actor: Fighter, sk: Skill, targetId?: string) {
     default: {
       const taunter = foes.find((f) => hasStatus(f, 'taunt'));
       let t = foes.find((f) => f.id === targetId);
-      if (taunter && actor.side === 'enemy') t = taunter;
+      if (taunter && (actor.side === 'enemy' || state.kind === 'pvp')) t = taunter;
       if (!t) t = foes.length ? ctx.rng.pick(foes) : undefined;
       targets = t ? [t] : [];
     }
@@ -474,7 +500,7 @@ function applyEffects(ctx: Ctx, actor: Fighter, target: Fighter, sk: Skill) {
       if (!alive(r)) continue;
       let p = e.chance;
       const harmful = AILMENTS.includes(e.status) || DEBUFFS.includes(e.status);
-      if (harmful && r.kind === 'character' && r.side === 'ally') p *= 1 - Math.min(0.6, (r.level + 30) / 200);
+      if (harmful && r.kind === 'character' && (r.side === 'ally' || ctx.state.kind === 'pvp')) p *= 1 - Math.min(0.6, (r.level + 30) / 200);
       if (p >= 1 || ctx.rng.chance(p)) addStatus(ctx, r, e.status, e.turns);
     }
   }

@@ -10,6 +10,7 @@ import { BattleScene } from './scenes/battle';
 import { WorldOverlay, WorldScene } from './scenes/world';
 import { closeDrawer, initPanels, toggleDrawer, watchDrawer, type DrawerKind } from './ui/panels';
 import { authScreen, createScreen } from './ui/screens';
+import { DuelPanel } from './ui/duel';
 import { net } from './net';
 import { ChatBox } from './ui/chat';
 import { socialHooks } from './ui/social';
@@ -122,6 +123,9 @@ async function startGame() {
   net.connect();
   new EventBanner(stage);
   watchAchievements(refreshDrawer);
+  // duels: the Duel Grounds panel and challenge pop-ups; a started duel opens the battle scene
+  const duels = new DuelPanel(stage, (b) => (game?.scene.getScene('world') as WorldScene | undefined)?.startBattle(b));
+  overlay.onMoved = () => duels.refresh();
   game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: stage,

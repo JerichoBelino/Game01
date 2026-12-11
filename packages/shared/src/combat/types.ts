@@ -44,7 +44,7 @@ export interface Fighter {
   ivs?: Ivs;
 }
 
-export type BattleKind = 'wild' | 'boss' | 'dungeon';
+export type BattleKind = 'wild' | 'boss' | 'dungeon' | 'pvp';
 export type BattleStatus = 'active' | 'won' | 'lost' | 'fled' | 'captured';
 
 export interface BattleState {
@@ -65,6 +65,20 @@ export interface BattleState {
   phase: number;
   /** wild creatures bound this battle */
   captured?: Fighter[];
+  /** player duels: side a = allies (the challenger), side b = enemies; each round waits for both players' actions */
+  duel?: DuelInfo;
+}
+
+export interface DuelInfo {
+  a: string;
+  b: string;
+  names: { a: string; b: string };
+  /** how each tamer looks, so the rival is drawn as themselves */
+  looks?: { a: { appearance: unknown; classId: string }; b: { appearance: unknown; classId: string } };
+  /** actions already sent this turn, by side */
+  pending: { a?: Action[]; b?: Action[] };
+  /** ms timestamp: once passed, the waiting player may have the idle side's moves picked for them */
+  deadline?: number;
 }
 
 export type ActionKind = 'attack' | 'skill' | 'defend' | 'item' | 'capture' | 'swap' | 'flee';

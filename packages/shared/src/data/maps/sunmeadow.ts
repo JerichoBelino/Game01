@@ -79,5 +79,6 @@ export const SUNMEADOW: MapDef = {
     '47,5': { map: 'cinder_crags', x: 1, y: 12, facing: 'right', minLevel: 18, label: 'Cinder Crags' },
   },
   waystone: { x: 2, y: 8, name: 'Sunmeadow Village' },
+  duel: { name: 'Duel Grounds', x0: 8, y0: 10, x1: 13, y1: 13 },
   theme: 'meadow',
 };

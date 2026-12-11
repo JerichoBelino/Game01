@@ -54,6 +54,8 @@ export interface MapDef {
   warps: Record<string, Warp>;
   /** waystone tile ('O') name, for fast travel */
   waystone?: { x: number; y: number; name: string };
+  /** a marked square where two tamers standing inside can challenge each other to a duel */
+  duel?: DuelGrounds;
   theme: MapTheme;
 }
 
@@ -73,4 +75,12 @@ export function findChar(map: MapDef, ch: string): { x: number; y: number } | nu
     if (x >= 0) return { x, y };
   }
   return null;
+}
+
+export interface DuelGrounds { name: string; x0: number; y0: number; x1: number; y1: number }
+
+/** True when the tile lies inside the map's duel grounds. */
+export function inDuelGrounds(m: { duel?: DuelGrounds }, x: number, y: number) {
+  const d = m.duel;
+  return !!d && x >= d.x0 && x <= d.x1 && y >= d.y0 && y <= d.y1;
 }

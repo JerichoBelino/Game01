@@ -7,6 +7,7 @@ import {
 import type { Db, Tx } from '../../db/client.js';
 import { battleLogs, battles, characterStats as statsT, characters, creatureInstances } from '../../db/schema.js';
 import { HttpError } from '../../middleware/errors.js';
+import { involves } from '../world/guards.js';
 import { addItem, changeCurrency, inventoryCounts, removeItem } from '../economy/service.js';
 import { giveCreature, healAllCreatures, markSeen, teamOf } from '../creatures/service.js';
 import { fullStats, healCharacter, lockCharacter, type CharacterRow } from '../characters/service.js';
@@ -35,7 +36,7 @@ export function battleView(b: BattleRow) {
   };
 }
 
-async function allyFighters(tx: Tx, c: CharacterRow) {
+export async function allyFighters(tx: Tx, c: CharacterRow) {
   const [st] = await tx.select().from(statsT).where(eq(statsT.characterId, c.id));
   const stats = await fullStats(tx, c);
   const ch = characterFighter({ name: c.name, classId: c.classId as ClassId, level: c.level, stats, hp: st.hp, mp: st.mp });
@@ -95,7 +96,7 @@ export async function startDungeonBattle(tx: Tx, c: CharacterRow) {
 }
 
 export async function activeBattle(db: Db, characterId: string) {
-  const [b] = await db.select().from(battles).where(and(eq(battles.characterId, characterId), eq(battles.status, 'active')));
+  const [b] = await db.select().from(battles).where(and(involves(characterId), eq(battles.status, 'active')));
   return b ?? null;
 }
 
@@ -118,6 +119,7 @@ export async function submitRound(db: Db, characterId: string, battleId: string,
   return db.transaction(async (tx) => {
     const [b] = await tx.select().from(battles).where(and(eq(battles.id, battleId), eq(battles.characterId, characterId))).for('update');
     if (!b) throw new HttpError(404, 'Battle not found');
+    if (b.kind === 'pvp') throw new HttpError(409, 'Duels take moves at /duels');
     if (b.status !== 'active') throw new HttpError(409, 'This battle is already over', 'battle_over');
     if (b.turn !== turn) throw new HttpError(409, 'Out of date: that turn was already played', 'stale_turn');
     const state = b.state as BattleState;

@@ -63,9 +63,12 @@ export interface QuestLogEntry {
 export interface QuestUpdate { id: string; title: string; text: string; ready: boolean }
 export interface QuestOffer { id: string; title: string; kind: 'main' | 'side' | 'daily'; summary: string; objectives: string[]; rewards: QuestDef['rewards'] }
 export interface BattleView {
-  id: string; kind: 'wild' | 'boss'; bossId: string | null; status: 'active' | 'won' | 'lost' | 'fled' | 'captured'; turn: number;
+  id: string; kind: 'wild' | 'boss' | 'dungeon' | 'pvp'; bossId: string | null; status: 'active' | 'won' | 'lost' | 'fled' | 'captured'; turn: number;
   capturable: boolean; phase: number; allies: Fighter[]; bench: Fighter[]; enemies: Fighter[]; rewards: unknown;
+  /** player duels only */
+  duel?: { opponent: string; waiting: boolean; deadline: number | null; look: { appearance: Appearance; classId: string } | null };
 }
+export interface DuelRoundView { battle: BattleView; events: BattleEvent[] | null }
 export interface Outcome {
   status: BattleView['status'];
   rewards?: { charXp: number; petXp: Record<string, number>; gold: number; items: [string, number][]; levelUps: { name: string; level: number }[]; evolveReady: string[]; caught: { id: string; speciesId: string; location: string }[]; bossItems?: [string, number][]; bossGems?: number };
@@ -130,6 +133,12 @@ export const api = {
   formationUpgrade: (id: string) => call<FormationResult>('POST', '/formation/upgrade', { id }),
   formationPlace: (id: string, cells: Record<string, string>) => call<FormationResult>('POST', '/formation/place', { id, cells }),
   activeBattle: () => call<{ battle: BattleView | null }>('GET', '/battles/active'),
+  duelChallenge: (name: string) => call<{ message: string }>('POST', '/duels/challenge', { name }),
+  duelAccept: (id: string) => call<{ battle: BattleView }>('POST', '/duels/accept', { id }),
+  duelDecline: (id: string) => call<{ ok: true }>('POST', '/duels/decline', { id }),
+  duelAct: (id: string, turn: number, actions: Action[]) => call<DuelRoundView>('POST', `/duels/${id}/actions`, { turn, actions }),
+  duelNudge: (id: string) => call<{ resolved: boolean }>('POST', `/duels/${id}/nudge`, {}),
+  duelForfeit: (id: string) => call<DuelRoundView>('POST', `/duels/${id}/forfeit`, {}),
   act: (id: string, turn: number, actions: Action[]) => call<{ battle: BattleView; events: BattleEvent[]; outcome?: Outcome }>('POST', `/battles/${id}/actions`, { turn, actions }),
 };
 
@@ -154,6 +163,7 @@ export interface MapView {
   npcs: { id: string; char: string; name: string; role: string; bossId?: string; dungeonId?: string; x: number; y: number }[];
   zones: Record<string, { name: string; minLevel: number; maxLevel: number; species?: string[] }>;
   areas: { name: string; x0: number; y0: number; x1: number; y1: number }[];
+  duel?: { name: string; x0: number; y0: number; x1: number; y1: number };
 }
 export interface GameData {
   maps: Record<string, MapView>;

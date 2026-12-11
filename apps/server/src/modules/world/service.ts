@@ -24,6 +24,7 @@ export function mapView(m: MapDef) {
     npcs: m.npcs.map((n) => ({ id: n.id, char: n.char, name: n.name, role: n.role, bossId: n.bossId, dungeonId: n.dungeonId, ...(findChar(m, n.char) ?? { x: -1, y: -1 }) })),
     zones: Object.fromEntries(Object.entries(m.zones).map(([k, z]) => [k, { name: z.name, minLevel: z.minLevel, maxLevel: z.maxLevel, species: [...new Set(z.table.map(([id]) => id))] }])),
     areas: m.areas,
+    duel: m.duel,
     warps: m.warps,
     waystone: m.waystone,
   };

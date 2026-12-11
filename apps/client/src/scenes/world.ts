@@ -26,6 +26,8 @@ export class WorldOverlay {
   private done: (() => void) | null = null;
   held: Dir | null = null;
   onAction: () => void = () => {};
+  /** called after every step and map load (the duel panel listens) */
+  onMoved: () => void = () => {};
   tracker: QuestTracker;
 
   constructor(private stage: HTMLElement) {
@@ -176,6 +178,18 @@ export class WorldScene extends Phaser.Scene {
         }
       }
     }
+    // duel grounds: a marked square on the ground with a banner
+    if (m.duel) {
+      const d = m.duel;
+      const top = this.iso.center(d.x0, d.y0), right = this.iso.center(d.x1, d.y0), bottom = this.iso.center(d.x1, d.y1), left = this.iso.center(d.x0, d.y1);
+      const pts = [top.x, top.y - TW / 4, right.x + TW / 2, right.y, bottom.x, bottom.y + TW / 4, left.x - TW / 2, left.y];
+      const g = this.add.graphics().setDepth(-998);
+      const poly = [0, 2, 4, 6].map((i) => new Phaser.Geom.Point(pts[i], pts[i + 1]));
+      g.fillStyle(0xc0392b, 0.16).fillPoints(poly, true);
+      g.lineStyle(3, 0xffc94a, 0.85).strokePoints(poly, true);
+      const mid = this.iso.center((d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2);
+      this.npcLabels.push({ x: mid.x, y: mid.y, labels: [this.add.text(mid.x, mid.y - 30, `⚔ ${d.name}`, nameStyle('#ffc94a', 14)).setOrigin(0.5, 1).setDepth(200000)] });
+    }
     // region exits: a glowing marker with where the road goes (red while your level is too low)
     for (const [k, wp] of Object.entries(m.warps)) {
       const [wx, wy] = k.split(',').map(Number);
@@ -223,6 +237,7 @@ export class WorldScene extends Phaser.Scene {
     this.dayNight();
     this.overlay.setArea(c.area);
     this.overlay.show(true);
+    this.overlay.onMoved();
     this.cameras.main.fadeIn(200, 0, 0, 0);
 
     const kb = this.input.keyboard!;
@@ -270,7 +285,7 @@ export class WorldScene extends Phaser.Scene {
     if (!this.wired) {
       // scene-level listeners survive restarts, so they are added once
       this.wired = true;
-      this.events.on(Phaser.Scenes.Events.WAKE, () => this.syncFromStore());
+      this.events.on(Phaser.Scenes.Events.WAKE, () => { this.syncFromStore(); this.overlay.onMoved(); });
       const off = store.onChange(() => { if (!this.player) return; void this.makePlayerLook(); this.refreshTags(); this.refreshMarks(); this.refreshGuide(); });
       this.events.once(Phaser.Scenes.Events.DESTROY, off);
     }
@@ -622,6 +637,7 @@ export class WorldScene extends Phaser.Scene {
       this.py = r.y;
       if (r.x !== nx || r.y !== ny) { const p = this.iso.center(r.x, r.y); this.player.setPosition(p.x, p.y + 2).setDepth(p.y + 1); }
       this.overlay.setArea(r.area);
+      this.overlay.onMoved();
       this.refreshGuide();
       announceQuests(r.quests);
       if (r.warp) { await this.changeMap(); return; }
@@ -701,6 +717,7 @@ export class WorldScene extends Phaser.Scene {
     this.moving = true;
     store.battle = b;
     this.overlay.show(false);
+    this.overlay.onMoved();
     this.cameras.main.flash(250, 255, 246, 200);
     setTimeout(() => {
       this.scene.sleep();

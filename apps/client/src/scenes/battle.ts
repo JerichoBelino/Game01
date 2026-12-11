@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ELEMENT_INFO, ITEMS, SKILLS, SPECIES, STATUS_INFO, captureChance, elementMultiplier, isDisabled, type Action, type BattleEvent, type Fighter, type Skill } from '@wildbond/shared';
-import { api, ApiError, type BattleView, type Outcome } from '../api';
+import { api, ApiError, type BattleView, type DuelRoundView, type Outcome } from '../api';
+import { net } from '../net';
 import { clear, h, toast } from '../dom';
 import { store } from '../store';
 import { closeModal, modal } from '../ui/panels';
@@ -46,6 +47,9 @@ export class BattleScene extends Phaser.Scene {
   private stopId = 0;
   private shock: ShockFX | null = null;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** duels: rounds already shown (the same round can arrive by socket and by reply), and the idle-rival timer */
+  private duelSeen = new Set<string>();
+  private nudgeTimer = 0;
 
   constructor() { super('battle'); }
 
@@ -70,7 +74,12 @@ export class BattleScene extends Phaser.Scene {
     stage.append(this.turnTag);
     this.ui = new CommandBar(stage, this);
     document.body.classList.add('in-battle');
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { document.body.classList.remove('in-battle'); this.events.off('cmd-resize'); this.ui.destroy(); this.turnTag.remove(); this.scale.off('resize', this.layout, this); });
+    this.duelSeen.clear();
+    const offs = this.b.duel ? [
+      net.on('duel:round', (d) => void this.duelRound(d as DuelRoundView)),
+      net.on('duel:wait', (d) => { const v = (d as DuelRoundView).battle; if (v.turn === this.b.turn) { this.b = v; this.duelWaiting(); } }),
+    ] : [];
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { offs.forEach((f) => f()); clearTimeout(this.nudgeTimer); document.body.classList.remove('in-battle'); this.events.off('cmd-resize'); this.ui.destroy(); this.turnTag.remove(); this.scale.off('resize', this.layout, this); });
     this.scale.on('resize', this.layout, this);
     let lastH = 0;
     this.events.on('cmd-resize', () => {
@@ -81,12 +90,15 @@ export class BattleScene extends Phaser.Scene {
     lastH = this.ui.height;
     this.rebuild();
     if (this.b.status !== 'active') this.finish(undefined);
+    else if (this.b.duel?.waiting) this.duelWaiting();
   }
 
   private async prepareTextures(b: BattleView) {
     const c = store.char!;
     await chibiTextures(this, this.heroPrefix(), playerChibi(c.appearance, c.classId), ['right'], [0]);
-    if (b.enemies.some((f) => !f.speciesId)) await npcChibi(this, 'W', 'left');
+    const look = b.duel?.look;
+    if (look) await chibiTextures(this, this.rivalPrefix(), playerChibi(look.appearance, look.classId), ['left'], [0]);
+    else if (b.enemies.some((f) => !f.speciesId)) await npcChibi(this, 'W', 'left');
     const all = [...b.allies, ...b.bench, ...b.enemies];
     await Promise.all([...all.filter((f) => f.speciesId).map((f) => creatureTexture(this, f.speciesId!, f.side === 'enemy')), loadBackdrop(this.theme(b))]);
   }
@@ -94,7 +106,13 @@ export class BattleScene extends Phaser.Scene {
   private textureFor(f: Fighter) {
     if (f.speciesId) return `cr-${f.speciesId}-${f.side === 'enemy' ? 'l' : 'r'}`;
     if (f.side === 'ally') return `${this.heroPrefix()}-right-0`;
-    return 'npc-W-left-0';
+    return this.b.duel?.look ? `${this.rivalPrefix()}-left-0` : 'npc-W-left-0';
+  }
+
+  private rivalPrefix() {
+    let h = 0;
+    for (const ch of JSON.stringify(this.b.duel?.look ?? {})) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    return `rival${(h >>> 0).toString(36)}`;
   }
 
   private heroPrefix() {
@@ -474,6 +492,7 @@ export class BattleScene extends Phaser.Scene {
 
   async submit(actions: Action[]) {
     if (this.resolving) return;
+    if (this.b.duel) { await this.duelSubmit(actions); return; }
     this.resolving = true;
     this.ui.lock(true);
     try {
@@ -501,7 +520,75 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  // ------------------------------------------------------------------ duels
+  private async duelSubmit(actions: Action[]) {
+    this.ui.lock(true);
+    try {
+      const r = await api.duelAct(this.b.id, this.b.turn, actions);
+      if (r.events) await this.duelRound(r);
+      else { this.b = r.battle; this.duelWaiting(); }
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Connection problem, try again');
+      const { battle } = await api.activeBattle().catch(() => ({ battle: null }));
+      if (battle) { this.b = battle; this.rebuild(); battle.duel?.waiting ? this.duelWaiting() : this.ui.render(this.b); }
+      else this.leave();
+    } finally {
+      this.ui.lock(false);
+    }
+  }
+
+  /** "Waiting for your rival", and once their minute is up, ask the server to move for them. */
+  private duelWaiting() {
+    const d = this.b.duel!;
+    this.ui.waiting(`Waiting for ${d.opponent} to choose…`, d.deadline, () => this.duelForfeit());
+    clearTimeout(this.nudgeTimer);
+    if (d.deadline) this.nudgeTimer = window.setTimeout(() => { void api.duelNudge(this.b.id).catch(() => {}); }, Math.max(0, d.deadline - Date.now()) + 1500);
+  }
+
+  /** Plays one duel round (from the reply or the socket, whichever comes first). */
+  private async duelRound(r: DuelRoundView) {
+    const key = `${r.battle.turn}:${r.battle.status}`;
+    if (this.duelSeen.has(key) || !r.events) return;
+    this.duelSeen.add(key);
+    clearTimeout(this.nudgeTimer);
+    while (this.resolving) await this.wait(50);
+    this.resolving = true;
+    this.ui.lock(true);
+    try {
+      await this.play(r.events);
+      this.b = r.battle;
+      this.rebuild();
+      if (this.b.status !== 'active') this.finishDuel();
+      else this.ui.render(this.b);
+    } finally {
+      this.resolving = false;
+      this.ui.lock(false);
+    }
+  }
+
+  duelForfeit() {
+    modal('Give up the duel?', [h('p', {}, `${this.b.duel!.opponent} wins if you give up.`)], [
+      ['Keep fighting', 'ghost', closeModal],
+      ['Give up', 'primary', async () => {
+        closeModal();
+        try { await this.duelRound(await api.duelForfeit(this.b.id)); } catch (e) { toast(e instanceof ApiError ? e.message : 'Connection problem'); }
+      }],
+    ]);
+  }
+
+  private finishDuel() {
+    this.ui.hide();
+    const won = this.b.status === 'won';
+    if (won) sfx.fanfare();
+    const rival = this.b.duel!.opponent;
+    modal(won ? 'Duel won!' : 'Duel lost', [
+      h('p', { style: 'margin:0' }, won ? `You beat ${rival}!` : `${rival} wins this one.`),
+      h('p', { class: 'muted', style: 'margin:0' }, 'Duels are just for fun: no gold or XP changes hands, and everyone is back to full strength.'),
+    ], [['Continue', 'primary', () => { closeModal(); this.leave(); }]]);
+  }
+
   private finish(outcome: Outcome | undefined) {
+    if (this.b.duel) { this.finishDuel(); return; }
     this.ui.hide();
     const status = outcome?.status ?? this.b.status;
     const title = { won: 'Victory!', captured: 'Bonded!', lost: 'Defeated…', fled: 'Escaped', active: '' }[status];
@@ -581,6 +668,23 @@ class CommandBar {
     this.logEl.scrollTop = this.logEl.scrollHeight;
   }
 
+  /** Duels: our moves are in; show who we wait for, a countdown, and a way out. */
+  waiting(text: string, deadline: number | null, forfeit: () => void) {
+    clear(this.main);
+    this.el.style.visibility = '';
+    const left = h('small', { class: 'muted' });
+    const tick = () => {
+      if (!left.isConnected) return;
+      const s = deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0;
+      left.textContent = deadline ? (s ? `If they don't answer in ${s}s, their team moves on its own.` : 'Their time is up: moving for them…') : '';
+      setTimeout(tick, 500);
+    };
+    this.main.append(h('div', { class: 'who' }, h('h3', {}, text), left),
+      h('div', { class: 'foot' }, h('button', { class: 'btn small ghost', onclick: forfeit }, 'Give up')));
+    tick();
+    this.scene.events.emit('cmd-resize');
+  }
+
   render(b: BattleView) {
     this.b = b;
     this.actors = b.allies.filter(alive);
@@ -650,7 +754,9 @@ class CommandBar {
     }
     out.push(this.act('Defend', 'Halve damage', '#4a5a6a', () => this.choose({ kind: 'defend', need: null })));
     const counts = store.char?.counts ?? {};
-    if (a.kind === 'character') {
+    if (a.kind === 'character' && this.b.kind === 'pvp') {
+      out.push(this.act('Give up', 'Forfeit the duel', '#5a2318', () => this.scene.duelForfeit()));
+    } else if (a.kind === 'character') {
       for (const id of ['potion', 'hi_potion', 'ether']) {
         const left = (counts[id] ?? 0) - this.queuedItems(id);
         if ((counts[id] ?? 0) > 0) out.push(this.act(ITEMS[id].name, `${left} left`, '#2f8a6a', () => this.choose({ kind: 'item', itemId: id, need: 'ally' }), left <= 0, ITEMS[id].desc));

@@ -11,6 +11,7 @@ import type { Db } from '../db/client.js';
 import { battles, characters, messages } from '../db/schema.js';
 import { COOKIE, type Sessions } from '../middleware/auth.js';
 import { friendIds, guildOf } from '../modules/social/service.js';
+import { involves } from '../modules/world/guards.js';
 import type { Realtime } from './types.js';
 
 export interface Presence {
@@ -62,7 +63,7 @@ export class Hub implements Realtime {
   private async load(id: string): Promise<{ p: Presence; guildId: string | null } | null> {
     const [c] = await this.db.select().from(characters).where(eq(characters.id, id));
     if (!c) return null;
-    const [b] = await this.db.select({ id: battles.id }).from(battles).where(and(eq(battles.characterId, id), eq(battles.status, 'active')));
+    const [b] = await this.db.select({ id: battles.id }).from(battles).where(and(involves(id), eq(battles.status, 'active')));
     const g = await guildOf(this.db as never, id);
     return {
       guildId: g?.guildId ?? null,

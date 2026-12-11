@@ -12,7 +12,7 @@ export interface Presence {
 export interface ChatLine { id: string; channel: 'world' | 'map' | 'guild' | 'whisper' | 'system'; from: { id: string; name: string } | null; to?: string; body: string; at: string }
 export type ChatChannel = 'world' | 'map' | 'guild' | 'whisper';
 
-type Ev = 'players' | 'chat' | 'social' | 'status' | 'achievement';
+type Ev = 'players' | 'chat' | 'social' | 'status' | 'achievement' | 'duel:invite' | 'duel:declined' | 'duel:start' | 'duel:round' | 'duel:wait';
 const MAX_LINES = 150;
 
 class Net {
@@ -48,6 +48,7 @@ class Net {
     s.on('chat:history', (lines: ChatLine[]) => { this.chat = lines.slice(-MAX_LINES); this.fire('chat'); });
     s.on('chat', (l: ChatLine) => { this.push(l); });
     s.on('achievement', (got: unknown) => this.fire('achievement', got));
+    for (const ev of ['duel:invite', 'duel:declined', 'duel:start', 'duel:round', 'duel:wait'] as const) s.on(ev, (d: unknown) => this.fire(ev, d));
     s.on('social', async (d: { toast?: string; refreshChar?: boolean } = {}) => {
       if (d.toast) toast(d.toast);
       if (d.refreshChar) api.character().then((r) => store.setChar(r.character)).catch(() => {});
