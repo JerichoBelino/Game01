@@ -4,6 +4,10 @@ import { creatureSvg } from '../art/creatureArt';
 import { chibiSvg, playerChibi } from '../art/chibi';
 import { heroCard } from '../art/heroArt';
 import { chip, clear, h, svg } from '../dom';
+import meadowBackdrop from '../art/backdrops/meadow.webp';
+
+// the painted meadow behind the title and creation screens
+document.documentElement.style.setProperty('--backdrop', `url(${meadowBackdrop})`);
 
 function titleArt() {
   return h('div', { class: 'title-art' },
