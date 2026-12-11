@@ -77,7 +77,12 @@ export class BattleScene extends Phaser.Scene {
     this.duelSeen.clear();
     const offs = this.b.duel ? [
       net.on('duel:round', (d) => void this.duelRound(d as DuelRoundView)),
-      net.on('duel:wait', (d) => { const v = (d as DuelRoundView).battle; if (v.turn === this.b.turn) { this.b = v; this.duelWaiting(); } }),
+      net.on('duel:wait', (d) => {
+        const v = (d as DuelRoundView).battle;
+        if (v.turn !== this.b.turn || this.resolving) return;
+        if (v.duel?.waiting) { this.b = v; this.duelWaiting(); }
+        else if (!this.b.duel?.waiting) toast(`${v.duel?.opponent ?? 'Your rival'} is ready. Choose within 60 seconds.`);
+      }),
     ] : [];
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { offs.forEach((f) => f()); clearTimeout(this.nudgeTimer); document.body.classList.remove('in-battle'); this.events.off('cmd-resize'); this.ui.destroy(); this.turnTag.remove(); this.scale.off('resize', this.layout, this); });
     this.scale.on('resize', this.layout, this);
