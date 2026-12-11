@@ -9,7 +9,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import {
   registerSchema, loginSchema, createCharacterSchema, stepSchema, interactSchema, battleActionsSchema,
-  moveCreatureSchema, renameCreatureSchema, awakenCreatureSchema, useItemSchema, SPECIES, SKILLS, CLASSES, ITEMS, STATUS_INFO, PASSIVES,
+  moveCreatureSchema, renameCreatureSchema, awakenCreatureSchema, feedCreatureSchema, useItemSchema, SPECIES, SKILLS, CLASSES, ITEMS, STATUS_INFO, PASSIVES,
   creatureStats, getItem, findChar, getMap, BOSSES, QUESTS, travelSchema,
   shopTradeSchema, craftSchema, enhanceSchema, buyStonesSchema, summonSchema, SHOPS, RECIPES, SUMMON,
   nameSchema, idSchema, tradeSchema, guildCreateSchema, formationIdSchema, formationPlaceSchema,
@@ -21,7 +21,7 @@ import { errorHandler, HttpError, notFoundHandler } from './middleware/errors.js
 import { requireCharacter, requireJson, requireUser, Sessions } from './middleware/auth.js';
 import { body } from './middleware/validate.js';
 import { characterState, chooseHero, createCharacter, equipItem, fullStats, lockCharacter, unequipSlot } from './modules/characters/service.js';
-import { awakenCreature, evolveCreature, moveCreature, releaseCreature } from './modules/creatures/service.js';
+import { awakenCreature, evolveCreature, feedCreature, moveCreature, releaseCreature } from './modules/creatures/service.js';
 import { allMapViews, interact, step, travel } from './modules/world/service.js';
 import { abandonQuest, acceptQuest } from './modules/quests/service.js';
 import { activeBattle, battleView, getBattle, submitRound } from './modules/battles/service.js';
@@ -356,6 +356,15 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
       return awakenCreature(tx, c.id, String(req.params.id), sacrificeId);
     });
     res.json({ awakening: result.awakening, message: `Awakened to rank +${result.awakening}!`, character: await characterState(db, req.characterId!) });
+  }));
+  api.post('/creatures/:id/feed', requireUser, needChar, h(async (req, res) => {
+    const { foodId } = body(req, feedCreatureSchema);
+    const result = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      return feedCreature(tx, c.id, String(req.params.id), foodId);
+    });
+    res.json({ message: result.message, character: await characterState(db, req.characterId!) });
   }));
   api.post('/creatures/:id/release', requireUser, needChar, h(async (req, res) => {
     const result = await db.transaction(async (tx) => {

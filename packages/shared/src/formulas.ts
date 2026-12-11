@@ -54,6 +54,21 @@ export function applyXp(level: number, xp: number, gain: number, maxLevel: numbe
   return { level: l, xp: x, gained: l - level };
 }
 
+/** XP it takes to grow a creature from level 1 to `level` (plus what it has toward the next level). */
+export function totalXp(level: number, xp = 0): number {
+  let t = xp;
+  for (let l = 1; l < level; l++) t += xpToNext(l);
+  return t;
+}
+
+/**
+ * Feeding a duplicate: the higher-level creature absorbs 40% of the XP the food earned, plus a small base.
+ * A level-5 food gives under one level to a level-5 creature; a level-30 food gives a level-30 creature about 3 levels.
+ */
+export function feedXp(foodLevel: number, foodXp = 0): number {
+  return Math.floor(0.4 * totalXp(foodLevel, foodXp)) + 20;
+}
+
 export function xpYield(speciesId: string, level: number, boss: boolean): number {
   return Math.floor((getSpecies(speciesId).xpYield * level) / 4 * (boss ? 1.5 : 1));
 }

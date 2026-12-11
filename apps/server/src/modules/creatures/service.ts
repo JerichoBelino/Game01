@@ -1,6 +1,6 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import {
-  creatureStats, getSpecies, skillsAtLevel, xpToNext, maxLevelFor, canEvolve, RARITY_INFO, TEAM_SIZE, DEN_SIZE, MAX_AWAKENING, type Ivs,
+  creatureStats, getSpecies, skillsAtLevel, xpToNext, maxLevelFor, canEvolve, applyXp, feedXp, RARITY_INFO, TEAM_SIZE, DEN_SIZE, MAX_AWAKENING, type Ivs,
 } from '@wildbond/shared';
 import type { Tx } from '../../db/client.js';
 import { characters, creatureInstances } from '../../db/schema.js';
@@ -182,4 +182,33 @@ export async function awakenCreature(tx: Tx, ownerId: string, id: string, sacrif
   const hp = Math.min(newMax, Math.round((c.hp / oldMax) * newMax));
   const [row] = await tx.update(creatureInstances).set({ awakening: next, hp, updatedAt: sql`now()` }).where(eq(creatureInstances.id, id)).returning();
   return { awakening: next, creature: row, goldCost };
+}
+
+/**
+ * Feeds a duplicate (same species) into a creature of equal or higher level. The food leaves the roster and
+ * its XP, scaled by feedXp, goes to the creature that eats it. Feeding a higher-level creature into a lower one is refused.
+ */
+export async function feedCreature(tx: Tx, ownerId: string, id: string, foodId: string) {
+  if (id === foodId) throw new HttpError(400, 'A creature cannot eat itself');
+  const all = await listCreatures(tx, ownerId, true);
+  const c = all.find((x) => x.id === id);
+  const food = all.find((x) => x.id === foodId);
+  if (!c || !food) throw new HttpError(404, 'Creature not found');
+  const name = (x: typeof c) => x.nickname || getSpecies(x.speciesId).name;
+  if (food.speciesId !== c.speciesId) throw new HttpError(400, `Only another ${getSpecies(c.speciesId).name} can be fed to ${name(c)}`);
+  if (food.level > c.level) throw new HttpError(400, `Feed the lower-level creature into the higher one: ${name(food)} is level ${food.level}, ${name(c)} is level ${c.level}`);
+  const max = maxLevelFor(c.speciesId);
+  if (c.level >= max) throw new HttpError(409, `${name(c)} is already at its maximum level`);
+  const team = all.filter((x) => x.location === 'team');
+  if (food.location === 'team' && team.length <= 1) throw new HttpError(409, 'Keep at least one creature on your team');
+  const gain = feedXp(food.level, food.xp);
+  const r = applyXp(c.level, c.xp, gain, max);
+  const oldMax = creatureStats(c.speciesId, c.level, c.ivs, c.awakening).hp;
+  const newMax = creatureStats(c.speciesId, r.level, c.ivs, c.awakening).hp;
+  const hp = Math.min(newMax, Math.round((c.hp / oldMax) * newMax));
+  await tx.delete(creatureInstances).where(eq(creatureInstances.id, food.id));
+  if (food.location === 'team') await compactTeam(tx, ownerId);
+  await tx.update(creatureInstances).set({ level: r.level, xp: r.xp, hp, updatedAt: sql`now()` }).where(eq(creatureInstances.id, c.id));
+  const grew = r.gained ? ` and grew to level ${r.level}` : '';
+  return { message: `${name(c)} (Lv ${c.level}) ate ${name(food)} (Lv ${food.level}): +${gain} XP${grew}!`, gained: r.gained };
 }

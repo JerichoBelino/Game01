@@ -108,6 +108,7 @@ export const api = {
   moveCreature: (id: string, location: 'team' | 'den', slot?: number) => call<{ character: CharacterView }>('POST', `/creatures/${id}/move`, { location, slot }),
   rename: (id: string, nickname: string) => call<{ character: CharacterView }>('POST', `/creatures/${id}/rename`, { nickname }),
   awaken: (id: string, sacrificeId?: string) => call<{ awakening: number; message: string; character: CharacterView }>('POST', `/creatures/${id}/awaken`, sacrificeId ? { sacrificeId } : {}),
+  feed: (id: string, foodId: string) => call<{ message: string; character: CharacterView }>('POST', `/creatures/${id}/feed`, { foodId }),
   release: (id: string) => call<{ message: string; character: CharacterView }>('POST', `/creatures/${id}/release`, {}),
   evolve: (id: string) => call<{ from: string; to: string; character: CharacterView }>('POST', `/creatures/${id}/evolve`),
   step: (dir: Dir) => call<StepResult>('POST', '/world/step', { dir }),

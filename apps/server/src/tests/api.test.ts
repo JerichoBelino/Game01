@@ -6,7 +6,7 @@ import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { Hub } from '../realtime/hub.js';
 import { sql, eq } from 'drizzle-orm';
 import type { Express } from 'express';
-import { SUNMEADOW, SALTWIND, CINDER_CRAGS, STORMSPIRE, ASTRAL_SANCTUM, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, RAID, DAILY_REWARDS, dailyDay, type Action } from '@wildbond/shared';
+import { SUNMEADOW, SALTWIND, CINDER_CRAGS, STORMSPIRE, ASTRAL_SANCTUM, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, RAID, DAILY_REWARDS, dailyDay, applyXp, feedXp, type Action } from '@wildbond/shared';
 import { makeDb, type Db } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
 import { seed } from '../db/seed.js';
@@ -885,5 +885,27 @@ describe('daily login rewards', () => {
     const r2 = await a.agent.post('/api/daily/claim').send({}).expect(200);
     expect(r2.body.message).toContain('Day 2');
     expect(r2.body.character.counts.potion).toBeGreaterThanOrEqual(DAILY_REWARDS[1].items![0][1]);
+  });
+});
+
+describe('feeding duplicates', () => {
+  it('feeds a lower-level duplicate into a higher one for XP, and refuses the other way round', async () => {
+    const a = await newPlayer('Feeder');
+    const ivs = { hp: 5, atk: 5, def: 5, spd: 5 };
+    const [big, small, other] = await db.transaction(async (tx) => [
+      await giveCreature(tx, a.character.id, { speciesId: 'mossbun', level: 12, ivs }),
+      await giveCreature(tx, a.character.id, { speciesId: 'mossbun', level: 6, ivs }),
+      await giveCreature(tx, a.character.id, { speciesId: 'cindrel', level: 3, ivs }),
+    ]);
+    await a.agent.post(`/api/creatures/${small.id}/feed`).send({ foodId: big.id }).expect(400); // higher into lower
+    await a.agent.post(`/api/creatures/${big.id}/feed`).send({ foodId: other.id }).expect(400); // other species
+    await a.agent.post(`/api/creatures/${big.id}/feed`).send({ foodId: big.id }).expect(400); // itself
+    const r = await a.agent.post(`/api/creatures/${big.id}/feed`).send({ foodId: small.id }).expect(200);
+    const all = [...r.body.character.team, ...r.body.character.den];
+    expect(all.find((x: { id: string }) => x.id === small.id)).toBeUndefined();
+    const fed = all.find((x: { id: string }) => x.id === big.id);
+    const want = applyXp(12, 0, feedXp(6, 0), 100);
+    expect(fed).toMatchObject({ level: want.level, xp: want.xp });
+    expect(r.body.message).toContain(`+${feedXp(6, 0)} XP`);
   });
 });

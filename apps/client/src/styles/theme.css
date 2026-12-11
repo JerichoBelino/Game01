@@ -522,3 +522,16 @@ body.in-battle .chat, body.in-battle .chat-open { display: none; }
 @keyframes dl-glow { 50% { box-shadow: 0 0 0 2px rgba(255, 211, 106, .55), 0 0 26px rgba(255, 196, 80, .55); } }
 @media (prefers-reduced-motion: reduce) { .dl-day.today { animation: none; } }
 @media (max-width: 520px) { .dl-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* feeding a duplicate creature */
+.btn.feed { background: linear-gradient(#5e8f3a, #3f6a24); border-color: #8fc061; color: #f4ffe6; }
+.feed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 320px; overflow: auto; }
+.feed-opt { width: 100%; display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 10px; cursor: pointer;
+  background: linear-gradient(#3a2616, #26180d); border: 1px solid #6b4a26; color: inherit; text-align: left; font: inherit; }
+.feed-opt:hover, .feed-opt:focus-visible { border-color: #ffd36a; }
+.feed-opt svg { width: 52px; height: 52px; }
+.feed-gain { color: #b8f08a; font-weight: 800; white-space: nowrap; }
+.feed-pair { display: flex; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+.feed-pair > div { display: grid; justify-items: center; gap: 2px; }
+.feed-pair svg { width: 96px; height: 96px; }
+.feed-arrow { font-size: 28px; color: var(--gold2); }

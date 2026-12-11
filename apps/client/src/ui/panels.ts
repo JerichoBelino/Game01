@@ -1,4 +1,4 @@
-import { CLASSES, ELEMENT_INFO, HEROES, ITEMS, PASSIVES, RARITY_INFO, SKILLS, SPECIES, STATUS_INFO, getSkill, type ClassId } from '@wildbond/shared';
+import { CLASSES, ELEMENT_INFO, HEROES, ITEMS, PASSIVES, RARITY_INFO, SKILLS, SPECIES, STATUS_INFO, getSkill, applyXp, feedXp, type ClassId } from '@wildbond/shared';
 import { api, ApiError, type CharacterView, type CreatureView } from '../api';
 import { creatureSvg } from '../art/creatureArt';
 import { portraitSvg } from '../art/portrait';
@@ -218,7 +218,8 @@ function petRow(p: CreatureView, c: CharacterView) {
       p.location === 'team'
         ? h('button', { class: 'btn small ghost', disabled: c.team.length <= 1, onclick: () => run(api.moveCreature(p.id, 'den'), `${p.name} went to the den`) }, 'To den')
         : h('button', { class: 'btn small ghost', disabled: teamFull, title: teamFull ? 'Team is full (6)' : undefined, onclick: () => run(api.moveCreature(p.id, 'team'), `${p.name} joined the team`) }, 'To team'),
-      p.location === 'team' && (p.teamSlot ?? 0) > 0 ? h('button', { class: 'btn small ghost', onclick: () => run(api.moveCreature(p.id, 'team', 0), `${p.name} leads the team`) }, 'Lead') : null));
+      p.location === 'team' && (p.teamSlot ?? 0) > 0 ? h('button', { class: 'btn small ghost', onclick: () => run(api.moveCreature(p.id, 'team', 0), `${p.name} leads the team`) }, 'Lead') : null,
+      feedFoods(p, c).length ? h('button', { class: 'btn small feed', title: `Feed a duplicate ${sp.name} to ${p.name} for XP`, onclick: () => openFeed(p) }, `Feed (${feedFoods(p, c).length})`) : null));
 }
 
 function petsPanel(c: CharacterView) {
@@ -274,12 +275,65 @@ function petDetail(p: CreatureView) {
     h('section', { class: 'sect' }, h('h3', {}, 'Nickname'),
       h('form', { style: 'display:flex;gap:8px', onsubmit: (e: Event) => { e.preventDefault(); run(api.rename(p.id, nick.value.trim()), 'Name saved'); } },
         nick, h('button', { class: 'btn small', type: 'submit' }, 'Save'))),
+    feedSection(p),
     awakenSection(p),
     h('section', { class: 'sect' }, h('h3', {}, 'Release'),
       h('p', { class: 'muted', style: 'margin:0 0 6px' }, `Send ${p.name} back to the wild for ${20 + p.level * 5} gold. This cannot be undone.`),
       h('button', { class: 'btn small ghost', onclick: () => modal(`Release ${p.name}?`, [h('p', {}, `${p.name} will leave for good. You get ${20 + p.level * 5} gold.`)],
         [['Keep', 'ghost', closeModal], ['Release', 'primary', async () => { closeModal(); petFocus = null; await run(api.release(p.id)); }]]) }, 'Release…')),
   ];
+}
+
+// ------------------------------------------------------------------ feeding
+/** Duplicates (same species) at the same or a lower level that can be fed to `p`. Never the last team member. */
+function feedFoods(p: CreatureView, c: CharacterView) {
+  if (p.level >= p.maxLevel) return [];
+  return [...c.team, ...c.den]
+    .filter((x) => x.id !== p.id && x.speciesId === p.speciesId && x.level <= p.level && !(x.location === 'team' && c.team.length <= 1))
+    .sort((a, b) => b.level - a.level || b.xp - a.xp);
+}
+
+/** Where `p` would end up after eating `food`. */
+function feedPreview(p: CreatureView, food: CreatureView) {
+  const gain = feedXp(food.level, food.xp);
+  return { gain, ...applyXp(p.level, p.xp, gain, p.maxLevel) };
+}
+
+function openFeed(p: CreatureView) {
+  const c = store.char!;
+  const foods = feedFoods(p, c);
+  if (!foods.length) return;
+  const pick = (food: CreatureView) => {
+    const r = feedPreview(p, food);
+    modal(`Feed ${food.name} to ${p.name}?`, [
+      h('div', { class: 'feed-pair' }, h('div', {}, svg(creatureSvg(food.speciesId)), h('small', {}, `${food.name} · Lv ${food.level}`)), h('b', { class: 'feed-arrow' }, '→'),
+        h('div', {}, svg(creatureSvg(p.speciesId)), h('small', {}, `${p.name} · Lv ${p.level}${r.gained ? ` → ${r.level}` : ''}`))),
+      h('p', { style: 'margin:0' }, `${p.name} (Lv ${p.level}) gains ${r.gain} XP${r.gained ? ` and reaches level ${r.level}` : ''}. ${food.name} (Lv ${food.level}) leaves your roster for good${food.awakening ? `, along with its +${food.awakening} awakening` : ''}.`),
+    ], [['Cancel', 'ghost', () => openFeed(p)], ['Feed', 'primary', async () => { closeModal(); await run(api.feed(p.id, food.id)); }]]);
+  };
+  modal(`Feed ${p.name}`, [
+    h('p', { class: 'muted', style: 'margin:0' }, `Feed a duplicate ${SPECIES[p.speciesId].name} of the same or a lower level to ${p.name} (Lv ${p.level}). ${p.name} keeps its level and gains XP; the fed creature leaves your roster.`),
+    h('ul', { class: 'feed-list' }, ...foods.map((f) => {
+      const r = feedPreview(p, f);
+      return h('li', {},
+        h('button', { class: 'feed-opt', onclick: () => pick(f) }, svg(creatureSvg(f.speciesId)),
+          h('span', {}, h('b', {}, f.name), h('small', { class: 'muted' }, ` Lv ${f.level} · ${f.location === 'team' ? 'Team' : 'Den'}${f.awakening ? ` · +${f.awakening}` : ''}`)),
+          h('span', { class: 'feed-gain' }, `+${r.gain} XP`, r.gained ? h('small', {}, ` → Lv ${r.level}`) : '')));
+    })),
+  ], [['Close', 'ghost', closeModal]]);
+}
+
+function feedSection(p: CreatureView) {
+  const c = store.char!;
+  const foods = feedFoods(p, c);
+  const higher = [...c.team, ...c.den].filter((x) => x.id !== p.id && x.speciesId === p.speciesId && x.level > p.level);
+  const text = p.level >= p.maxLevel ? `${p.name} is at its maximum level.`
+    : foods.length ? `You have ${foods.length} duplicate ${SPECIES[p.speciesId].name} to feed to ${p.name} for XP.`
+    : higher.length ? `Your other ${SPECIES[p.speciesId].name} is a higher level: feed this one to it instead.`
+    : `Catch another ${SPECIES[p.speciesId].name} of the same or a lower level to feed it to ${p.name} for XP.`;
+  return h('section', { class: 'sect' }, h('h3', {}, 'Feed'),
+    h('p', { class: 'muted', style: 'margin:0 0 6px' }, text),
+    foods.length ? h('button', { class: 'btn small', onclick: () => openFeed(p) }, `Feed ${p.name}…`) : null);
 }
 
 /** Awakening: +5% to every stat per rank, up to +5. Costs gold plus an Ember Core or a duplicate of the same species. */
