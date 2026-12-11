@@ -8,7 +8,7 @@ import type { SkillElement } from '../elements.js';
 export interface RaidBossDef {
   name: string;
   element: SkillElement;
-  /** painted species used for the picture, and a tint so it reads as its own creature */
+  /** the boss's painting (art/painted/<art>.webp), and its glow colour in the raid panel */
   art: string;
   tint: number;
   level: number;
@@ -59,8 +59,8 @@ export const RAIDS: Record<string, RaidDef> = {
       { name: 'Eclipse', text: 'Every 4th round the twins join together: every ally loses 25% of their health and their attack drops.' },
     ],
     bosses: [
-      { name: 'Solkar the Dawnfang', element: 'light', art: 'aurelion', tint: 0xfff1b8, level: 50, atk: 97, def: 84, spd: 63, baseHp: 600, skills: ['sun_lance', 'glint', 'focus'] },
-      { name: 'Nyxa the Duskmaw', element: 'dark', art: 'umbraxis', tint: 0xc9a2ff, level: 50, atk: 104, def: 74, spd: 70, baseHp: 600, skills: ['night_bite', 'shadow_claw', 'hex_mark'] },
+      { name: 'Solkar the Dawnfang', element: 'light', art: 'raid_solkar', tint: 0xfff1b8, level: 50, atk: 97, def: 84, spd: 63, baseHp: 600, skills: ['sun_lance', 'glint', 'focus'] },
+      { name: 'Nyxa the Duskmaw', element: 'dark', art: 'raid_nyxa', tint: 0xc9a2ff, level: 50, atk: 104, def: 74, spd: 70, baseHp: 600, skills: ['night_bite', 'shadow_claw', 'hex_mark'] },
     ],
   },
   forge_titans: {
@@ -73,8 +73,8 @@ export const RAIDS: Record<string, RaidDef> = {
       { name: 'Eruption', text: 'Every 3rd round the ground erupts: every ally loses 20% of their health and catches fire.' },
     ],
     bosses: [
-      { name: 'Gorrath the Worldforge', element: 'earth', art: 'terraclast', tint: 0xffb98a, level: 50, atk: 87, def: 88, spd: 40, baseHp: 680, skills: ['rock_slam', 'earthsplitter', 'stone_skin'] },
-      { name: 'Cindra the Ember Queen', element: 'fire', art: 'infernox', tint: 0xff9a7a, level: 50, atk: 110, def: 66, spd: 74, baseHp: 560, skills: ['blaze_rush', 'ember_spin', 'cinder_flick'] },
+      { name: 'Gorrath the Worldforge', element: 'earth', art: 'raid_gorrath', tint: 0xffb98a, level: 50, atk: 87, def: 88, spd: 40, baseHp: 680, skills: ['rock_slam', 'earthsplitter', 'stone_skin'] },
+      { name: 'Cindra the Ember Queen', element: 'fire', art: 'raid_cindra', tint: 0xff9a7a, level: 50, atk: 110, def: 66, spd: 74, baseHp: 560, skills: ['blaze_rush', 'ember_spin', 'cinder_flick'] },
     ],
   },
   storm_hydra: {
@@ -87,8 +87,8 @@ export const RAIDS: Record<string, RaidDef> = {
       { name: 'Thunderstorm', text: 'Every 3rd round Aeris calls the storm: every ally loses 15% of their health and your strongest fighter is stunned.' },
     ],
     bosses: [
-      { name: 'Vorthex the Deepmaw', element: 'water', art: 'tidewyrm', tint: 0x9fe0ff, level: 50, atk: 97, def: 88, spd: 54, baseHp: 640, skills: ['tide_lash', 'frost_bite', 'splash_shot'] },
-      { name: 'Aeris the Stormcaller', element: 'lightning', art: 'tempestral', tint: 0xfff28a, level: 50, atk: 107, def: 70, spd: 86, baseHp: 560, skills: ['thunder_fang', 'arc_bolt', 'static_nip'] },
+      { name: 'Vorthex the Deepmaw', element: 'water', art: 'raid_vorthex', tint: 0x9fe0ff, level: 50, atk: 97, def: 88, spd: 54, baseHp: 640, skills: ['tide_lash', 'frost_bite', 'splash_shot'] },
+      { name: 'Aeris the Stormcaller', element: 'lightning', art: 'raid_aeris', tint: 0xfff28a, level: 50, atk: 107, def: 70, spd: 86, baseHp: 560, skills: ['thunder_fang', 'arc_bolt', 'static_nip'] },
     ],
   },
 };

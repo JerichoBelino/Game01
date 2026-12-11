@@ -99,7 +99,7 @@ export function raidFighters(raidId: string, hp: number[], maxHp: number[], tame
     id: `e${i}`, side: 'enemy', kind: 'creature', name: b.name, speciesId: b.art, element: b.element, level,
     maxHp: maxHp[i], hp: Math.max(0, Math.min(maxHp[i], hp[i])), maxMp: 0, mp: 0,
     atk: Math.round(b.atk * k), def: Math.round(b.def * k), spd: Math.round(b.spd * k), crit: 10,
-    skills: [...b.skills], cooldowns: {}, statuses: [], shield: 0, defending: false, baseHp: Math.round(b.baseHp * k), tint: b.tint, huge: true,
+    skills: [...b.skills], cooldowns: {}, statuses: [], shield: 0, defending: false, baseHp: Math.round(b.baseHp * k), huge: true,
   } satisfies Fighter));
 }
 

@@ -1,8 +1,9 @@
 """Turn a painted creature on a plain light background into a game sprite.
 
-Usage: python -I tools/cutout.py <in.png> <out.png> [--mirror] [--keep-pockets]
+Usage: python -I tools/cutout.py <in.png> <out.png> [--mirror] [--keep-pockets] [--pale]
 
 --keep-pockets keeps enclosed background-coloured areas (for white-bodied creatures).
+--pale is for white or pale-furred creatures: a tight tolerance and no ground-shadow rule, so light fur is kept.
 
 Removes the background by flood-filling from the borders (so light areas inside
 the creature stay opaque), feathers the edge, crops to the creature and places it
@@ -24,7 +25,7 @@ def main(src: str, dst: str, mirror: bool, pockets: bool = True) -> None:
     def dist(c):
         return abs(c[0] - br) + abs(c[1] - bgc) + abs(c[2] - bb)
 
-    TOL = 60
+    TOL = 26 if PALE else 60
     seen = bytearray(w * h)
     mask = Image.new('L', (w, h), 255)
     mp = mask.load()
@@ -42,7 +43,7 @@ def main(src: str, dst: str, mirror: bool, pockets: bool = True) -> None:
         c = px[x, y]
         low = y > h * 0.72
         greyish = max(c[:3]) - min(c[:3]) < (30 if low else 22) and sum(c[:3]) > 3 * (130 if low else 168)  # pale ground shadow
-        if dist(c) > TOL and not greyish:
+        if dist(c) > TOL and (PALE or not greyish):
             continue
         mp[x, y] = 0
         if x > 0: q.append((x - 1, y))
@@ -92,6 +93,7 @@ def main(src: str, dst: str, mirror: bool, pockets: bool = True) -> None:
     print(dst, out.size)
 
 PERSON = '--person' in sys.argv
+PALE = '--pale' in sys.argv
 
 if __name__ == '__main__':
     a = [x for x in sys.argv[1:] if not x.startswith('--')]
