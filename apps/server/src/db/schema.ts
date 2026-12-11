@@ -198,7 +198,7 @@ export const creatureStorage = pgTable('creature_storage', {
 export const battles = pgTable('battles', {
   id: id(),
   characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
-  kind: text('kind', { enum: ['wild', 'boss', 'pvp', 'dungeon'] }).notNull(),
+  kind: text('kind', { enum: ['wild', 'boss', 'pvp', 'dungeon', 'raid'] }).notNull(),
   bossId: text('boss_id'),
   state: jsonb('state').notNull(),
   seed: bigint('seed', { mode: 'number' }).notNull(),
@@ -291,6 +291,28 @@ export const guildMembers = pgTable('guild_members', {
   rank: text('rank').notNull().default('member'),
   joinedAt: ts.createdAt,
 }, (t) => [primaryKey({ columns: [t.guildId, t.characterId] }), uniqueIndex('guild_member_one_uq').on(t.characterId)]);
+/** A guild's raid for one week: the two bosses' shared health pools. */
+export const guildRaids = pgTable('guild_raids', {
+  guildId: uuid('guild_id').notNull().references(() => guilds.id, { onDelete: 'cascade' }),
+  week: integer('week').notNull(),
+  raidId: text('raid_id').notNull(),
+  hp: jsonb('hp').$type<number[]>().notNull(),
+  maxHp: jsonb('max_hp').$type<number[]>().notNull(),
+  defeatedAt: timestamp('defeated_at', { withTimezone: true }),
+  ...ts,
+}, (t) => [primaryKey({ columns: [t.guildId, t.week] })]);
+/** Each member's part in a guild's weekly raid. */
+export const guildRaidHits = pgTable('guild_raid_hits', {
+  guildId: uuid('guild_id').notNull().references(() => guilds.id, { onDelete: 'cascade' }),
+  week: integer('week').notNull(),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  damage: integer('damage').notNull().default(0),
+  fights: integer('fights').notNull().default(0),
+  day: integer('day').notNull().default(0),
+  dayFights: integer('day_fights').notNull().default(0),
+  claimed: boolean('claimed').notNull().default(false),
+  ...ts,
+}, (t) => [primaryKey({ columns: [t.guildId, t.week, t.characterId] })]);
 export const friendships = pgTable('friendships', {
   a: uuid('a').notNull().references(() => characters.id, { onDelete: 'cascade' }),
   b: uuid('b').notNull().references(() => characters.id, { onDelete: 'cascade' }),

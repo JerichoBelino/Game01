@@ -63,16 +63,26 @@ export interface QuestLogEntry {
 export interface QuestUpdate { id: string; title: string; text: string; ready: boolean }
 export interface QuestOffer { id: string; title: string; kind: 'main' | 'side' | 'daily'; summary: string; objectives: string[]; rewards: QuestDef['rewards'] }
 export interface BattleView {
-  id: string; kind: 'wild' | 'boss' | 'dungeon' | 'pvp'; bossId: string | null; status: 'active' | 'won' | 'lost' | 'fled' | 'captured'; turn: number;
+  id: string; kind: 'wild' | 'boss' | 'dungeon' | 'pvp' | 'raid'; bossId: string | null; status: 'active' | 'won' | 'lost' | 'fled' | 'captured'; turn: number;
   capturable: boolean; phase: number; allies: Fighter[]; bench: Fighter[]; enemies: Fighter[]; rewards: unknown;
+  /** guild raids only */
+  raid?: { id: string; revive: Record<string, number> };
   /** player duels only */
   duel?: { opponent: string; waiting: boolean; deadline: number | null; look: { appearance: Appearance; classId: string } | null };
+}
+export interface RaidView {
+  id: string; name: string; blurb: string; powers: { name: string; text: string }[];
+  bosses: { name: string; element: string; art: string; tint: number; hp: number; maxHp: number }[];
+  level: number; endsAt: number; defeated: boolean; fightsLeft: number; fightsPerDay: number; turnLimit: number;
+  myDamage: number; canClaim: boolean; claimed: boolean; board: { name: string; damage: number; fights: number }[];
+  reward: { gold: number; gems: number; items: [string, number][] }; topBonus: number[]; guildLevel: number;
 }
 export interface DuelRoundView { battle: BattleView; events: BattleEvent[] | null }
 export interface Outcome {
   status: BattleView['status'];
   rewards?: { charXp: number; petXp: Record<string, number>; gold: number; items: [string, number][]; levelUps: { name: string; level: number }[]; evolveReady: string[]; caught: { id: string; speciesId: string; location: string }[]; bossItems?: [string, number][]; bossGems?: number };
   dungeon?: { id: string; stage: number; total: number; next: number | null; rewards: string[] };
+  raid?: { damage: number; defeated: boolean; dealt: number[] };
   lines: string[];
   quests?: QuestUpdate[];
 }
@@ -119,6 +129,9 @@ export const api = {
   acceptTrade: (id: string) => call<SocialResult>('POST', `/social/trades/${id}/accept`),
   closeTrade: (id: string) => call<SocialResult>('POST', `/social/trades/${id}/close`),
   guilds: () => call<{ guilds: { name: string; members: number }[] }>('GET', '/guilds'),
+  raid: () => call<{ raid: RaidView | null }>('GET', '/guilds/raid'),
+  raidFight: () => call<{ battle: BattleView; character: CharacterView }>('POST', '/guilds/raid/fight', {}),
+  raidClaim: () => call<SocialResult>('POST', '/guilds/raid/claim', {}),
   foundGuild: (name: string) => call<SocialResult>('POST', '/guilds', { name }),
   joinGuild: (name: string) => call<SocialResult>('POST', '/guilds/join', { name }),
   leaveGuild: () => call<SocialResult>('POST', '/guilds/leave'),

@@ -42,9 +42,14 @@ export interface Fighter {
   pos?: number;
   /** wild creatures: rolled IVs, kept if captured */
   ivs?: Ivs;
+  /** raid bosses: what %-based effects (burn, shields, heals) scale with, since their maxHp is a whole guild's pool */
+  baseHp?: number;
+  /** raid bosses: colour laid over the picture, and drawn extra large */
+  tint?: number;
+  huge?: boolean;
 }
 
-export type BattleKind = 'wild' | 'boss' | 'dungeon' | 'pvp';
+export type BattleKind = 'wild' | 'boss' | 'dungeon' | 'pvp' | 'raid';
 export type BattleStatus = 'active' | 'won' | 'lost' | 'fled' | 'captured';
 
 export interface BattleState {
@@ -67,6 +72,17 @@ export interface BattleState {
   captured?: Fighter[];
   /** player duels: side a = allies (the challenger), side b = enemies; each round waits for both players' actions */
   duel?: DuelInfo;
+  /** guild raids: which raid, each boss's HP when the fight began, and Soul Link countdowns */
+  raid?: RaidInfo;
+}
+
+export interface RaidInfo {
+  id: string;
+  start: number[];
+  revive: Record<string, number>;
+  /** the guild and raid week this fight counts toward (set by the server) */
+  guild?: string;
+  week?: number;
 }
 
 export interface DuelInfo {

@@ -120,6 +120,7 @@ async function startGame() {
   const overlay = new WorldOverlay(stage);
   const chat = new ChatBox(stage);
   socialHooks.whisper = (name) => { closeDrawer(); chat.whisper(name); };
+  socialHooks.fight = (b) => { closeDrawer(); (game?.scene.getScene('world') as WorldScene | undefined)?.startBattle(b); };
   net.connect();
   new EventBanner(stage);
   watchAchievements(refreshDrawer);

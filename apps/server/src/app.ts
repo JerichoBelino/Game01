@@ -35,6 +35,7 @@ import {
 import { noRealtime, type Realtime } from './realtime/types.js';
 import { achievementView, checkAchievements } from './modules/live/achievements.js';
 import { dungeonInfo, enterDungeon, leaveRun } from './modules/live/dungeons.js';
+import { claimRaid, raidView, startRaidBattle } from './modules/social/raids.js';
 import { startDungeonBattle } from './modules/battles/service.js';
 import { formationView, placeFormation, setActiveFormation, upgradeFormation } from './modules/formation/service.js';
 
@@ -246,6 +247,19 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     setTimeout(() => live().touch(c.id), 50);
     return r.closed ? `${r.guild.name} has closed` : `You left ${r.guild.name}`;
   }));
+  api.get('/guilds/raid', requireUser, needChar, h(async (req, res) => {
+    res.json({ raid: await db.transaction(async (tx) => raidView(tx, await lockCharacter(tx, req.characterId!))) });
+  }));
+  api.post('/guilds/raid/fight', requireUser, needChar, limit(60_000, 20), h(async (req, res) => {
+    const b = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      return startRaidBattle(tx, c);
+    });
+    live().touch(req.characterId!);
+    res.json({ battle: battleView(b), character: await characterState(db, req.characterId!) });
+  }));
+  api.post('/guilds/raid/claim', requireUser, needChar, soc(async (tx, c) => claimRaid(tx, c)));
   api.post('/guilds/kick', requireUser, needChar, soc(async (tx, c, req) => {
     const { id } = body(req, idSchema);
     const g = await kickMember(tx, c, id);

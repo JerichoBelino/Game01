@@ -5,6 +5,7 @@ import { getSkill, SKILLS, type Skill, type StatusId } from '../data/skills.js';
 import { getSpecies, PASSIVES, skillsAtLevel } from '../data/creatures.js';
 import { CLASSES, classSkillsAt, type ClassId, type ClassStats } from '../data/classes.js';
 import { BOSSES, BOSS_CORE } from '../data/bosses.js';
+import { RAID, RAIDS } from '../data/raids.js';
 import { getItem } from '../data/items.js';
 import { RARITY_INFO } from '../rarities.js';
 import { captureChance, creatureStats, goldYield, rollIvs, xpYield, ACTIVE_PETS as ACTIVE, type Ivs } from '../formulas.js';
@@ -89,8 +90,22 @@ export function bossFighters(bossId: string, rng: Rng): Fighter[] {
   });
 }
 
+/** The week's raid bosses, at the guild's remaining health. A boss already at 0 starts the fight fallen. */
+export function raidFighters(raidId: string, hp: number[], maxHp: number[], tamerLevel: number): Fighter[] {
+  // the bosses always stand a few levels above whoever challenges them
+  const level = Math.max(8, tamerLevel + RAID.levelsAbove);
+  const k = level / 50;
+  return RAIDS[raidId].bosses.map((b, i) => ({
+    id: `e${i}`, side: 'enemy', kind: 'creature', name: b.name, speciesId: b.art, element: b.element, level,
+    maxHp: maxHp[i], hp: Math.max(0, Math.min(maxHp[i], hp[i])), maxMp: 0, mp: 0,
+    atk: Math.round(b.atk * k), def: Math.round(b.def * k), spd: Math.round(b.spd * k), crit: 10,
+    skills: [...b.skills], cooldowns: {}, statuses: [], shield: 0, defending: false, baseHp: Math.round(b.baseHp * k), tint: b.tint, huge: true,
+  } satisfies Fighter));
+}
+
 export function createBattle(opts: {
-  kind: 'wild' | 'boss' | 'dungeon' | 'pvp';
+  kind: 'wild' | 'boss' | 'dungeon' | 'pvp' | 'raid';
+  raid?: string;
   bossId?: string;
   dungeon?: { id: string; stage: number };
   character: Fighter;
@@ -107,6 +122,7 @@ export function createBattle(opts: {
     kind: opts.kind,
     bossId: opts.bossId,
     ...(opts.dungeon ? { dungeon: opts.dungeon } : {}),
+    ...(opts.raid ? { raid: { id: opts.raid, start: opts.enemies.map((e) => e.hp), revive: {} } } : {}),
     rng: opts.seed >>> 0,
     turn: 1,
     status: 'active',
@@ -209,7 +225,7 @@ export function validateActions(state: BattleState, actions: Action[], inv: Inve
       }
       case 'flee':
         if (f.kind !== 'character') return 'Only your character can call a retreat';
-        if (state.kind !== 'wild') return 'You cannot run from this fight';
+        if (state.kind !== 'wild' && state.kind !== 'raid') return 'You cannot run from this fight';
         break;
       default:
         return 'Unknown action';
@@ -310,7 +326,7 @@ function perform(ctx: Ctx, actor: Fighter, a: Action) {
     case 'flee': {
       const avg = (l: Fighter[]) => l.filter(alive).reduce((s, f) => s + effective(f, 'spd'), 0) / Math.max(1, l.filter(alive).length);
       const p = Math.min(0.95, Math.max(0.3, 0.6 + (avg(state.allies) - avg(state.enemies)) / 60));
-      const ok = ctx.rng.chance(p);
+      const ok = state.kind === 'raid' || ctx.rng.chance(p);
       ctx.ev.push({ t: 'flee', success: ok });
       if (ok) state.status = 'fled';
       return;
@@ -405,7 +421,7 @@ function useSkill(ctx: Ctx, actor: Fighter, sk: Skill, targetId?: string) {
       if (landed) applyEffects(ctx, actor, t, sk);
     } else if (sk.kind === 'heal') {
       if (sk.cleanse) cleanse(ctx, t);
-      if (sk.power) heal(ctx, t, Math.round((t.maxHp * sk.power) / 100));
+      if (sk.power) heal(ctx, t, Math.round((pctHp(t) * sk.power) / 100));
       applyEffects(ctx, actor, t, sk);
     } else {
       if (sk.target === 'enemy' && ctx.rng.next() * 100 >= sk.accuracy) {
@@ -413,7 +429,7 @@ function useSkill(ctx: Ctx, actor: Fighter, sk: Skill, targetId?: string) {
         continue;
       }
       if (sk.cleanse) cleanse(ctx, t);
-      if (sk.shield) addShield(ctx, t, Math.round((actor.maxHp * sk.shield) / 100));
+      if (sk.shield) addShield(ctx, t, Math.round((pctHp(actor) * sk.shield) / 100));
       applyEffects(ctx, actor, t, sk);
     }
   }
@@ -482,7 +498,7 @@ function heal(ctx: Ctx, f: Fighter, amount: number) {
 }
 
 function addShield(ctx: Ctx, f: Fighter, amount: number) {
-  f.shield = Math.min(Math.round(f.maxHp * 0.6), f.shield + amount);
+  f.shield = Math.min(Math.round(pctHp(f) * 0.6), f.shield + amount);
   ctx.ev.push({ t: 'shield', target: f.id, amount: f.shield });
 }
 
@@ -538,13 +554,13 @@ function endOfRound(ctx: Ctx) {
     for (const s of f.statuses) {
       const dot = DOTS[s.id];
       if (dot) {
-        const amt = Math.max(1, Math.round(f.maxHp * dot));
+        const amt = Math.max(1, Math.round(pctHp(f) * dot));
         f.hp = Math.max(0, f.hp - amt);
         ctx.ev.push({ t: 'tick', target: f.id, status: s.id, amount: -amt, hp: f.hp });
         if (f.hp <= 0) break;
       }
       if (s.id === 'regen') {
-        const amt = Math.min(f.maxHp - f.hp, Math.round(f.maxHp * 0.08));
+        const amt = Math.min(f.maxHp - f.hp, Math.round(pctHp(f) * 0.08));
         f.hp += amt;
         if (amt) ctx.ev.push({ t: 'tick', target: f.id, status: 'regen', amount: amt, hp: f.hp });
       }
@@ -560,8 +576,102 @@ function endOfRound(ctx: Ctx) {
     f.defending = false;
   }
   bossScript(ctx);
+  raidScript(ctx);
   // a fainted pet stays down: no one comes in from a bench, the battle goes on with whoever is left
   checkEnd(ctx);
+  if (state.kind === 'raid' && state.status === 'active' && state.turn >= RAID.turnLimit) {
+    ctx.ev.push({ t: 'text', text: 'Time is up! The raid bosses pull back to lick their wounds. Every hit you landed counts.' });
+    state.status = 'fled';
+  }
+}
+
+/** The HP that %-based effects scale with: a raid boss's own size, not its guild-wide pool. */
+const pctHp = (f: Fighter) => f.baseHp ?? f.maxHp;
+
+/** A raid signature move: every living ally loses a share of their max HP (halved when defending, soaked by shields). */
+function raidBlast(ctx: Ctx, pct: number) {
+  for (const f of ctx.state.allies.filter(alive)) {
+    let total = Math.round(f.maxHp * pct);
+    if (f.defending) total = Math.round(total / 2);
+    const absorbed = Math.min(f.shield, total);
+    f.shield -= absorbed;
+    f.hp = Math.max(0, f.hp - (total - absorbed));
+    ctx.ev.push({ t: 'dmg', target: f.id, amount: total, crit: false, mult: 1, hp: f.hp, shield: f.shield });
+    afterHp(ctx, f);
+  }
+}
+
+function raidScript(ctx: Ctx) {
+  const { state } = ctx;
+  const r = state.raid;
+  if (state.kind !== 'raid' || !r || state.status !== 'active') return;
+  const say = (text: string) => ctx.ev.push({ t: 'text', text });
+  const [a, b] = state.enemies;
+  const round = state.turn;
+  // enrage once either boss is below half of the guild's pool
+  if (state.phase === 1 && state.enemies.some((e) => alive(e) && e.hp < e.maxHp * 0.5)) {
+    state.phase = 2;
+    say('The raid bosses are ENRAGED! Their attacks grow stronger and faster.');
+    for (const e of state.enemies.filter(alive)) {
+      addStatus(ctx, e, 'atk_up', 99);
+      addStatus(ctx, e, 'spd_up', 99);
+    }
+  }
+  if (r.id === 'eclipse_twins') {
+    state.enemies.forEach((e, i) => {
+      const other = state.enemies[1 - i];
+      if (alive(e) || !alive(other)) {
+        delete r.revive[e.id];
+        return;
+      }
+      if (r.revive[e.id] === undefined) {
+        r.revive[e.id] = 2;
+        say(`Soul Link! ${other.name} howls, and ${e.name} will rise again in 2 rounds unless ${other.name} falls too.`);
+      } else if (--r.revive[e.id] <= 0) {
+        delete r.revive[e.id];
+        e.hp = Math.max(1, Math.round(r.start[i] * 0.5));
+        e.statuses = [];
+        say(`${e.name} rises again through the Soul Link!`);
+        ctx.ev.push({ t: 'heal', target: e.id, amount: e.hp, hp: e.hp });
+      } else say(`${e.name} stirs… it will rise next round!`);
+    });
+    if (round % 4 === 0 && state.enemies.some(alive)) {
+      say('ECLIPSE! Light and shadow crash together over your whole team.');
+      raidBlast(ctx, 0.25);
+      for (const f of state.allies.filter(alive)) addStatus(ctx, f, 'atk_down', 2);
+    }
+  }
+  if (r.id === 'forge_titans') {
+    if (alive(a) && alive(b)) {
+      addShield(ctx, b, Math.round(pctHp(b) * 0.08));
+      if (round === 1) say(`Molten Armor: while ${a.name} stands, ${b.name} is shielded every round.`);
+    }
+    if (round % 3 === 0 && state.enemies.some(alive)) {
+      say('ERUPTION! The ground bursts open beneath your team.');
+      raidBlast(ctx, 0.2);
+      for (const f of state.allies.filter(alive)) addStatus(ctx, f, 'burn', 2);
+    }
+  }
+  if (r.id === 'storm_hydra') {
+    if (alive(a)) {
+      if (hasStatus(a, 'burn') || hasStatus(a, 'poison')) {
+        if (a.hp < r.start[0]) say(`${a.name}'s wounds are seared: it cannot regrow!`);
+      } else {
+        // regrows, but never past the health it had when this fight began
+        const amt = Math.min(Math.round(pctHp(a) * 0.06), r.start[0] - a.hp);
+        if (amt > 0) {
+          say(`Regrowth: ${a.name}'s heads knit back together.`);
+          heal(ctx, a, amt);
+        }
+      }
+    }
+    if (alive(b) && round % 3 === 0) {
+      say(`THUNDERSTORM! ${b.name} calls down the storm.`);
+      raidBlast(ctx, 0.15);
+      const strongest = [...state.allies.filter(alive)].sort((x, y) => effective(y, 'atk') - effective(x, 'atk'))[0];
+      if (strongest) addStatus(ctx, strongest, 'stun', 1);
+    }
+  }
 }
 
 function bossScript(ctx: Ctx) {

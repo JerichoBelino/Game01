@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ELEMENT_INFO, ITEMS, SKILLS, SPECIES, STATUS_INFO, captureChance, elementMultiplier, isDisabled, type Action, type BattleEvent, type Fighter, type Skill } from '@wildbond/shared';
+import { ELEMENT_INFO, ITEMS, RAID, SKILLS, SPECIES, STATUS_INFO, captureChance, elementMultiplier, isDisabled, type Action, type BattleEvent, type Fighter, type Skill } from '@wildbond/shared';
 import { api, ApiError, type BattleView, type DuelRoundView, type Outcome } from '../api';
 import { net } from '../net';
 import { clear, h, toast } from '../dom';
@@ -150,7 +150,8 @@ export class BattleScene extends Phaser.Scene {
       [[7.3, 0.14], [8.8, 0.5], [7.3, 0.88]],
       [[7.2, 0.1], [8.8, 0.36], [7.2, 0.64], [8.8, 0.9]],
     ];
-    const [gx, gy] = spots[Math.min(4, n) - 1][i];
+    // two huge raid bosses need more room between them
+    const [gx, gy] = f.huge && n === 2 ? ([[6.9, 0.1], [9.0, 0.62]] as [number, number][])[i] : spots[Math.min(4, n) - 1][i];
     return this.iso.at(gx, D * gy);
   }
 
@@ -165,7 +166,7 @@ export class BattleScene extends Phaser.Scene {
       const p = this.slot(f, i, n);
       const big = ['aurelion', 'umbraxis', 'eonwhale', 'tidewyrm'].includes(f.speciesId ?? '');
       const person = !f.speciesId;
-      const s = person ? size * 1.2 : size * (big ? 1.3 : 1);
+      const s = person ? size * 1.2 : size * (f.huge ? 1.5 : big ? 1.3 : 1);
       const shadow = this.add.ellipse(0, 0, s * 0.62, s * 0.2, 0x000000, 0.45);
       const sprite = this.add.image(0, 0, this.textureFor(f)).setDisplaySize(person ? s * 0.667 : s, s).setOrigin(0.5, person ? CHIBI_ORIGIN_Y : 0.88);
       const label = this.add.text(0, s * 0.1 + 2, '', { fontFamily: 'Cinzel', fontSize: '12px', fontStyle: '700', color: f.side === 'ally' ? '#f3ead2' : '#ffd9a0', stroke: '#000000', strokeThickness: 3, align: 'center' }).setOrigin(0.5, 0);
@@ -177,12 +178,15 @@ export class BattleScene extends Phaser.Scene {
       const v: View = { f, box, sprite, hp, hpText, label, status, size: s };
       this.views.set(f.id, v);
       this.paint(v);
+      if (f.tint) sprite.setTint(f.tint);
       if (!alive(f)) sprite.setAlpha(0.3).setTint(0x555555);
     };
     this.b.allies.forEach((f, i) => make(f, i, this.b.allies.length));
     this.b.enemies.forEach((f, i) => make(f, i, this.b.enemies.length));
     this.drawBg();
-    this.turnTag.textContent = `Turn ${this.b.turn}${this.b.kind === 'boss' && this.b.phase > 1 ? ' · Phase 2' : ''}`;
+    this.turnTag.textContent = this.b.kind === 'raid'
+      ? `Raid · Turn ${this.b.turn}/${RAID.turnLimit}${this.b.phase > 1 ? ' · Enraged' : ''}`
+      : `Turn ${this.b.turn}${this.b.kind === 'boss' && this.b.phase > 1 ? ' · Phase 2' : ''}`;
   }
 
   private layout() {
@@ -364,7 +368,7 @@ export class BattleScene extends Phaser.Scene {
             const flash = el === 'neutral' ? 0xffffff : hex(ELEMENT_INFO[el as keyof typeof ELEMENT_INFO]?.color ?? '#ffffff');
             v.sprite.setTintFill(flash);
             setTimeout(() => v.sprite.active && v.sprite.setTintFill(0xffffff), 50);
-            setTimeout(() => v.sprite.active && v.sprite.clearTint(), 110);
+            setTimeout(() => v.sprite.active && (v.f.tint ? v.sprite.setTint(v.f.tint) : v.sprite.clearTint()), 110);
             this.tweens.add({ targets: v.sprite, x: { from: v.f.side === 'enemy' ? 14 : -14, to: 0 }, duration: 220, ease: 'Back.easeOut' });
             sfx.hit(!!e.crit);
             const hx = v.box.x, hy = v.box.y - v.size * 0.4;
@@ -378,7 +382,11 @@ export class BattleScene extends Phaser.Scene {
         }
         case 'heal': {
           const v = this.views.get(e.target);
-          if (v) { v.f.hp = e.hp; this.paint(v); healFx(this, v.box.x, v.box.y, v.size); sfx.heal(); }
+          if (v) {
+            // a fallen raid twin rising again through the Soul Link
+            if (v.sprite.alpha < 1 && e.hp > 0) { this.tweens.killTweensOf(v.sprite); v.sprite.setAlpha(1).setY(0); if (v.f.tint) v.sprite.setTint(v.f.tint); else v.sprite.clearTint(); }
+            v.f.hp = e.hp; this.paint(v); healFx(this, v.box.x, v.box.y, v.size); sfx.heal();
+          }
           this.float(e.target, `+${e.amount}`, '#6fd18a');
           this.ui.log(`${this.names.get(e.target)} recovered ${e.amount} HP.`);
           await this.wait(220);
@@ -449,7 +457,7 @@ export class BattleScene extends Phaser.Scene {
           await this.captureAnim(e);
           break;
         case 'flee':
-          this.ui.log(e.success ? 'You got away safely.' : 'Couldn\'t get away!', true);
+          this.ui.log(this.b.kind === 'raid' ? 'You pull your team back from the raid.' : e.success ? 'You got away safely.' : 'Couldn\'t get away!', true);
           await this.wait(300);
           break;
         case 'swap':
@@ -596,10 +604,14 @@ export class BattleScene extends Phaser.Scene {
     if (this.b.duel) { this.finishDuel(); return; }
     this.ui.hide();
     const status = outcome?.status ?? this.b.status;
-    const title = { won: 'Victory!', captured: 'Bonded!', lost: 'Defeated…', fled: 'Escaped', active: '' }[status];
+    const raid = outcome?.raid;
+    const title = this.b.kind === 'raid'
+      ? (raid?.defeated ? 'Raid cleared!' : status === 'lost' ? 'Defeated…' : 'Raid fight over')
+      : { won: 'Victory!', captured: 'Bonded!', lost: 'Defeated…', fled: 'Escaped', active: '' }[status];
     if (status === 'won' || status === 'captured') sfx.fanfare();
     const r = outcome?.rewards;
     const list = h('ul', { class: 'reward-list' });
+    if (raid) list.append(h('li', { style: 'color:var(--gold2)' }, `⚔ ${raid.damage} damage to the raid bosses`));
     if (r) {
       if (r.charXp) list.append(h('li', {}, `+${r.charXp} XP for ${store.char!.name}`));
       const petXp = Object.values(r.petXp ?? {});
@@ -777,6 +789,7 @@ class CommandBar {
         if (!seals.length) out.push(this.act('Throw Bond Seal', 'None left · buy at Bram', '#c9923a', () => {}, true, 'Quartermaster Bram in Sunmeadow sells Bond Seals for 40 gold'));
       }
       if (this.b.kind === 'wild') out.push(this.act('Flee', 'Run away', '#5a2318', () => this.choose({ kind: 'flee', need: null })));
+      if (this.b.kind === 'raid') out.push(this.act('Retreat', 'End the fight · your damage counts', '#5a2318', () => this.choose({ kind: 'flee', need: null })));
     } else {
       const taken = new Set(this.chosen.map((c) => c.swapWith));
       const free = this.b.bench.filter((f) => alive(f) && !taken.has(f.id));

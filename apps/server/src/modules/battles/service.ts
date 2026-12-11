@@ -14,6 +14,7 @@ import { fullStats, healCharacter, lockCharacter, type CharacterRow } from '../c
 import { battleQuestEvents, questEvents, type QuestUpdate } from '../quests/service.js';
 import { modsFor } from '../live/events.js';
 import { dungeonStageDone } from '../live/dungeons.js';
+import { settleRaid } from '../social/raids.js';
 
 type BattleRow = typeof battles.$inferSelect;
 
@@ -29,6 +30,7 @@ export function battleView(b: BattleRow) {
     turn: b.turn,
     capturable: s.capturable && (s.kind === 'wild' || s.phase >= 2),
     phase: s.phase,
+    ...(s.raid ? { raid: { id: s.raid.id, revive: s.raid.revive } } : {}),
     allies: s.allies.map(strip),
     bench: s.bench.map(strip),
     enemies: s.enemies.map(strip),
@@ -112,6 +114,7 @@ export interface Outcome {
   lines: string[];
   quests?: QuestUpdate[];
   dungeon?: { id: string; stage: number; total: number; next: number | null; rewards: string[] };
+  raid?: { damage: number; defeated: boolean; dealt: number[] };
 }
 
 /** Resolves one round. Everything happens in a single transaction with the battle row locked. */
@@ -155,6 +158,7 @@ async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
 }
 
 async function settleBattle(tx: Tx, characterId: string, b: BattleRow, state: BattleState): Promise<Outcome> {
+  if (state.kind === 'raid') return settleRaid(tx, characterId, state, b.id);
   const c = await lockCharacter(tx, characterId);
   const lines: string[] = [];
   const everyone = [...state.allies, ...state.bench];

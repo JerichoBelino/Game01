@@ -1,6 +1,6 @@
 /** Social drawer (O): friends, guild, trades; and the window for making a trade offer. */
-import { CLASSES, ITEMS, SPECIES, type ClassId } from '@wildbond/shared';
-import { api, ApiError, type CharacterView, type Person, type SocialResult, type SocialView, type TradeBundle } from '../api';
+import { CLASSES, ELEMENT_INFO, ITEMS, SPECIES, type ClassId } from '@wildbond/shared';
+import { api, ApiError, type BattleView, type CharacterView, type Person, type RaidView, type SocialResult, type SocialView, type TradeBundle } from '../api';
 import { creatureSvg } from '../art/creatureArt';
 import { h, svg, toast } from '../dom';
 import { net } from '../net';
@@ -11,8 +11,11 @@ type Tab = 'friends' | 'guild' | 'trades';
 let tab: Tab = 'friends';
 let guildList: { name: string; members: number }[] | null = null;
 let redrawDrawer: () => void = () => {};
-/** Set by main.ts: opens the chat box on a whisper to someone. */
-export const socialHooks = { whisper: (_name: string) => {} };
+/** Set by main.ts: opens the chat box on a whisper to someone; starts a battle (raids). */
+export const socialHooks = { whisper: (_name: string) => {}, fight: (_b: BattleView) => {} };
+/** This week's guild raid; undefined = not loaded yet, null = not in a guild. */
+let raid: RaidView | null | undefined;
+let raidBusy = false;
 
 async function act(p: Promise<SocialResult>) {
   try {
@@ -39,7 +42,7 @@ export function socialPanel(c: CharacterView, redraw: () => void) {
   return [
     h('div', { class: 'tabs', role: 'tablist', style: 'grid-template-columns:repeat(3,1fr)' },
       ...([['friends', 'Friends', incomingFriends], ['guild', 'Guild', 0], ['trades', 'Trades', incomingTrades]] as [Tab, string, number][]).map(([t, l, n]) =>
-        h('button', { role: 'tab', 'aria-selected': String(tab === t), onclick: () => { tab = t; if (t === 'guild') void loadGuilds(); redraw(); } }, l, badge(n)))),
+        h('button', { role: 'tab', 'aria-selected': String(tab === t), onclick: () => { tab = t; if (t === 'guild') { void loadGuilds(); void loadRaid(); } redraw(); } }, l, badge(n)))),
     !s ? h('p', { class: 'muted' }, net.connected ? 'Loading…' : 'Connecting to the server…')
       : tab === 'friends' ? friendsTab(s) : tab === 'guild' ? guildTab(s, c) : tradesTab(s),
   ];
@@ -81,12 +84,74 @@ async function loadGuilds() {
   try { guildList = (await api.guilds()).guilds; redrawDrawer(); } catch { /* ignore */ }
 }
 
+async function loadRaid() {
+  try { raid = (await api.raid()).raid; redrawDrawer(); } catch { /* ignore */ }
+}
+
+const ELEMENT_ICON: Record<string, string> = { fire: '🔥', water: '💧', earth: '⛰', wind: '🌪', lightning: '⚡', light: '☀', dark: '🌑', nature: '🍃' };
+
+function timeLeft(ms: number) {
+  const m = Math.max(0, Math.round(ms / 60000));
+  const d = Math.floor(m / 1440), hr = Math.floor((m % 1440) / 60);
+  return d ? `${d}d ${hr}h` : hr ? `${hr}h ${m % 60}m` : `${m % 60}m`;
+}
+
+/** The weekly guild raid: both bosses' shared health, their powers, today's fights and the damage board. */
+function raidCard() {
+  if (raid === undefined) { void loadRaid(); return h('div', { class: 'raid-card' }, h('p', { class: 'muted' }, 'Loading the guild raid…')); }
+  if (!raid) return null;
+  const r = raid;
+  const fight = async () => {
+    if (raidBusy) return;
+    raidBusy = true;
+    try {
+      const res = await api.raidFight();
+      store.setChar(res.character);
+      raid = undefined;
+      socialHooks.fight(res.battle);
+    } catch (e) { toast(e instanceof ApiError ? e.message : 'Could not start the raid'); } finally { raidBusy = false; }
+  };
+  const claim = async () => { if (await act(api.raidClaim())) { raid = undefined; void loadRaid(); } };
+  const items = r.reward.items.map(([id, n]) => `${n} ${ITEMS[id]?.name ?? id}`).join(', ');
+  const left = r.bosses.reduce((t, b) => t + b.hp, 0), total = r.bosses.reduce((t, b) => t + b.maxHp, 0);
+  return h('div', { class: `raid-card${r.defeated ? ' cleared' : ''}` },
+    h('div', { class: 'raid-head' }, h('span', { class: 'raid-tag' }, '⚔ Weekly Guild Raid'), h('small', {}, `Guild level ${r.guildLevel} · new raid in ${timeLeft(r.endsAt - Date.now())}`)),
+    h('h3', { class: 'raid-name' }, r.name),
+    h('p', { class: 'muted', style: 'margin:0 0 8px' }, r.blurb),
+    h('div', { class: 'raid-bosses' }, ...r.bosses.map((b) => {
+      const pct = Math.round((100 * b.hp) / Math.max(1, b.maxHp));
+      const glow = `#${b.tint.toString(16).padStart(6, '0')}`;
+      return h('div', { class: `raid-boss${b.hp <= 0 ? ' down' : ''}` },
+        h('div', { class: 'raid-art', style: `filter:drop-shadow(0 0 10px ${glow}) drop-shadow(0 0 3px ${glow})` }, svg(creatureSvg(b.art, { size: 96 }))),
+        h('b', {}, b.name),
+        h('small', { style: `color:${ELEMENT_INFO[b.element as keyof typeof ELEMENT_INFO]?.color ?? 'inherit'}` }, `${ELEMENT_ICON[b.element] ?? ''} ${ELEMENT_INFO[b.element as keyof typeof ELEMENT_INFO]?.name ?? b.element} · Lv ${r.level}`),
+        h('div', { class: 'bar hp raid-hp' }, h('i', { style: `width:${pct}%` })),
+        h('small', { class: 'num' }, b.hp <= 0 ? 'Defeated' : `${b.hp.toLocaleString()} / ${b.maxHp.toLocaleString()}`));
+    })),
+    h('ul', { class: 'raid-powers' }, ...r.powers.map((p) => h('li', {}, h('b', {}, `✦ ${p.name}: `), p.text))),
+    h('p', { class: 'muted small-print' }, `They fight at level ${r.level}, a few levels above you. A fight lasts up to ${r.turnLimit} rounds and every point of damage you deal is kept, even if you lose.`),
+    r.defeated
+      ? h('p', { class: 'raid-done' }, `🏆 Your guild defeated ${r.name} this week!`)
+      : h('p', { class: 'raid-left num' }, `Guild progress: ${Math.round(100 - (100 * left) / Math.max(1, total))}% · ${left.toLocaleString()} HP to go`),
+    h('div', { class: 'row raid-actions' },
+      h('button', { class: 'btn', disabled: r.defeated || r.fightsLeft <= 0 || raidBusy, onclick: fight },
+        r.defeated ? 'Raid cleared' : r.fightsLeft <= 0 ? 'No fights left today' : `Fight! (${r.fightsLeft}/${r.fightsPerDay} today)`),
+      r.canClaim ? h('button', { class: 'btn', onclick: claim }, '🎁 Claim reward') : null),
+    h('p', { class: 'muted small-print' }, `Reward for everyone who dealt damage: ${r.reward.gold} gold, ${r.reward.gems} gems, ${items}. Top 3: +${r.topBonus.join(' / +')} gems.`),
+    h('h4', { style: 'margin:10px 0 4px' }, 'Damage this week'),
+    r.board.length
+      ? h('ol', { class: 'raid-board' }, ...r.board.map((x, i) => h('li', { class: x.name === store.char?.name ? 'me' : '' },
+        h('span', {}, `${['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`} ${x.name}`), h('span', { class: 'num' }, `${x.damage.toLocaleString()} dmg · ${x.fights} fight${x.fights === 1 ? '' : 's'}`))))
+      : h('p', { class: 'muted' }, 'No one has fought yet. Be the first to strike!'));
+}
+
 function guildTab(s: SocialView, c: CharacterView) {
   const g = s.guild;
   if (g) {
     const leader = g.rank === 'leader';
     const members = [...g.members].sort((a, b) => Number(b.rank === 'leader') - Number(a.rank === 'leader') || Number(b.online) - Number(a.online));
     return h('div', { class: 'sect' },
+      raidCard(),
       h('h3', {}, g.name), h('p', { class: 'muted', style: 'margin:0 0 8px' }, `${g.members.length} member${g.members.length === 1 ? '' : 's'} · ${g.members.filter((m) => m.online).length} online · use the Guild chat tab to talk`),
       h('ul', { class: 'items' }, ...members.map((m) => h('li', {}, h('div', {}, dot(m), ' ', h('b', {}, m.name), m.rank === 'leader' ? h('span', { class: 'rank' }, ' ♛ Leader') : null, h('small', {}, `Lv ${m.level} ${CLASSES[m.classId as ClassId]?.name ?? ''}`)),
         m.id === c.id ? '' : h('div', { class: 'buyrow' },

@@ -6,12 +6,12 @@ import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { Hub } from '../realtime/hub.js';
 import { sql, eq } from 'drizzle-orm';
 import type { Express } from 'express';
-import { SUNMEADOW, SALTWIND, CINDER_CRAGS, STORMSPIRE, ASTRAL_SANCTUM, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, type Action } from '@wildbond/shared';
+import { SUNMEADOW, SALTWIND, CINDER_CRAGS, STORMSPIRE, ASTRAL_SANCTUM, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, RAID, type Action } from '@wildbond/shared';
 import { makeDb, type Db } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
 import { seed } from '../db/seed.js';
 import { createApp } from '../app.js';
-import { achievements, battles, characters, characterStats, creatureInstances, currencies, dungeonProgress, itemInstances, questProgress, transactions } from '../db/schema.js';
+import { achievements, battles, characters, characterStats, creatureInstances, currencies, dungeonProgress, guildRaids, itemInstances, questProgress, transactions } from '../db/schema.js';
 import { addItem, changeCurrency } from '../modules/economy/service.js';
 import { giveCreature } from '../modules/creatures/service.js';
 
@@ -531,6 +531,67 @@ describe('guilds', () => {
     expect(now.body.social.guild).toMatchObject({ rank: 'leader' });
     await b.agent.post('/api/guilds/leave').send({}).expect(200);
     expect((await b.agent.get('/api/guilds')).body.guilds.find((x: { name: string }) => x.name === 'Dawn Riders')).toBeUndefined();
+  });
+});
+
+describe('guild raids', () => {
+  it('fights the weekly raid bosses, wears down the shared pool and pays the reward once', async () => {
+    const a = await newPlayer('Raider');
+    await a.agent.get('/api/guilds/raid').expect(200).then((r) => expect(r.body.raid).toBeNull());
+    await a.agent.post('/api/guilds/raid/fight').send({}).expect(409); // no guild
+    await place(a.character.id, 'sunmeadow', 9, 4, { level: 12 });
+    await db.update(currencies).set({ amount: 1500 }).where(sql`${currencies.characterId} = ${a.character.id} and ${currencies.kind} = 'gold'`);
+    await a.agent.post('/api/guilds').send({ name: 'Raid Club' }).expect(200);
+    const v = (await a.agent.get('/api/guilds/raid').expect(200)).body.raid;
+    expect(v.bosses).toHaveLength(2);
+    expect(v.bosses[0].hp).toBe(RAID.hpBase + RAID.hpPerMember);
+    expect(v.fightsLeft).toBe(RAID.fightsPerDay);
+
+    const f = await a.agent.post('/api/guilds/raid/fight').send({}).expect(200);
+    const b = f.body.battle;
+    expect(b.kind).toBe('raid');
+    expect(b.enemies).toHaveLength(2);
+    expect(b.enemies[0]).toMatchObject({ huge: true, maxHp: v.bosses[0].maxHp, level: 16 });
+    await a.agent.post('/api/guilds/raid/fight').send({}).expect(409); // already in a battle
+    const before = await gold(a.character.id);
+    // one round of attacks, then retreat (a retreat from a raid always works)
+    let turn = b.turn;
+    const living = (bv: { allies: { id: string; hp: number }[] }) => bv.allies.filter((x) => x.hp > 0);
+    const r1 = await a.agent.post(`/api/battles/${b.id}/actions`).send({ turn, actions: living(b).map((x) => ({ actor: x.id, kind: 'attack', target: 'e0' })) }).expect(200);
+    let out = r1.body;
+    if (out.battle.status === 'active') {
+      turn = out.battle.turn;
+      out = (await a.agent.post(`/api/battles/${b.id}/actions`).send({ turn, actions: living(out.battle).map((x) => ({ actor: x.id, kind: x.id === 'c' ? 'flee' : 'defend' })) }).expect(200)).body;
+    }
+    expect(out.outcome.raid.damage).toBeGreaterThan(0);
+    const after = (await a.agent.get('/api/guilds/raid').expect(200)).body.raid;
+    expect(after.myDamage).toBe(out.outcome.raid.damage);
+    expect(after.bosses[0].hp).toBe(v.bosses[0].hp - out.outcome.raid.damage);
+    expect(after.board[0]).toMatchObject({ name: 'Raider', damage: out.outcome.raid.damage });
+    expect(after.fightsLeft).toBe(RAID.fightsPerDay - 1);
+    expect(await gold(a.character.id)).toBe(before + Math.round(out.outcome.raid.damage * RAID.goldPerDamage));
+    await a.agent.post('/api/guilds/raid/claim').send({}).expect(409); // not defeated yet
+
+    // the guild finishes it: everyone who fought claims exactly once, and fights stop
+    await db.update(guildRaids).set({ hp: [0, 0], defeatedAt: new Date() });
+    await a.agent.post('/api/guilds/raid/fight').send({}).expect(409);
+    const gems = async () => Number((await db.select().from(currencies).where(eq(currencies.characterId, a.character.id))).find((c) => c.kind === 'gems')?.amount ?? 0);
+    const g0 = await gems();
+    await a.agent.post('/api/guilds/raid/claim').send({}).expect(200);
+    expect(await gems()).toBe(g0 + RAID.reward.gems + RAID.topBonus[0]);
+    await a.agent.post('/api/guilds/raid/claim').send({}).expect(409);
+  });
+
+  it('allows only a few raid fights a day', async () => {
+    const a = await newPlayer('Tiredraider');
+    await place(a.character.id, 'sunmeadow', 9, 4, { level: 12 });
+    await db.update(currencies).set({ amount: 1500 }).where(sql`${currencies.characterId} = ${a.character.id} and ${currencies.kind} = 'gold'`);
+    await a.agent.post('/api/guilds').send({ name: 'Sleepy Club' }).expect(200);
+    for (let i = 0; i < RAID.fightsPerDay; i++) {
+      const b = (await a.agent.post('/api/guilds/raid/fight').send({}).expect(200)).body.battle;
+      await a.agent.post(`/api/battles/${b.id}/actions`).send({ turn: 1, actions: b.allies.filter((x: { hp: number }) => x.hp > 0).map((x: { id: string }) => ({ actor: x.id, kind: x.id === 'c' ? 'flee' : 'defend' })) }).expect(200);
+    }
+    await a.agent.post('/api/guilds/raid/fight').send({}).expect(409);
   });
 });
 
