@@ -83,7 +83,9 @@ export class WorldScene extends Phaser.Scene {
   /** click-to-walk: the steps still to take, where we expect to be, and what to talk to on arrival */
   private route: Dir[] = [];
   /** the pointer being held on the map, and whether it has turned into steering */
-  private hold: { p: Phaser.Input.Pointer; at: number; x: number; y: number; steering: boolean } | null = null;
+  private hold: { p: Phaser.Input.Pointer; at: number; x: number; y: number; steering: boolean; panning: boolean } | null = null;
+  /** true while the camera has been dragged away from the player; the next step glides it back */
+  private looking = false;
   private routeAt: { x: number; y: number } | null = null;
   private routeTalk: { x: number; y: number } | null = null;
   private clickMark?: Phaser.GameObjects.Ellipse;
@@ -234,18 +236,33 @@ export class WorldScene extends Phaser.Scene {
     this.overlay.onAction = act;
     this.moving = false;
     this.route = [];
-    // tap: walk to the spot. Press and hold (or drag): keep walking toward the pointer until released.
+    // tap: walk to the spot. Drag: move the camera to look around. Press and hold still: keep walking toward the pointer.
     this.input.off('pointerdown');
+    this.input.off('pointermove');
+    this.looking = false;
     this.input.off('pointerup');
     this.input.off('pointerupoutside');
     this.hold = null;
     // dev only: lets the browser console inspect the scene
     if (import.meta.env.DEV) (window as unknown as { __world?: WorldScene }).__world = this;
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { this.hold = { p, at: this.time.now, x: p.x, y: p.y, steering: false }; });
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { this.hold = { p, at: this.time.now, x: p.x, y: p.y, steering: false, panning: false }; });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      const h = this.hold;
+      if (!h || h.p !== p || !p.isDown || h.steering) return;
+      if (!h.panning) {
+        if (Math.hypot(p.x - h.x, p.y - h.y) < 10) return;
+        h.panning = true;
+        this.looking = true;
+        this.cameras.main.stopFollow();
+      }
+      const cam = this.cameras.main;
+      cam.scrollX -= (p.x - p.prevPosition.x) / cam.zoom;
+      cam.scrollY -= (p.y - p.prevPosition.y) / cam.zoom;
+    });
     const release = (p: Phaser.Input.Pointer) => {
       const h = this.hold;
       this.hold = null;
-      if (h && h.p === p && !h.steering) this.clickTo(p.worldX, p.worldY);
+      if (h && h.p === p && !h.steering && !h.panning) this.clickTo(p.worldX, p.worldY);
     };
     this.input.on('pointerup', release);
     this.input.on('pointerupoutside', release);
@@ -451,9 +468,9 @@ export class WorldScene extends Phaser.Scene {
     const h = this.hold;
     if (!h) return null;
     if (!h.p.isDown || this.overlay.talking || drawerOpen() || modalOpen() || store.busy) { if (!h.p.isDown) this.hold = null; return null; }
+    if (h.panning) return null;
     if (!h.steering) {
-      const dragged = Math.hypot(h.p.x - h.x, h.p.y - h.y) > 14;
-      if (!dragged && this.time.now - h.at < 260) return null;
+      if (this.time.now - h.at < 300) return null;
       h.steering = true;
       this.endRoute();
     }
@@ -557,6 +574,7 @@ export class WorldScene extends Phaser.Scene {
 
   private async step(dir: Dir) {
     this.moving = true;
+    if (this.looking) { this.looking = false; this.cameras.main.startFollow(this.player, true, 0.08, 0.08, 0, 20); this.time.delayedCall(700, () => { if (!this.looking) this.cameras.main.setLerp(0.2, 0.2); }); }
     clearTimeout(this.idleTimer);
     const turned = dir !== this.facing;
     this.facing = dir;
