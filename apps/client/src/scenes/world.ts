@@ -82,6 +82,8 @@ export class WorldScene extends Phaser.Scene {
   private guideAt: { x: number; y: number } | null = null;
   /** click-to-walk: the steps still to take, where we expect to be, and what to talk to on arrival */
   private route: Dir[] = [];
+  /** the pointer being held on the map, and whether it has turned into steering */
+  private hold: { p: Phaser.Input.Pointer; at: number; x: number; y: number; steering: boolean } | null = null;
   private routeAt: { x: number; y: number } | null = null;
   private routeTalk: { x: number; y: number } | null = null;
   private clickMark?: Phaser.GameObjects.Ellipse;
@@ -232,8 +234,21 @@ export class WorldScene extends Phaser.Scene {
     this.overlay.onAction = act;
     this.moving = false;
     this.route = [];
+    // tap: walk to the spot. Press and hold (or drag): keep walking toward the pointer until released.
     this.input.off('pointerdown');
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.clickTo(p.worldX, p.worldY));
+    this.input.off('pointerup');
+    this.input.off('pointerupoutside');
+    this.hold = null;
+    // dev only: lets the browser console inspect the scene
+    if (import.meta.env.DEV) (window as unknown as { __world?: WorldScene }).__world = this;
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { this.hold = { p, at: this.time.now, x: p.x, y: p.y, steering: false }; });
+    const release = (p: Phaser.Input.Pointer) => {
+      const h = this.hold;
+      this.hold = null;
+      if (h && h.p === p && !h.steering) this.clickTo(p.worldX, p.worldY);
+    };
+    this.input.on('pointerup', release);
+    this.input.on('pointerupoutside', release);
 
     if (!this.wired) {
       // scene-level listeners survive restarts, so they are added once
@@ -412,6 +427,8 @@ export class WorldScene extends Phaser.Scene {
     const dir: Dir | null = (k.UP.isDown || k.W.isDown) ? 'up' : (k.DOWN.isDown || k.S.isDown) ? 'down'
       : (k.LEFT.isDown || k.A.isDown) ? 'left' : (k.RIGHT.isDown || k.D.isDown) ? 'right' : this.overlay.held;
     if (dir) { this.route = []; this.routeTalk = null; void this.step(dir); return; }
+    const steer = this.steerDir();
+    if (steer) { this.route = []; this.routeTalk = null; void this.step(steer); return; }
     if (!this.route.length) return;
     // a battle, warp or server correction moved us somewhere unexpected: drop the rest of the route
     if (!this.routeAt || this.routeAt.x !== this.px || this.routeAt.y !== this.py) { this.endRoute(); return; }
@@ -427,6 +444,39 @@ export class WorldScene extends Phaser.Scene {
       const face = (Object.entries(DIRS) as [Dir, [number, number]][]).find(([, [ax, ay]]) => this.px + ax === t.x && this.py + ay === t.y)?.[0];
       if (face) { this.facing = face; this.player.setTexture(this.frameKey(face, 0)); setTimeout(() => this.action(), 60); }
     });
+  }
+
+  /** Held pointer: after a short hold or a drag, walk one tile at a time toward wherever it points. */
+  private steerDir(): Dir | null {
+    const h = this.hold;
+    if (!h) return null;
+    if (!h.p.isDown || this.overlay.talking || drawerOpen() || modalOpen() || store.busy) { if (!h.p.isDown) this.hold = null; return null; }
+    if (!h.steering) {
+      const dragged = Math.hypot(h.p.x - h.x, h.p.y - h.y) > 14;
+      if (!dragged && this.time.now - h.at < 260) return null;
+      h.steering = true;
+      this.endRoute();
+    }
+    // the camera follows us, so turn the screen point into a world point every frame
+    const w = this.cameras.main.getWorldPoint(h.p.x, h.p.y);
+    const t = this.tileAt(w.x, w.y);
+    const dx = t.x - this.px, dy = t.y - this.py;
+    if (!dx && !dy) return null;
+    // walk around people, houses and walls: first step of the shortest path to the pointed tile (or beside it)
+    const m = this.map();
+    if (t.x >= 0 && t.y >= 0 && t.x < m.width && t.y < m.height) {
+      const goals = this.solid(t.x, t.y)
+        ? Object.values(DIRS).map(([ax, ay]) => ({ x: t.x + ax, y: t.y + ay })).filter((g) => !this.solid(g.x, g.y))
+        : [t];
+      const path = goals.length ? this.findPath(goals) : null;
+      if (path) return path[0] ?? null;
+    }
+    // off the map or unreachable: head straight that way
+    const along: Dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    const other: Dir | null = Math.abs(dx) >= Math.abs(dy) ? (dy ? (dy > 0 ? 'down' : 'up') : null) : (dx ? (dx > 0 ? 'right' : 'left') : null);
+    // slide around a wall when the straight way is blocked
+    const open = (d: Dir) => { const [ax, ay] = DIRS[d]; return !this.solid(this.px + ax, this.py + ay); };
+    return open(along) || !other || !open(other) ? along : other;
   }
 
   // ------------------------------------------------------------------ click / tap to walk
