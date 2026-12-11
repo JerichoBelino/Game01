@@ -30,7 +30,22 @@ const RAW = [
   'T...rrrr.,....rrrrr........mm..................T', // 20
   'T........,.....................................T', // 21
   'T........,,,,S.................................T', // 22 (12,22 landing from saltwind)
-  'TTTTTTTTTTTT,TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 23 (12,23) -> saltwind
+  'TTTTTTTTTTTT,TTTTTTTTTTTTTTTTT,,,TTTTTTTTTTTTTTT', // 23 (12,23) -> saltwind
+  'T..............................,S..............T', // 24
+  'T...........R...........mm.....,...............T', // 25
+  'T..zzzzzzzz.............mm.....,....zzzzzzzzz..T', // 26
+  'T..zzzzzzzz.............mm.....,.q..zzzzzzzzz..T', // 27
+  'T..zzzzzzzz........R....mm.....,....zzzzzzzzz..T', // 28
+  'T..zzzzzzzz....................,....zzzzzzzzz..T', // 29
+  'T..zzzzzzzz....................,...............T', // 30
+  'T.....,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,..T', // 31
+  'T..............................................T', // 32
+  'T.............zzzzzzzzz.....BB..s...BB.........T', // 33
+  'T.............zzzzzzzzz.....BB......BB.........T', // 34
+  'T....R........zzzzzzzzz..................R.....T', // 35
+  'T.............zzzzzzzzz...R....................T', // 36
+  'T..............................................T', // 37
+  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 38
 ];
 const W = Math.max(...RAW.map((r) => r.length));
 const tiles = RAW.map((r) => r.padEnd(W, 'T'));
@@ -38,18 +53,20 @@ const tiles = RAW.map((r) => r.padEnd(W, 'T'));
 export const CINDER_CRAGS: MapDef = {
   id: 'cinder_crags',
   name: 'Cinder Crags',
-  desc: 'Basalt cliffs and smouldering calderas forged by Earth and Fire creatures.',
+  desc: 'Basalt cliffs and smouldering calderas forged by Earth and Fire creatures, with a miners\' camp on the Obsidian Steppe to the south.',
   minLevel: 18,
   tiles,
   width: W,
   height: tiles.length,
   spawn: { x: 14, y: 8 },
-  solid: 'TmBSOEVMDXR',
+  solid: 'TmBSOEVMDXRsq',
   zones: {
     r: { id: 'crag_ridge', name: 'Shattered Ridge', minLevel: 18, maxLevel: 24, rate: 0.13, maxGroup: 3,
       table: [['pebbun', 3], ['gritmole', 3], ['craghorn', 3], ['gustling', 2], ['puffnip', 2], ['coralisk', 2], ['scorchwing', 2]] },
     v: { id: 'ember_caldera', name: 'Ember Caldera', minLevel: 23, maxLevel: 30, rate: 0.14, maxGroup: 3,
       table: [['ashhound', 4], ['kilnback', 3], ['scorchwing', 3], ['cindrel', 2], ['emberat', 2], ['craghorn', 2], ['halofox', 1]] },
+    z: { id: 'obsidian_steppe', name: 'Obsidian Steppe', minLevel: 22, maxLevel: 28, rate: 0.14, maxGroup: 3,
+      table: [['ashhound', 3], ['craghorn', 3], ['gritmole', 2], ['pebbun', 2], ['kilnback', 2], ['scorchwing', 2], ['coralisk', 1]] },
   },
   npcs: [
     { id: 'ashen_gate', char: 'D', name: 'Ashen Vault', role: 'dungeon', dungeonId: 'ashen_vault' },
@@ -58,13 +75,19 @@ export const CINDER_CRAGS: MapDef = {
     { id: 'mara', char: 'M', name: 'Ridge Scout Mara', role: 'villager',
       lines: ['Ridge Scout Mara: Watch your boots out on the caldera — the magma cracks stay hot all year.', 'Ridge Scout Mara: Beyond the eastern magma bridge lies the climb up to Stormspire Plateau.'] },
     { id: 'terraclast_alpha', char: 'X', name: 'Terraclast Alpha', role: 'boss', bossId: 'terraclast_alpha' },
+    { id: 'garrick', char: 's', name: 'Miner Garrick', role: 'villager',
+      lines: ['Miner Garrick: Obsidian\'s worth its weight in gold, if the Craghorns let you dig it.', 'Miner Garrick: The camp\'s small, but the stew is hot. Volcanic heat does the cooking.'] },
+    { id: 'sol', char: 'q', name: 'Ember Monk Sol', role: 'villager',
+      lines: ['Ember Monk Sol: Fire teaches patience. It waits, and then it does not.', 'Ember Monk Sol: Sit by the magma a while. Listen to it breathe.'] },
   ],
   signs: {
     '3,3': ['Basalt Outpost. West trail: back to Sunmeadow. South road: down to Saltwind Coast.'],
     '23,1': ['Ember Caldera ahead. East bridge leads to Terraclast Alpha and Stormspire Plateau (Lv 28+).'],
     '13,22': ['South Cliff Descent: leads down to Saltwind Coast.'],
+    '32,24': ['Obsidian Steppe. The miners\' camp is just south. Mind the magma channel to the west.'],
   },
   areas: [
+    { name: 'Obsidian Steppe', x0: 0, y0: 24, x1: 47, y1: 38 },
     { name: 'Basalt Outpost', x0: 1, y0: 1, x1: 24, y1: 12 },
     { name: 'Shattered Ridge', x0: 0, y0: 13, x1: 24, y1: 23 },
     { name: 'Ember Caldera', x0: 25, y0: 0, x1: 47, y1: 23 },

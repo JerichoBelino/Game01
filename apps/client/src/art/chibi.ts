@@ -306,4 +306,15 @@ export const NPC_CHIBI: Record<string, ChibiLook & { title: string }> = {
   I: { title: 'Outfitter', skin: '#ecc4a0', hair: '#6aa0c8', outfit: '#2e5a7a', hairStyle: 'long', gear: 'merchant', eyes: '#3a8ad8' },
   L: { title: 'Wind-Sage', skin: '#f0ccb0', hair: '#eef4ff', outfit: '#3a7a8a', hairStyle: 'bun', gear: 'sage', eyes: '#4aa8c8' },
   J: { title: 'Archivist', skin: '#d8b8a8', hair: '#c8b0e8', outfit: '#422c6a', hairStyle: 'wizard', gear: 'sage', eyes: '#9a6af0' },
+  // the southern frontiers (lower-case letters: one per character)
+  b: { title: 'Herbalist', skin: '#e8c0a0', hair: '#5a7a2a', outfit: '#4a7a3a', hairStyle: 'long', gear: 'mystic', eyes: '#3a8a4a' },
+  n: { title: 'Lamplighter', skin: '#d8a070', hair: '#e8a838', outfit: '#8a5a20', hairStyle: 'cap', gear: 'merchant', eyes: '#c8822a' },
+  j: { title: 'Lighthouse Keeper', skin: '#e2b896', hair: '#e0e0e8', outfit: '#2a4a6a', hairStyle: 'bun', gear: 'elder', eyes: '#3a6a9a' },
+  o: { title: 'Reef Diver', skin: '#9a6a48', hair: '#1a3a4a', outfit: '#1f7a8a', hairStyle: 'short', gear: 'beastcaller', eyes: '#2aa8b8' },
+  s: { title: 'Miner', skin: '#c08860', hair: '#4a3a2a', outfit: '#5a5048', hairStyle: 'cap', gear: 'vanguard', beard: true, eyes: '#6a4a2a' },
+  q: { title: 'Ember Monk', skin: '#d0946a', hair: '#2a1a12', outfit: '#a8401e', hairStyle: 'short', gear: 'mystic', eyes: '#e8742a' },
+  t: { title: 'Glacier Guide', skin: '#f0d0b8', hair: '#f4f8ff', outfit: '#4a7aa8', hairStyle: 'long', gear: 'warden', eyes: '#6ab8e8' },
+  x: { title: 'Stormchaser', skin: '#d8a680', hair: '#f0d030', outfit: '#3a3a6a', hairStyle: 'spiky', gear: 'striker', eyes: '#f0c030' },
+  y: { title: 'Star-Gardener', skin: '#e8c8b8', hair: '#f0a8d8', outfit: '#3a5a4a', hairStyle: 'bun', gear: 'beastcaller', eyes: '#c87ae0' },
+  l: { title: 'Comet Seer', skin: '#c89878', hair: '#8ab0f0', outfit: '#2a2a5a', hairStyle: 'wizard', gear: 'sage', beard: true, eyes: '#8ab0f0' },
 };

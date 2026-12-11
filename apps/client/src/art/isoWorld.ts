@@ -29,6 +29,7 @@ const GROUND_OF: Record<string, string> = {
   T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', K: '.', D: '.', O: '.', R: '.',
   W: 'G', A: 'G', C: '.', F: '.', P: 'd', Y: 'p',
   V: '.', M: '.', X: 'v', I: '.', L: '.', Z: 'c', J: '.', U: 'u', e: 'a',
+  j: 'd', o: 'd',
 };
 const TUFTS: Record<string, [string, string, number, string]> = {
   g: ['#2f5a1a', '#5f9036', 18, '#a8d060'],

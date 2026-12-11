@@ -28,7 +28,23 @@ const RAW = [
   'Tddddddddddddddd...ddddd......ddwwwwwwwwwwwwwwww', // 18
   'Tddkkkkk...........kkkkk..dddddwwwwwwwwwwwwwwwww', // 19
   'Tdddddddddddddddddddddddddddwwwwwwwwwwwwwwwwwwww', // 20
-  'wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww', // 21
+  'wwwwwwwwwwww=wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww', // 21
+  'wwwwwwwwwwww=wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww', // 22
+  'wwwwwwwwwwww=wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww', // 23
+  'wwwwwwdddddd,Sdddddddddddddddwwwwwwwwwwwwwwwwwww', // 24
+  'wwwwdPdddddd,ddBBddddddddRRddddwwwwwwwwwwwwwwwww', // 25
+  'wwwwdddddddd,ddBBdddddddddddPddwwwwwwwwwwwwwwwww', // 26
+  'wwwwddrrrrrr,dddddddddjddddddddwwwwwwwwwwwwwwwww', // 27
+  'wwwwddrrrrrr,ddddddddddddddddddwwwwwwwwwwwwwwwww', // 28
+  'wwwwddrrrrrr,,,,,,,,,,,,,,,ddddwwwwwwwwwwwwwwwww', // 29
+  'wwwwddrrrrrrdddddddddddddddddddwwwwwwwwwwwwwwwww', // 30
+  'wwwwddrrrrrrddddddddrrrrrrrrrddwwwwwwwwwwwwwwwww', // 31
+  'wwwwddddddddddddodddrrrrrrrrrddwwwwwwwwwwwwwwwww', // 32
+  'wwwwddddddddddddddddrrrrrrrrrddwwwwwwwwwwwwwwwww', // 33
+  'wwwwwddPddddddddddPdrrrrrrrrrddwwwwwwwwwwwwwwwww', // 34
+  'wwwwwddddddddddddddddddddddddwwwwwwwwwwwwwwwwwww', // 35
+  'wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww', // 36
+  'wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww', // 37
 ];
 const W = Math.max(...RAW.map((r) => r.length));
 const tiles = RAW.map((r) => r.padEnd(W, 'w'));
@@ -36,18 +52,20 @@ const tiles = RAW.map((r) => r.padEnd(W, 'w'));
 export const SALTWIND: MapDef = {
   id: 'saltwind',
   name: 'Saltwind Coast',
-  desc: 'A sun-drenched harbor town nestled between seagrass dunes and electric tidepools.',
+  desc: 'A sun-drenched harbor town between seagrass dunes and electric tidepools, with Coral Isle and its old lighthouse across the southern pier.',
   minLevel: 10,
   tiles,
   width: W,
   height: tiles.length,
   spawn: { x: 20, y: 6 },
-  solid: 'TPwBSOCFYDR',
+  solid: 'TPwBSOCFYDRjo',
   zones: {
     k: { id: 'dunes', name: 'Seagrass Dunes', minLevel: 12, maxLevel: 16, rate: 0.13, maxGroup: 3,
       table: [['seapup', 4], ['skerrow', 4], ['gustling', 2], ['puffnip', 2], ['zapkin', 2], ['gritmole', 1], ['kilnback', 1]] },
     p: { id: 'tidepools', name: 'Tidepools', minLevel: 13, maxLevel: 18, rate: 0.15, maxGroup: 3,
       table: [['jellume', 4], ['shellnook', 3], ['puddlop', 2], ['seapup', 2], ['sparkeel', 2], ['coralisk', 1], ['brookit', 1]] },
+    r: { id: 'wreckers_reef', name: "Wreckers' Reef", minLevel: 15, maxLevel: 20, rate: 0.14, maxGroup: 3,
+      table: [['shellnook', 3], ['seapup', 3], ['skerrow', 3], ['coralisk', 2], ['jellume', 2], ['pebbun', 2], ['gritmole', 2]] },
   },
   npcs: [
     { id: 'grotto_gate', char: 'D', name: 'Tidecaller Grotto', role: 'dungeon', dungeonId: 'grotto' },
@@ -56,12 +74,18 @@ export const SALTWIND: MapDef = {
     { id: 'tamsin', char: 'F', name: 'Fisher Tamsin', role: 'villager', shop: 'tamsin',
       lines: ['Fisher Tamsin: Quiet morning. The dunes hum when the wind picks up — that\'s the Gustlings.', 'Fisher Tamsin: If you hear crackling in the shallows, that\'s a Sparkeel. Mind your fingers.'] },
     { id: 'tidewyrm', char: 'Y', name: 'Tidewyrm', role: 'boss', bossId: 'tidewyrm' },
+    { id: 'nell', char: 'j', name: 'Lighthouse Keeper Nell', role: 'villager',
+      lines: ['Lighthouse Keeper Nell: Forty years I\'ve kept this light. The reef has wrecked more ships than storms have.', 'Lighthouse Keeper Nell: Something in the shallows keeps shorting my lamp. Sparkeels, I\'d bet.'] },
+    { id: 'osk', char: 'o', name: 'Diver Osk', role: 'villager',
+      lines: ['Diver Osk: Hold your breath and look under the rocks. The reef is full of shy creatures.', 'Diver Osk: Coralisks sleep in the wrecks. Don\'t wake one without a plan.'] },
   ],
   signs: {
     '3,5': ['Saltwind Coast. West road: back to Sunmeadow.', 'North cliff trail: Cinder Crags (Lv 18+). Tidepools east, dunes south.'],
+    '13,24': ['Coral Isle. The lighthouse is east along the boardwalk. Wreckers\' Reef lies all around.'],
     '23,2': ['Saltwind Harbor. Spring water is free for all tamers. North trail leads up into the Cinder Crags.'],
   },
   areas: [
+    { name: 'Coral Isle', x0: 0, y0: 22, x1: 47, y1: 37 },
     { name: 'Tidepools', x0: 30, y0: 1, x1: 47, y1: 13 },
     { name: 'Seagrass Dunes', x0: 0, y0: 14, x1: 47, y1: 21 },
     { name: 'Saltwind Harbor', x0: 10, y0: 0, x1: 29, y1: 13 },

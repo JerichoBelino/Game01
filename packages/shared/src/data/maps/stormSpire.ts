@@ -30,7 +30,22 @@ const RAW = [
   'T..zzzzz....www..............................T', // 20
   'T...........www......zzzzz...................T', // 21
   'T....................zzzzz...................T', // 22
-  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 23
+  'TTTTTTTTTTTTTTTTTTTT.,.TTTTTTTTTTTTTTTTTTTTTTT', // 23
+  'T....................,.......................T', // 24
+  'T..rrrrrrrrr........S,....rrrrrrrrr....R.....T', // 25
+  'T..rrrrrrrrr..R......,....rrrrrrrrr..........T', // 26
+  'T..rrrrrrrrr.........,.t..rrrrrrrrr..........T', // 27
+  'T..rrrrrrrrr.........,....rrrrrrrrr..........T', // 28
+  'T..rrrrrrrrr.........,..............x........T', // 29
+  'T...,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,..T', // 30
+  'T............................................T', // 31
+  'T.......rrrrrrrr..............rrrrrrrrrrr....T', // 32
+  'T.......rrrrrrrr.www...BB.....rrrrrrrrrrr..R.T', // 33
+  'T.......rrrrrrrr.www...BB.....rrrrrrrrrrr....T', // 34
+  'T.......rrrrrrrr.www.......R..rrrrrrrrrrr....T', // 35
+  'T.......rrrrrrrr..............rrrrrrrrrrr....T', // 36
+  'T............................................T', // 37
+  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 38
 ];
 const W = Math.max(...RAW.map((r) => r.length));
 const tiles = RAW.map((r) => r.padEnd(W, 'T'));
@@ -38,18 +53,20 @@ const tiles = RAW.map((r) => r.padEnd(W, 'T'));
 export const STORMSPIRE: MapDef = {
   id: 'storm_spire',
   name: 'Stormspire Plateau',
-  desc: 'Highland peaks above the cloudline where Wind and Lightning creatures clash.',
+  desc: 'Highland peaks above the cloudline where Wind and Lightning creatures clash, and the icy Frostfang Scree below the camp.',
   minLevel: 28,
   tiles,
   width: W,
   height: tiles.length,
   spawn: { x: 14, y: 8 },
-  solid: 'TwBSOILDZR',
+  solid: 'TwBSOILDZRtx',
   zones: {
     z: { id: 'thunder_ridge', name: 'Thunder Ridge', minLevel: 28, maxLevel: 35, rate: 0.14, maxGroup: 3,
       table: [['zapkin', 3], ['mothwisp', 3], ['voltlynx', 3], ['sparkeel', 2], ['skerrow', 2], ['gustling', 2], ['jellume', 2]] },
     c: { id: 'cloudcrest', name: 'Cloudcrest Meadows', minLevel: 33, maxLevel: 40, rate: 0.14, maxGroup: 3,
       table: [['cloudhart', 4], ['puffnip', 3], ['fernfawn', 3], ['voltlynx', 2], ['glimmit', 2], ['zephyrine', 1]] },
+    r: { id: 'frostfang', name: 'Frostfang Scree', minLevel: 32, maxLevel: 38, rate: 0.14, maxGroup: 3,
+      table: [['voltlynx', 3], ['craghorn', 3], ['cloudhart', 2], ['skerrow', 2], ['gustling', 2], ['coralisk', 2], ['zephyrine', 1]] },
   },
   npcs: [
     { id: 'cloud_gate', char: 'D', name: 'Cloud Sanctum', role: 'dungeon', dungeonId: 'cloud_sanctum' },
@@ -58,12 +75,18 @@ export const STORMSPIRE: MapDef = {
     { id: 'lin', char: 'L', name: 'Wind-Sage Lin', role: 'villager',
       lines: ['Wind-Sage Lin: Tempestral Sovereign rules the eastern gale. Beat it to prove you can walk the Astral Gate.'] },
     { id: 'tempestral_boss', char: 'Z', name: 'Tempestral Sovereign', role: 'boss', bossId: 'tempestral_boss' },
+    { id: 'yuki', char: 't', name: 'Glacier Guide Yuki', role: 'villager',
+      lines: ['Glacier Guide Yuki: The scree shifts every night. Follow the path and you\'ll be fine.', 'Glacier Guide Yuki: That frozen pond never thaws. Nobody knows why.'] },
+    { id: 'brisk', char: 'x', name: 'Stormchaser Brisk', role: 'villager',
+      lines: ['Stormchaser Brisk: Every bolt that hits this plateau, I\'ve chased. Well, most of them.', 'Stormchaser Brisk: Voltlynx run with the lightning. Catch one and you\'ll never be bored.'] },
   ],
   signs: {
     '2,3': ['Windwatch Camp. West trail descends to Cinder Crags.'],
+    '20,25': ['Frostfang Scree. Icy rocks below Windwatch Camp. Watch your footing.'],
     '21,2': ['East: Cloudcrest Meadows, Cloud Sanctum (Lv 32+), and the Astral Gate (Lv 38+).'],
   },
   areas: [
+    { name: 'Frostfang Scree', x0: 0, y0: 24, x1: 45, y1: 38 },
     { name: 'Windwatch Camp', x0: 1, y0: 1, x1: 23, y1: 12 },
     { name: 'Thunder Ridge', x0: 0, y0: 13, x1: 24, y1: 23 },
     { name: 'Cloudcrest Meadows', x0: 24, y0: 0, x1: 45, y1: 23 },

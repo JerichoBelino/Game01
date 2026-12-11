@@ -30,7 +30,22 @@ const RAW = [
   'T..uuuuu....www................................T', // 20
   'T...........www......uuuuu..........aaaaaa.....T', // 21
   'T....................uuuuu..........aaaaaa.....T', // 22
-  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 23
+  'TTTTTTTTTTTTTTTTTTTTTTTT.,.TTTTTTTTTTTTTTTTTTTTT', // 23
+  'T........................,.....................T', // 24
+  'T..cccccccccc..........S.,....ccccccccccc......T', // 25
+  'T..cccccccccc...R........,....ccccccccccc..R...T', // 26
+  'T..cccccccccc.........y..,....ccccccccccc......T', // 27
+  'T..cccccccccc............,....ccccccccccc......T', // 28
+  'T..cccccccccc............,.....................T', // 29
+  'T...,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,..T', // 30
+  'T.................................l............T', // 31
+  'T....cccccccccc.............ccccccccccc........T', // 32
+  'T....cccccccccc...BB........ccccccccccc........T', // 33
+  'T....cccccccccc...BB........ccccccccccc...R....T', // 34
+  'T....cccccccccc.............ccccccccccc........T', // 35
+  'T....cccccccccc.......R.....ccccccccccc........T', // 36
+  'T..............................................T', // 37
+  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 38
 ];
 const W = Math.max(...RAW.map((r) => r.length));
 const tiles = RAW.map((r) => r.padEnd(W, 'T'));
@@ -38,18 +53,20 @@ const tiles = RAW.map((r) => r.padEnd(W, 'T'));
 export const ASTRAL_SANCTUM: MapDef = {
   id: 'astral_sanctum',
   name: 'Astral Sanctum',
-  desc: 'Ancient starlit ruins where Light, Dark, and Mythical creatures gather.',
+  desc: 'Ancient starlit ruins where Light, Dark, and Mythical creatures gather, and the glowing Moonpetal Gardens to the south.',
   minLevel: 38,
   tiles,
   width: W,
   height: tiles.length,
   spawn: { x: 14, y: 8 },
-  solid: 'TwBSOEJDUeR',
+  solid: 'TwBSOEJDUeRyl',
   zones: {
     u: { id: 'twilight_ruins', name: 'Twilight Ruins', minLevel: 40, maxLevel: 48, rate: 0.14, maxGroup: 3,
       table: [['voidmoth', 4], ['shadepup', 3], ['gloomcap', 3], ['glimmit', 2], ['halofox', 2], ['duskmane', 2]] },
     a: { id: 'starlit_shoals', name: 'Starlit Shoals', minLevel: 45, maxLevel: 54, rate: 0.15, maxGroup: 3,
       table: [['starfin', 4], ['voidmoth', 3], ['duskmane', 2], ['zephyrine', 2], ['seapup', 2], ['jellume', 2], ['coralisk', 1]] },
+    c: { id: 'moonpetal', name: 'Moonpetal Gardens', minLevel: 48, maxLevel: 55, rate: 0.14, maxGroup: 3,
+      table: [['halofox', 3], ['glimmit', 3], ['cloudhart', 2], ['zephyrine', 2], ['voidmoth', 2], ['duskmane', 1], ['starfin', 1]] },
   },
   npcs: [
     { id: 'rift_gate', char: 'D', name: 'Eclipsed Rift', role: 'dungeon', dungeonId: 'eclipsed_rift' },
@@ -58,12 +75,18 @@ export const ASTRAL_SANCTUM: MapDef = {
       lines: ['Archivist Joren: The Sanctum remembers every bond ever forged. Prepare well before confronting Umbraxis or Eonwhale.'] },
     { id: 'umbraxis', char: 'U', name: 'Umbraxis', role: 'boss', bossId: 'umbraxis' },
     { id: 'eonwhale', char: 'e', name: 'Eonwhale', role: 'boss', bossId: 'eonwhale' },
+    { id: 'elowen', char: 'y', name: 'Star-Gardener Elowen', role: 'villager',
+      lines: ['Star-Gardener Elowen: Moonpetals only open when no one is looking. I\'ve never seen one bloom.', 'Star-Gardener Elowen: Light creatures sleep in the petals. Dark ones hunt them at dusk.'] },
+    { id: 'quill', char: 'l', name: 'Comet Seer Quill', role: 'villager',
+      lines: ['Comet Seer Quill: A comet passes over the Sanctum every hundred years. I intend to be here for the next one.', 'Comet Seer Quill: The stars say you will do great things. They say that to everyone, but still.'] },
   ],
   signs: {
     '2,3': ['Starfall Landing. West gate returns to Stormspire Plateau.'],
+    '23,25': ['Moonpetal Gardens. Tread softly; the flowers are listening.'],
     '21,2': ['East across the astral bridge: Starlit Shoals, Umbraxis (south-east), and Eonwhale (north-east).'],
   },
   areas: [
+    { name: 'Moonpetal Gardens', x0: 0, y0: 24, x1: 47, y1: 38 },
     { name: 'Starfall Landing', x0: 1, y0: 1, x1: 23, y1: 12 },
     { name: 'Twilight Ruins', x0: 0, y0: 13, x1: 26, y1: 23 },
     { name: 'Starlit Shoals', x0: 27, y0: 0, x1: 47, y1: 23 },
