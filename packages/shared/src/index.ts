@@ -9,6 +9,7 @@ export * from './data/heroes.js';
 export * from './data/items.js';
 export * from './data/bosses.js';
 export * from './data/raids.js';
+export * from './data/daily.js';
 export * from './data/maps/index.js';
 export * from './data/quests.js';
 export * from './data/economy.js';

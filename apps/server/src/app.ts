@@ -36,6 +36,7 @@ import { noRealtime, type Realtime } from './realtime/types.js';
 import { achievementView, checkAchievements } from './modules/live/achievements.js';
 import { dungeonInfo, enterDungeon, leaveRun } from './modules/live/dungeons.js';
 import { claimRaid, raidView, startRaidBattle } from './modules/social/raids.js';
+import { claimDaily } from './modules/economy/daily.js';
 import { startDungeonBattle } from './modules/battles/service.js';
 import { formationView, placeFormation, setActiveFormation, upgradeFormation } from './modules/formation/service.js';
 
@@ -260,6 +261,7 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     res.json({ battle: battleView(b), character: await characterState(db, req.characterId!) });
   }));
   api.post('/guilds/raid/claim', requireUser, needChar, soc(async (tx, c) => claimRaid(tx, c)));
+  api.post('/daily/claim', requireUser, needChar, limit(60_000, 20), soc(async (tx, c) => claimDaily(tx, c)));
   api.post('/guilds/kick', requireUser, needChar, soc(async (tx, c, req) => {
     const { id } = body(req, idSchema);
     const g = await kickMember(tx, c, id);

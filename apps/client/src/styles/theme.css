@@ -506,3 +506,19 @@ body.in-battle .chat, body.in-battle .chat-open { display: none; }
 .raid-board { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 13px; }
 .raid-board li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 6px; background: #00000030; }
 .raid-board li.me { outline: 1px solid var(--gold); }
+
+/* daily login calendar */
+.dl-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.dl-day { position: relative; display: grid; justify-items: center; gap: 4px; padding: 8px 6px 10px; border-radius: 10px; text-align: center;
+  background: linear-gradient(#3a2616, #26180d); border: 1px solid #6b4a26; color: var(--ink, #f3e6c8); }
+.dl-day b { font-size: 13px; color: var(--gold2); }
+.dl-day small { font-size: 11px; line-height: 1.25; opacity: .9; }
+.dl-pic { width: 46px; height: 46px; display: grid; place-items: center; }
+.dl-pic > svg { width: 40px; height: 40px; }
+.dl-day.big { grid-column: span 2; background: linear-gradient(#4a2f12, #2d1b0b); border-color: #c99a3e; }
+.dl-day.today { border-color: #ffd36a; box-shadow: 0 0 0 2px rgba(255, 211, 106, .35), 0 0 18px rgba(255, 196, 80, .35); animation: dl-glow 1.6s ease-in-out infinite; }
+.dl-day.done { opacity: .55; }
+.dl-check { position: absolute; top: 4px; right: 6px; color: #8fe08a; font-weight: 700; font-size: 16px; }
+@keyframes dl-glow { 50% { box-shadow: 0 0 0 2px rgba(255, 211, 106, .55), 0 0 26px rgba(255, 196, 80, .55); } }
+@media (prefers-reduced-motion: reduce) { .dl-day.today { animation: none; } }
+@media (max-width: 520px) { .dl-grid { grid-template-columns: repeat(2, 1fr); } }

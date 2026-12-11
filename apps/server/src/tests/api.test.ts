@@ -6,7 +6,7 @@ import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { Hub } from '../realtime/hub.js';
 import { sql, eq } from 'drizzle-orm';
 import type { Express } from 'express';
-import { SUNMEADOW, SALTWIND, CINDER_CRAGS, STORMSPIRE, ASTRAL_SANCTUM, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, RAID, type Action } from '@wildbond/shared';
+import { SUNMEADOW, SALTWIND, CINDER_CRAGS, STORMSPIRE, ASTRAL_SANCTUM, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, RAID, DAILY_REWARDS, dailyDay, type Action } from '@wildbond/shared';
 import { makeDb, type Db } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
 import { seed } from '../db/seed.js';
@@ -868,5 +868,22 @@ describe('duels', () => {
       expect((await charRow(a.character.id)).flags.duel_wins).toBe(1);
     }
     expect((await b.agent.get('/api/battles/active')).body.battle).toBeNull();
+  });
+});
+
+describe('daily login rewards', () => {
+  it('pays one reward per day and moves along the 7-day calendar', async () => {
+    const a = await newPlayer('Dailyhero');
+    const g0 = await gold(a.character.id);
+    const r1 = await a.agent.post('/api/daily/claim').send({}).expect(200);
+    expect(r1.body.message).toContain('Day 1');
+    expect(await gold(a.character.id)).toBe(g0 + DAILY_REWARDS[0].gold!);
+    expect(r1.body.character.flags).toMatchObject({ daily_n: 1 });
+    await a.agent.post('/api/daily/claim').send({}).expect(409); // once a day
+    // pretend the last claim was yesterday: day 2 is ready
+    await db.update(characters).set({ flags: sql`jsonb_set(${characters.flags}, '{daily_last}', to_jsonb(${dailyDay() - 1}::int))` }).where(eq(characters.id, a.character.id));
+    const r2 = await a.agent.post('/api/daily/claim').send({}).expect(200);
+    expect(r2.body.message).toContain('Day 2');
+    expect(r2.body.character.counts.potion).toBeGreaterThanOrEqual(DAILY_REWARDS[1].items![0][1]);
   });
 });

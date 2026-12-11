@@ -132,6 +132,7 @@ export const api = {
   raid: () => call<{ raid: RaidView | null }>('GET', '/guilds/raid'),
   raidFight: () => call<{ battle: BattleView; character: CharacterView }>('POST', '/guilds/raid/fight', {}),
   raidClaim: () => call<SocialResult>('POST', '/guilds/raid/claim', {}),
+  dailyClaim: () => call<SocialResult>('POST', '/daily/claim', {}),
   foundGuild: (name: string) => call<SocialResult>('POST', '/guilds', { name }),
   joinGuild: (name: string) => call<SocialResult>('POST', '/guilds/join', { name }),
   leaveGuild: () => call<SocialResult>('POST', '/guilds/leave'),

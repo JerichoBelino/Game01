@@ -20,6 +20,8 @@ const P: Record<string, string> = {
   awards: '<path d="M7 3h10v4.5a5 5 0 0 1-10 0z"/><path d="M7 4.5H3.5c0 3.2 1.5 5 4 5.3M17 4.5h3.5c0 3.2-1.5 5-4 5.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.8 12.3h2.4v4.2h-2.4z"/><path d="M7.5 17h9v4h-9z"/>',
   // a folded map with a route
   map: '<path d="M3 5.5l5.5-2 7 2 5.5-2v15l-5.5 2-7-2-5.5 2z"/><path fill="#1a0f08" d="M8.5 3.5v15l-1.2.4V3.9zM15.5 5.5v15l1.2-.4V5.1z" opacity=".5"/><path fill="none" stroke="#1a0f08" stroke-width="1.3" stroke-dasharray="2 1.6" d="M5.5 15c2-3 4-1 6-4s4-2 6.5-5"/>',
+  // a calendar page with a ribboned gift mark
+  daily: '<path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v12a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5z"/><path d="M7 2h2v4H7zM15 2h2v4h-2z"/><path fill="#1a0f08" d="M5 9h14v1.3H5z"/><path fill="#1a0f08" d="M8.5 12.5h7v5.5h-7z"/><path d="M11.3 12.5h1.4v5.5h-1.4z"/>',
   // a horn speaker with sound waves
   sound: '<path d="M3 9h4l5-4.5v15L7 15H3z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
   // the same speaker, crossed out
