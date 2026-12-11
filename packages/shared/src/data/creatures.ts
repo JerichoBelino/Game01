@@ -300,6 +300,48 @@ const S: Record<string, Raw> = {
     look: { c1: '#1f6a8a', c2: '#bfeaf0', c3: '#ffd23a', hr: 21, bw: 34, bh: 20, ears: 'fin', tail: 'fin', crest: 'spike', aura: 'storm', coil: true, sz: 1.25 },
     desc: 'A sea serpent that sleeps beneath the Saltwind reef. Storms follow it.' },
 
+  // ---------- Cinder Crags (volcanic / highland natives) ----------
+  ashhound: { name: 'Ashhound', element: 'fire', rarity: 'uncommon', stage: 1, base: [60, 74, 52, 76], passive: 'kindling', xpYield: 105, catchable: true,
+    learnset: [['tackle', 1], ['cinder_flick', 1], ['ember_spin', 10], ['kindle', 16], ['heat_wave', 22], ['blaze_rush', 28]],
+    look: { c1: '#5a3228', c2: '#f2b88a', c3: '#ff6a22', hr: 22, bw: 28, bh: 21, ears: 'point', tail: 'flame', mane: true, mark: 'stripe' },
+    desc: 'Runs along basalt ridges; embers trail from its paws.' },
+  craghorn: { name: 'Craghorn', element: 'earth', rarity: 'rare', stage: 1, base: [78, 72, 90, 42], passive: 'bedrock', xpYield: 135, catchable: true,
+    learnset: [['tackle', 1], ['pebble_toss', 1], ['stone_skin', 10], ['rock_slam', 16], ['quake_stomp', 24], ['coral_spike', 30]],
+    look: { c1: '#6e655c', c2: '#d8cbb8', c3: '#e89a3c', hr: 21, bw: 33, bh: 24, ears: 'horn', tail: 'rock', crest: 'horn', shell: true },
+    desc: 'Rams boulders for sport; volcanic ore lines its horns.' },
+  scorchwing: { name: 'Scorchwing', element: 'wind', rarity: 'uncommon', stage: 1, base: [56, 70, 50, 86], passive: 'galeborn', xpYield: 110, catchable: true,
+    learnset: [['gust', 1], ['cinder_flick', 1], ['razor_wing', 12], ['tailwind', 18], ['cyclone', 24], ['sky_dive', 30]],
+    look: { c1: '#c85a3a', c2: '#ffe4c4', c3: '#ffaa44', hr: 20, bw: 24, bh: 18, ears: 'none', tail: 'feather', wings: 'bird', beak: true, crest: 'plume' },
+    desc: 'Rides thermal updrafts above glowing calderas.' },
+
+  // ---------- Stormspire Plateau (highland natives) ----------
+  voltlynx: { name: 'Voltlynx', element: 'lightning', rarity: 'rare', stage: 1, base: [64, 84, 54, 96], passive: 'storm_heart', xpYield: 155, catchable: true,
+    learnset: [['static_nip', 1], ['arc_bolt', 1], ['overcharge', 14], ['chain_spark', 22], ['thunder_fang', 28], ['sky_dive', 34]],
+    look: { c1: '#d8a62a', c2: '#fff6d6', c3: '#3a4a6e', hr: 22, bw: 29, bh: 21, ears: 'point', tail: 'bolt', crest: 'plume', mark: 'stripe', aura: 'storm' },
+    desc: 'Leaps between thunderhead crags faster than the eye can follow.' },
+  cloudhart: { name: 'Cloudhart', element: 'wind', rarity: 'rare', stage: 1, base: [74, 72, 68, 86], passive: 'keen_eye', xpYield: 160, catchable: true,
+    learnset: [['gust', 1], ['razor_wing', 1], ['tailwind', 14], ['halo', 22], ['cyclone', 28], ['sky_dive', 34]],
+    look: { c1: '#e4eef8', c2: '#ffffff', c3: '#6aaad8', hr: 22, bw: 28, bh: 22, ears: 'point', tail: 'feather', crest: 'horn', mark: 'spot', aura: 'light' },
+    desc: 'A silver stag that grazes on mist along the highest cliffs.' },
+  zephyrine: { name: 'Zephyrine', element: 'light', rarity: 'epic', stage: 1, base: [76, 86, 72, 98], passive: 'lumen', xpYield: 210, catchable: true,
+    learnset: [['glint', 1], ['gust', 1], ['sun_lance', 16], ['tailwind', 22], ['sanctuary', 28], ['radiant_roar', 36]],
+    look: { c1: '#fff2cc', c2: '#ffffff', c3: '#7ad8e8', hr: 21, bw: 23, bh: 19, ears: 'fin', tail: 'feather', wings: 'bird', crest: 'halo', aura: 'light' },
+    desc: 'A sky-spirit seen only when storms break into sunlight.' },
+
+  // ---------- Astral Sanctum (twilight / endgame natives) ----------
+  voidmoth: { name: 'Voidmoth', element: 'dark', rarity: 'rare', stage: 1, base: [68, 86, 62, 90], passive: 'umbral', xpYield: 185, catchable: true,
+    learnset: [['shadow_claw', 1], ['hex_mark', 1], ['night_bite', 18], ['lullaby', 24], ['dread_wail', 32], ['sanctuary', 40]],
+    look: { c1: '#2e2246', c2: '#c8b8f0', c3: '#9a5af0', hr: 21, bw: 20, bh: 19, ears: 'antenna', tail: 'none', wings: 'moth', aura: 'dark', mark: 'star' },
+    desc: 'Its wings hold tiny constellations that shimmer in the dark.' },
+  starfin: { name: 'Starfin', element: 'water', rarity: 'rare', stage: 1, base: [82, 76, 78, 82], passive: 'tidecall', xpYield: 185, catchable: true,
+    learnset: [['splash_shot', 1], ['frost_bite', 1], ['tide_lash', 16], ['soothing_rain', 24], ['riptide', 32], ['maelstrom', 40]],
+    look: { c1: '#244a7a', c2: '#d8f0ff', c3: '#ffd86a', hr: 22, bw: 29, bh: 20, ears: 'fin', tail: 'fin', crest: 'halo', mark: 'star', aura: 'light' },
+    desc: 'Swims in starlit pools where sky and sea meet.' },
+  duskmane: { name: 'Duskmane', element: 'dark', rarity: 'epic', stage: 1, base: [88, 98, 76, 94], passive: 'predator', xpYield: 240, catchable: true,
+    learnset: [['shadow_claw', 1], ['night_bite', 1], ['dread_wail', 20], ['hex_mark', 26], ['lullaby', 34], ['radiant_roar', 42]],
+    look: { c1: '#2a223a', c2: '#9a8cc8', c3: '#e86a8a', hr: 23, bw: 32, bh: 24, ears: 'point', tail: 'wisp', mane: true, crest: 'horn', aura: 'dark', mark: 'tip' },
+    desc: 'A sentinel of the Astral Sanctum whose roar bends shadows.' },
+
   // ---------- Legendary & Mythical ----------
   aurelion: { name: 'Aurelion', element: 'light', rarity: 'legendary', stage: 1, base: [120, 104, 96, 90], passive: 'radiance', xpYield: 400, catchable: true,
     learnset: [['tackle', 1], ['glint', 1], ['sun_lance', 1], ['halo', 1], ['radiant_roar', 1], ['sanctuary', 30]],
@@ -308,11 +350,11 @@ const S: Record<string, Raw> = {
   umbraxis: { name: 'Umbraxis', element: 'dark', rarity: 'legendary', stage: 1, base: [118, 110, 90, 92], passive: 'umbral', xpYield: 400, catchable: true,
     learnset: [['tackle', 1], ['shadow_claw', 1], ['night_bite', 1], ['dread_wail', 1], ['lullaby', 1], ['hex_mark', 30]],
     look: { c1: '#241c3a', c2: '#7a6aa8', c3: '#9a5af0', hr: 23, bw: 36, bh: 27, ears: 'horn', tail: 'wisp', wings: 'bat', crest: 'horn', aura: 'dark', mark: 'star', sz: 1.25 },
-    desc: 'A dragon of the moonless sky. Not yet seen in this age.' },
+    desc: 'A dragon of the moonless sky, perched atop the Twilight Ruins.' },
   eonwhale: { name: 'Eonwhale', element: 'water', rarity: 'mythical', stage: 1, base: [140, 96, 110, 70], passive: 'second_wind', xpYield: 600, catchable: true,
     learnset: [['tackle', 1], ['splash_shot', 1], ['riptide', 1], ['soothing_rain', 1], ['frost_bite', 1], ['tide_lash', 1]],
     look: { c1: '#2a5aa8', c2: '#d8ecff', c3: '#9ad8ff', hr: 24, bw: 40, bh: 26, ears: 'fin', tail: 'fin', crest: 'halo', aura: 'light', mark: 'star', sz: 1.25 },
-    desc: 'A sky-whale that swims through the stars. Only a story… for now.' },
+    desc: 'A sky-whale that swims through the starlit waters of the Astral Sanctum.' },
 };
 
 export const SPECIES: Record<string, Species> = Object.fromEntries(

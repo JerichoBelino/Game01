@@ -11,6 +11,7 @@ export const TEAM_SIZE = 6;
 export const ACTIVE_PETS = 4;
 export const DEN_SIZE = 60;
 export const MAX_CHAR_LEVEL = 60;
+export const MAX_AWAKENING = 5;
 
 export function rollIvs(rng: Rng): Ivs {
   return { hp: rng.int(0, 15), atk: rng.int(0, 15), def: rng.int(0, 15), spd: rng.int(0, 15) };

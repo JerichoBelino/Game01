@@ -1,0 +1,77 @@
+/**
+ * Stormspire Plateau: the fourth region (46×24), wind-carved highland cliffs crackling with storms.
+ * Legend: T highland pine, . alpine stone turf, , flagstone path, = timber bridge, z thunder ridge (Lv 28-35),
+ * c cloudcrest meadow (Lv 33-40), w alpine tarn, B highland lodge, H sky spring, S sign, O waystone, R stone pillars,
+ * NPCs: I (Storm Outfitter Iva), L (Wind-Sage Lin), D (Cloud Sanctum), Z (Tempestral Sovereign).
+ */
+import type { MapDef } from './types.js';
+
+const RAW = [
+  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 0
+  'T...zzzzz......BB......R.....cccccc...ww...ccT', // 1
+  'T...zzzzz......BB....S....,..cccccc...ww...ccT', // 2
+  'T.S.zzzzz...,,,,I,,,,,,,,,...cccccc..www...ccT', // 3
+  'T......,....,...........,............ww......T', // 4
+  'T......,....,..H....L...,.....R......=..Z....T', // 5 (Z=40,5)
+  'T..zzz.,....,...........,....cccccc..w,,,,,,,.', // 6 (45,6) -> astral_sanctum
+  'T..zzz.,..O.,...........,....cccccc..ww......T', // 7
+  'T..zzz.,,,,,,,,,,,,,,,,,=,,,,cccccc..ww..ccc.T', // 8
+  'T......,....,...........,............ww..ccc.T', // 9
+  'T..BB..,....,.....R.....,....cccccc..ww......T', // 10
+  'T..BB..,....,...........,,,,,,,,D,,,,........T', // 11 (D=32,11 Cloud Sanctum)
+  '.,,,,,,,....,........................,.......T', // 12 (0,12) -> cinder_crags
+  'T......,....,....zzzzzz..............,.......T', // 13
+  'T..zzz.,.........zzzzzz.....cccccc...,.......T', // 14
+  'T..zzz.,.........zzzzzz.....cccccc...,..ccc..T', // 15
+  'T..zzz.,.............................,..ccc..T', // 16
+  'T......,....zzzzz.......R............,.......T', // 17
+  'T...........zzzzz............cccccc..........T', // 18
+  'T..zzzzz.....................cccccc.....R....T', // 19
+  'T..zzzzz....www..............................T', // 20
+  'T...........www......zzzzz...................T', // 21
+  'T....................zzzzz...................T', // 22
+  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 23
+];
+const W = Math.max(...RAW.map((r) => r.length));
+const tiles = RAW.map((r) => r.padEnd(W, 'T'));
+
+export const STORMSPIRE: MapDef = {
+  id: 'storm_spire',
+  name: 'Stormspire Plateau',
+  desc: 'Highland peaks above the cloudline where Wind and Lightning creatures clash.',
+  minLevel: 28,
+  tiles,
+  width: W,
+  height: tiles.length,
+  spawn: { x: 14, y: 8 },
+  solid: 'TwBSOILDZR',
+  zones: {
+    z: { id: 'thunder_ridge', name: 'Thunder Ridge', minLevel: 28, maxLevel: 35, rate: 0.14, maxGroup: 3,
+      table: [['zapkin', 3], ['mothwisp', 3], ['voltlynx', 3], ['sparkeel', 2], ['skerrow', 2], ['gustling', 2], ['jellume', 2]] },
+    c: { id: 'cloudcrest', name: 'Cloudcrest Meadows', minLevel: 33, maxLevel: 40, rate: 0.14, maxGroup: 3,
+      table: [['cloudhart', 4], ['puffnip', 3], ['fernfawn', 3], ['voltlynx', 2], ['glimmit', 2], ['zephyrine', 1]] },
+  },
+  npcs: [
+    { id: 'cloud_gate', char: 'D', name: 'Cloud Sanctum', role: 'dungeon', dungeonId: 'cloud_sanctum' },
+    { id: 'iva', char: 'I', name: 'Storm Outfitter Iva', role: 'villager', shop: 'iva',
+      lines: ['Storm Outfitter Iva: Thin air up here! Stock up on Greater Draughts and Prime Seals before challenging the Sovereign.'] },
+    { id: 'lin', char: 'L', name: 'Wind-Sage Lin', role: 'villager',
+      lines: ['Wind-Sage Lin: Tempestral Sovereign rules the eastern gale. Beat it to prove you can walk the Astral Gate.'] },
+    { id: 'tempestral_boss', char: 'Z', name: 'Tempestral Sovereign', role: 'boss', bossId: 'tempestral_boss' },
+  ],
+  signs: {
+    '2,3': ['Windwatch Camp. West trail descends to Cinder Crags.'],
+    '21,2': ['East: Cloudcrest Meadows, Cloud Sanctum (Lv 32+), and the Astral Gate (Lv 38+).'],
+  },
+  areas: [
+    { name: 'Windwatch Camp', x0: 1, y0: 1, x1: 23, y1: 12 },
+    { name: 'Thunder Ridge', x0: 0, y0: 13, x1: 24, y1: 23 },
+    { name: 'Cloudcrest Meadows', x0: 24, y0: 0, x1: 45, y1: 23 },
+  ],
+  warps: {
+    '0,12': { map: 'cinder_crags', x: 46, y: 8, facing: 'left', label: 'Cinder Crags' },
+    '45,6': { map: 'astral_sanctum', x: 1, y: 12, facing: 'right', minLevel: 38, label: 'Astral Sanctum' },
+  },
+  waystone: { x: 10, y: 7, name: 'Windwatch Camp' },
+  theme: 'highland',
+};

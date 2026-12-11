@@ -301,4 +301,9 @@ export const NPC_CHIBI: Record<string, ChibiLook & { title: string }> = {
   C: { title: 'Harbormaster', skin: '#b87a4a', hair: '#1f2a44', outfit: '#1f3c60', hairStyle: 'cap', gear: 'merchant', eyes: '#2a6a9a' },
   F: { title: 'Fisher', skin: '#e2b088', hair: '#a8401e', outfit: '#2f6a5e', hairStyle: 'long', gear: 'beastcaller', eyes: '#3f8a5a' },
   W: { title: 'Grove Warden', skin: '#ecc4a0', hair: '#d8b04a', outfit: '#2a5a40', hairStyle: 'spiky', gear: 'warden', eyes: '#2f8a6a' },
+  V: { title: 'Basalt Smith', skin: '#a8704a', hair: '#3a2218', outfit: '#7a341e', hairStyle: 'spiky', gear: 'vanguard', beard: true, eyes: '#d86a2a' },
+  M: { title: 'Ridge Scout', skin: '#d8a680', hair: '#7a3220', outfit: '#8a4a2a', hairStyle: 'cap', gear: 'striker', eyes: '#8a4a20' },
+  I: { title: 'Outfitter', skin: '#ecc4a0', hair: '#6aa0c8', outfit: '#2e5a7a', hairStyle: 'long', gear: 'merchant', eyes: '#3a8ad8' },
+  L: { title: 'Wind-Sage', skin: '#f0ccb0', hair: '#eef4ff', outfit: '#3a7a8a', hairStyle: 'bun', gear: 'sage', eyes: '#4aa8c8' },
+  J: { title: 'Archivist', skin: '#d8b8a8', hair: '#c8b0e8', outfit: '#422c6a', hairStyle: 'wizard', gear: 'sage', eyes: '#9a6af0' },
 };

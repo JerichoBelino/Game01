@@ -6,7 +6,7 @@ import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { Hub } from '../realtime/hub.js';
 import { sql, eq } from 'drizzle-orm';
 import type { Express } from 'express';
-import { SUNMEADOW, SALTWIND, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, type Action } from '@wildbond/shared';
+import { SUNMEADOW, SALTWIND, CINDER_CRAGS, STORMSPIRE, ASTRAL_SANCTUM, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, type Action } from '@wildbond/shared';
 import { makeDb, type Db } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
 import { seed } from '../db/seed.js';
@@ -305,7 +305,8 @@ describe('quests', () => {
   it('reach + talk quests finish across maps', async () => {
     const { agent, character } = await newPlayer('Roadie');
     await db.insert(questProgress).values({ characterId: character.id, questId: 'main_coast_road', status: 'active', progress: { have: [0, 0] } });
-    await place(character.id, 'sunmeadow', 34, 15, { level: 12 });
+    const [swX, swY] = Object.entries(SUNMEADOW.warps).find(([, w]) => w.map === 'saltwind')![0].split(',').map(Number);
+    await place(character.id, 'sunmeadow', swX - 1, swY, { level: 12 });
     const w = await agent.post('/api/world/step').send({ dir: 'right' }).expect(200);
     expect(w.body.warp).toBe('saltwind');
     expect(w.body.quests[0].id).toBe('main_coast_road');
@@ -320,17 +321,19 @@ describe('quests', () => {
 describe('travel', () => {
   it('the coast road is level-gated and leads both ways', async () => {
     const { agent, character } = await newPlayer('Wanderer');
-    await place(character.id, 'sunmeadow', 34, 15);
+    const [warpKey, warpToSalt] = Object.entries(SUNMEADOW.warps).find(([, w]) => w.map === 'saltwind')!;
+    const [swX, swY] = warpKey.split(',').map(Number);
+    await place(character.id, 'sunmeadow', swX - 1, swY);
     const blocked = await agent.post('/api/world/step').send({ dir: 'right' }).expect(200);
     expect(blocked.body.moved).toBe(false);
     expect(blocked.body.lines[0]).toContain('level 10');
     await db.update(characters).set({ level: 10 }).where(eq(characters.id, character.id));
     const there = await agent.post('/api/world/step').send({ dir: 'right' }).expect(200);
     expect(there.body.warp).toBe('saltwind');
-    expect(await charRow(character.id)).toMatchObject({ mapId: 'saltwind', x: 1, y: 6 });
+    expect(await charRow(character.id)).toMatchObject({ mapId: 'saltwind', x: warpToSalt.x, y: warpToSalt.y });
     const back = await agent.post('/api/world/step').send({ dir: 'left' }).expect(200);
     expect(back.body.warp).toBe('sunmeadow');
-    expect(await charRow(character.id)).toMatchObject({ mapId: 'sunmeadow', x: 34, y: 15 });
+    expect(await charRow(character.id)).toMatchObject({ mapId: 'sunmeadow', x: swX - 1, y: swY });
   });
 
   it('waystones attune on touch and only travel to attuned stones', async () => {
@@ -679,5 +682,49 @@ describe('dungeons', () => {
     // a new UTC day resets the count
     await db.update(dungeonProgress).set({ lastEntry: new Date(Date.now() - 864e5) }).where(eq(dungeonProgress.characterId, character.id));
     await agent.post('/api/dungeons/hollow/enter').send({}).expect(200);
+  });
+});
+
+describe('expanded world, awakening & release', () => {
+  it('walks across all five regions when level gates are met', async () => {
+    const { agent, character } = await newPlayer('Explorer');
+    await db.update(characters).set({ level: 45 }).where(eq(characters.id, character.id));
+    const [ccX, ccY] = Object.entries(SUNMEADOW.warps).find(([, w]) => w.map === 'cinder_crags')![0].split(',').map(Number);
+    await place(character.id, 'sunmeadow', ccX - 1, ccY);
+    expect((await agent.post('/api/world/step').send({ dir: 'right' }).expect(200)).body.warp).toBe('cinder_crags');
+
+    const [spX, spY] = Object.entries(CINDER_CRAGS.warps).find(([, w]) => w.map === 'storm_spire')![0].split(',').map(Number);
+    await place(character.id, 'cinder_crags', spX - 1, spY);
+    expect((await agent.post('/api/world/step').send({ dir: 'right' }).expect(200)).body.warp).toBe('storm_spire');
+
+    const [asX, asY] = Object.entries(STORMSPIRE.warps).find(([, w]) => w.map === 'astral_sanctum')![0].split(',').map(Number);
+    await place(character.id, 'storm_spire', asX - 1, asY);
+    expect((await agent.post('/api/world/step').send({ dir: 'right' }).expect(200)).body.warp).toBe('astral_sanctum');
+
+    const oracle = findChar(ASTRAL_SANCTUM, 'E')!;
+    expect(oracle).toBeTruthy();
+  });
+
+  it('awakens and releases creatures while protecting the last team member', async () => {
+    const { agent, character } = await newPlayer('Awakener');
+    const me = await agent.get('/api/character').expect(200);
+    const starter = me.body.character.team[0];
+    await agent.post(`/api/creatures/${starter.id}/release`).send({}).expect(409); // last team member
+
+    const extra = await db.transaction(async (tx) => {
+      await changeCurrency(tx, character.id, 'gold', 1000, { kind: 'test', refType: 'test', refId: '1' });
+      await addItem(tx, character.id, 'ember_core', 1, { kind: 'test', refType: 'test', refId: '1' });
+      return giveCreature(tx, character.id, { speciesId: 'mossbun', level: 8, ivs: { hp: 8, atk: 8, def: 8, spd: 8 } });
+    });
+
+    const shrine = findChar(CINDER_CRAGS, 'E')!;
+    await place(character.id, 'cinder_crags', shrine.x, shrine.y + 1);
+    const aw = await agent.post(`/api/creatures/${starter.id}/awaken`).send({}).expect(200);
+    expect(aw.body.awakening).toBe(1);
+    expect(aw.body.character.team[0].awakening).toBe(1);
+
+    const rel = await agent.post(`/api/creatures/${extra.id}/release`).send({}).expect(200);
+    expect(rel.body.message).toContain('released');
+    expect(rel.body.character.team.some((p: { id: string }) => p.id === extra.id)).toBe(false);
   });
 });

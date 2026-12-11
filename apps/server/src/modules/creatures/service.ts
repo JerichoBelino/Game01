@@ -1,10 +1,11 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import {
-  creatureStats, getSpecies, skillsAtLevel, xpToNext, maxLevelFor, canEvolve, RARITY_INFO, TEAM_SIZE, DEN_SIZE, type Ivs,
+  creatureStats, getSpecies, skillsAtLevel, xpToNext, maxLevelFor, canEvolve, RARITY_INFO, TEAM_SIZE, DEN_SIZE, MAX_AWAKENING, type Ivs,
 } from '@wildbond/shared';
 import type { Tx } from '../../db/client.js';
 import { characters, creatureInstances } from '../../db/schema.js';
 import { HttpError } from '../../middleware/errors.js';
+import { changeCurrency, removeItem } from '../economy/service.js';
 
 export type CreatureRow = typeof creatureInstances.$inferSelect;
 
@@ -20,6 +21,7 @@ export function creatureView(c: CreatureRow) {
     xp: c.xp,
     xpToNext: xpToNext(c.level),
     maxLevel: maxLevelFor(c.speciesId),
+    awakening: c.awakening,
     hp: Math.min(c.hp, stats.hp),
     stats,
     ivs: c.ivs,
@@ -138,4 +140,46 @@ export async function evolveCreature(tx: Tx, ownerId: string, id: string) {
   const [row] = await tx.update(creatureInstances).set({ speciesId: to, hp, updatedAt: sql`now()` }).where(eq(creatureInstances.id, id)).returning();
   await addDex(tx, ownerId, to, true);
   return { from: c.speciesId, to, creature: row };
+}
+
+/** Releases a creature back to the wild; grants a small gold gift and prevents releasing the last team member. */
+export async function releaseCreature(tx: Tx, ownerId: string, id: string) {
+  const all = await listCreatures(tx, ownerId, true);
+  const me = all.find((c) => c.id === id);
+  if (!me) throw new HttpError(404, 'Creature not found');
+  const team = all.filter((c) => c.location === 'team');
+  if (me.location === 'team' && team.length <= 1) throw new HttpError(409, 'Keep at least one creature on your team');
+  await tx.delete(creatureInstances).where(eq(creatureInstances.id, id));
+  if (me.location === 'team') await compactTeam(tx, ownerId);
+  const gift = 20 + me.level * 5;
+  await changeCurrency(tx, ownerId, 'gold', gift, { kind: 'creature_release', refType: 'creature', refId: id });
+  return { name: me.nickname || getSpecies(me.speciesId).name, gold: gift };
+}
+
+/** Awakens a creature (+5% all stats per rank, up to +5) using a duplicate species or an Ember Core + gold. */
+export async function awakenCreature(tx: Tx, ownerId: string, id: string, sacrificeId?: string) {
+  const all = await listCreatures(tx, ownerId, true);
+  const c = all.find((x) => x.id === id);
+  if (!c) throw new HttpError(404, 'Creature not found');
+  if (c.awakening >= MAX_AWAKENING) throw new HttpError(409, `${c.nickname || getSpecies(c.speciesId).name} is already at maximum awakening`);
+  const goldCost = 250 * (c.awakening + 1);
+  await changeCurrency(tx, ownerId, 'gold', -goldCost, { kind: 'awaken', refType: 'creature', refId: c.id });
+  if (sacrificeId) {
+    if (sacrificeId === id) throw new HttpError(400, 'Cannot sacrifice the creature itself');
+    const sac = all.find((x) => x.id === sacrificeId);
+    if (!sac) throw new HttpError(404, 'Companion to merge not found');
+    if (sac.speciesId !== c.speciesId) throw new HttpError(400, 'Choose a creature of the same species');
+    const team = all.filter((x) => x.location === 'team');
+    if (sac.location === 'team' && team.length <= 1) throw new HttpError(409, 'Keep at least one creature on your team');
+    await tx.delete(creatureInstances).where(eq(creatureInstances.id, sac.id));
+    if (sac.location === 'team') await compactTeam(tx, ownerId);
+  } else {
+    await removeItem(tx, ownerId, 'ember_core', 1, { kind: 'awaken', refType: 'creature', refId: c.id });
+  }
+  const next = c.awakening + 1;
+  const oldMax = creatureStats(c.speciesId, c.level, c.ivs, c.awakening).hp;
+  const newMax = creatureStats(c.speciesId, c.level, c.ivs, next).hp;
+  const hp = Math.min(newMax, Math.round((c.hp / oldMax) * newMax));
+  const [row] = await tx.update(creatureInstances).set({ awakening: next, hp, updatedAt: sql`now()` }).where(eq(creatureInstances.id, id)).returning();
+  return { awakening: next, creature: row, goldCost };
 }

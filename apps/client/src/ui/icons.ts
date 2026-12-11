@@ -18,6 +18,12 @@ const P: Record<string, string> = {
   social: '<circle cx="8.5" cy="7.5" r="3.3"/><path d="M2.5 20c0-4 2.7-6.8 6-6.8s6 2.8 6 6.8z"/><circle cx="16.5" cy="6.5" r="2.8" opacity=".85"/><path d="M13.5 12.7c.9-.5 1.9-.8 3-.8 3 0 5.2 2.5 5.2 6.1h-5.5c0-2-.9-3.9-2.7-5.3z" opacity=".85"/>',
   // a laurel cup
   awards: '<path d="M7 3h10v4.5a5 5 0 0 1-10 0z"/><path d="M7 4.5H3.5c0 3.2 1.5 5 4 5.3M17 4.5h3.5c0 3.2-1.5 5-4 5.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.8 12.3h2.4v4.2h-2.4z"/><path d="M7.5 17h9v4h-9z"/>',
+  // a folded map with a route
+  map: '<path d="M3 5.5l5.5-2 7 2 5.5-2v15l-5.5 2-7-2-5.5 2z"/><path fill="#1a0f08" d="M8.5 3.5v15l-1.2.4V3.9zM15.5 5.5v15l1.2-.4V5.1z" opacity=".5"/><path fill="none" stroke="#1a0f08" stroke-width="1.3" stroke-dasharray="2 1.6" d="M5.5 15c2-3 4-1 6-4s4-2 6.5-5"/>',
+  // a horn speaker with sound waves
+  sound: '<path d="M3 9h4l5-4.5v15L7 15H3z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  // the same speaker, crossed out
+  muted: '<path d="M3 9h4l5-4.5v15L7 15H3z"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>',
   // an arched doorway with an arrow
   logout: '<path d="M4 21V8a6 6 0 0 1 12 0v2h-2V8a4 4 0 0 0-8 0v13z"/><path d="M11 13h7.5l-2.2-2.2 1.4-1.4 4.6 4.6-4.6 4.6-1.4-1.4 2.2-2.2H11z"/>',
   gold: '<circle cx="12" cy="12" r="9" fill="#e8b84a"/><circle cx="12" cy="12" r="6.6" fill="#c38a22"/><path fill="#ffe7a0" d="M10.6 7.5h2.8v9h-2.8z"/>',

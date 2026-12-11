@@ -20,9 +20,9 @@ const lastStep = new Map<string, number>();
 /** Static view of one map for the client. */
 export function mapView(m: MapDef) {
   return {
-    id: m.id, name: m.name, width: m.width, height: m.height, tiles: m.tiles, spawn: m.spawn, solid: m.solid, theme: m.theme,
+    id: m.id, name: m.name, desc: m.desc ?? '', minLevel: m.minLevel ?? 1, width: m.width, height: m.height, tiles: m.tiles, spawn: m.spawn, solid: m.solid, theme: m.theme,
     npcs: m.npcs.map((n) => ({ id: n.id, char: n.char, name: n.name, role: n.role, bossId: n.bossId, dungeonId: n.dungeonId, ...(findChar(m, n.char) ?? { x: -1, y: -1 }) })),
-    zones: Object.fromEntries(Object.entries(m.zones).map(([k, z]) => [k, { name: z.name, minLevel: z.minLevel, maxLevel: z.maxLevel }])),
+    zones: Object.fromEntries(Object.entries(m.zones).map(([k, z]) => [k, { name: z.name, minLevel: z.minLevel, maxLevel: z.maxLevel, species: [...new Set(z.table.map(([id]) => id))] }])),
     areas: m.areas,
     warps: m.warps,
     waystone: m.waystone,
@@ -132,8 +132,10 @@ export async function interact(db: Db, characterId: string, x: number, y: number
     const t = tileAt(map, x, y);
     const npc = map.npcs.find((n) => n.char === t);
     if (t === 'S') return { lines: map.signs[`${x},${y}`] ?? ['The sign is too weathered to read.'] };
-    if (t === 'w') return { lines: [map.theme === 'coast' ? 'Waves roll in and out. Salt spray stings your eyes.' : 'The water is clear and cold. Something small darts away.'] };
-    if (t === 'B') return { lines: [map.theme === 'coast' ? 'A fisher\'s cottage. Nets hang drying by the door.' : 'A cosy cottage. Smells like fresh bread.'] };
+    if (t === 'w') return { lines: [map.theme === 'coast' ? 'Waves roll in and out. Salt spray stings your eyes.' : map.theme === 'sanctum' ? 'Starlight shimmers across the dark astral pool.' : 'The water is clear and cold. Something small darts away.'] };
+    if (t === 'm') return { lines: ['Heat shimmers above the magma fissure. Better not step too close.'] };
+    if (t === 'R') return { lines: ['Ancient carved stone, worn smooth by centuries of wind.'] };
+    if (t === 'B') return { lines: [map.theme === 'coast' ? 'A fisher\'s cottage. Nets hang drying by the door.' : map.theme === 'volcanic' ? 'A stout basalt outpost lodge.' : map.theme === 'sanctum' ? 'A quiet starlit sanctum hall.' : 'A cosy cottage. Smells like fresh bread.'] };
     if (t === 'P') return { lines: ['A tall palm sways in the sea breeze.'] };
     if (t === 'O' && map.waystone) return waystone(tx, c, map);
     if (!npc) return { lines: [] };
@@ -171,7 +173,7 @@ async function npcRole(tx: Tx, c: CharacterRow, npc: MapDef['npcs'][number], rem
   if (npc.role === 'smith') {
     return {
       npc: npc.name, open: 'forge', shopId: npc.shop,
-      lines: reminder?.length ? reminder : ['Smith Hale: Bring me shards, pearls and plumes from the creatures you beat, and I\'ll forge them into something useful.', 'Smith Hale: Forge Stones will hone your gear. The first few hits never fail.'],
+      lines: reminder?.length ? reminder : [`${npc.name}: Bring me shards, pearls and plumes from the creatures you beat, and I'll forge them into something useful.`, `${npc.name}: Forge Stones will hone your gear. The first few hits never fail.`],
     };
   }
   if (npc.role === 'evolution') {
@@ -183,8 +185,8 @@ async function npcRole(tx: Tx, c: CharacterRow, npc: MapDef['npcs'][number], rem
     return {
       npc: npc.name,
       lines: ready.length
-        ? [`Sage Rowan: I sense change in ${ready.map((r) => r.nickname || getSpecies(r.speciesId).name).join(' and ')}. Shall we begin?`]
-        : ['Sage Rowan: Creatures grow into new shapes when their bond and strength are ready.', 'Sage Rowan: Bring them to me once they reach the right level.'],
+        ? [`${npc.name}: I sense change in ${ready.map((r) => r.nickname || getSpecies(r.speciesId).name).join(' and ')}. Shall we evolve or awaken your companions?`]
+        : [`${npc.name}: Creatures evolve when they reach the right level, or awaken through Ember Cores and kindred bonds.`],
       open: 'evolution',
     };
   }
@@ -218,9 +220,22 @@ async function npcRole(tx: Tx, c: CharacterRow, npc: MapDef['npcs'][number], rem
   // bosses
   const boss = BOSSES[npc.bossId!];
   if (boss.requiresFlag && !c.flags[boss.requiresFlag]) {
-    return { npc: npc.name, lines: [boss.id === 'tidewyrm' ? 'Something huge shifts beneath the reef, then sinks out of sight. The harbor folk may know more.' : 'A wall of blinding light blocks the way. Perhaps the Warden knows how to pass.'] };
+    const lockedMsg: Record<string, string> = {
+      tidewyrm: 'Something huge shifts beneath the reef, then sinks out of sight. The harbor folk may know more.',
+      tempestral_boss: 'Fierce crosswinds push you back. Defeat Terraclast Alpha in the Cinder Crags first.',
+      umbraxis: 'Shadowy wards bar your way. Defeat Tempestral Sovereign on Stormspire Plateau first.',
+      eonwhale: 'The starlight ripples afar, waiting for one who has faced Umbraxis in the Twilight Ruins.',
+    };
+    return { npc: npc.name, lines: [lockedMsg[boss.id] ?? 'A wall of blinding light blocks the way. Perhaps the Warden knows how to pass.'] };
   }
-  if (BOSS_CORE[boss.id] && c.flags[`caught_${boss.id}`]) return { npc: npc.name, lines: [boss.id === 'tidewyrm' ? 'The tidepool lies still and clear.' : 'Only warm sunlight remains here now.'] };
+  if (BOSS_CORE[boss.id] && c.flags[`caught_${boss.id}`]) {
+    const doneMsg: Record<string, string> = {
+      tidewyrm: 'The tidepool lies still and clear.',
+      umbraxis: 'Quiet starlight pools over the ruined dais.',
+      eonwhale: 'Silver ripples shimmer gently across the astral water.',
+    };
+    return { npc: npc.name, lines: [doneMsg[boss.id] ?? 'Only warm sunlight remains here now.'] };
+  }
   const team = await teamOf(tx, c.id);
   if (!team.some((p) => p.hp > 0)) return { npc: npc.name, lines: ['Your team is too tired to fight. Rest at the spring first.'] };
   const b = await startBossBattle(tx, c, boss.id);

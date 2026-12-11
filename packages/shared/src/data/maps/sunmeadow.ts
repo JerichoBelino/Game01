@@ -1,29 +1,36 @@
 /**
- * Sunmeadow: the starting region.
- * Legend: T tree, . grass, , path, f flowers, g/h tall grass (encounters), G dark thicket grass (encounters),
- * w water, B cottage, H healing spring, S sign, O waystone, and NPC letters E (Evolution Master), N (Elder),
- * Q (Quartermaster), K (Smith Hale, forge), D (Mossy Hollow dungeon), W (Warden Ilex, boss), A (Aurelion, legendary boss).
+ * Sunmeadow: the starting region (expanded 48×24).
+ * Legend: T tree, . grass, , path, = bridge, f flowers, g/h tall grass (encounters), G dark thicket grass (encounters),
+ * w water, B cottage, H healing spring, S sign, O waystone, R stone ruins,
+ * NPCs: E (Sage Rowan), N (Elder Maple), Q (Quartermaster Bram), K (Smith Hale), D (Mossy Hollow), W (Warden Ilex), A (Aurelion).
  */
 import type { MapDef } from './types.js';
 
 const RAW = [
-  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
-  'T..f....BB....gggggg......TTGGGGGGGT',
-  'T.......BB....gggggg......TGGGGGGGGT',
-  'T..BB...,,...Kgggggg..S...GGGGGWGGGT',
-  'T..BB.,,,,,,,,,,,,,,,,,,,,GGGGGGGGGT',
-  'T.....,..N.....,......ww..TTGGGGGGGT',
-  'T..H..,........,.....wwww..TTGGGGGTT',
-  'T.....,..E..Q..,.....wwww...TGGAGGGT',
-  'T.Of..,........,......ww.....GGGGGGT',
-  'TTTT..,,,,,,,,,,,,,,,,,,,,,,,,GGGGGT',
-  'Tgggg.,..........,.........TTTTTTTTT',
-  'Tgggg.,..TD......,..hhhhhh.........T',
-  'Tgggg.S..TT......,..hhhhhh....ww...T',
-  'T.....,..........,..hhhhhh...wwww..T',
-  'T..gggg..........,..........wwww...T',
-  'T..gggg...f......,,,,,,,,,,,,,,,,,,,',
-  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
+  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 0
+  'T..f....BB.BB.....gggggg...TTGGGGGG.R..GGGGGGGGT', // 1
+  'T.......BB.BB.....gggggg...TGGGGGGG....GGGGGGGGT', // 2
+  'T..BB...,,...K....gggggg.S.GGGGGGGG..W.GGGGGGGGT', // 3
+  'T..BB.,,,,,,,,,,w=,,,,,,...GGGGGGGG,,,,GGGGGGGGT', // 4
+  'T.....,..N.....,w.gggggg...TTGGGGGG,...,,,,,,,,.', // 5 (47,5) -> cinder_crags
+  'T..H..,........,w..........TTGGGGGG,...R..GGGGGT', // 6
+  'T.....,..E..Q..,ww...f......TGGGGGG,..A...GGGGGT', // 7
+  'T.Of..,........,.ww........TTGGGGGG.......GGGGGT', // 8
+  'TTTT..,,,,,,,,,,..ww.,,,,,,,,,,,,,,,,,,R..GGGGGT', // 9
+  'Tgggg.,........,.,ww.,.....T........TTTTTTTTTTTT', // 10
+  'Tgggg.,........,.,ww.,.....T..hhhhhh...........T', // 11
+  'Tgggg.S........,..ww.,.....T..hhhhhh.....f.....T', // 12
+  'T.....,........,..ww.,........hhhhhh....www....T', // 13
+  'T..gggg..TD,,,,=,,ww.,........hhhhhh...wwwww...T', // 14 (D=10,14; 11..14 open)
+  'T..gggg..TT....,..ww.,.................wwwww...T', // 15
+  'T..gggg........,..ww.,..hhhhh...........www....T', // 16
+  'T.....f........,..ww.,..hhhhh.....f............T', // 17
+  'T..ggggg.......,.www.,..hhhhh..................T', // 18
+  'T..ggggg....f..,.....,.........hhhhh...........T', // 19
+  'T..............,,,,,,,.........hhhhh....S......T', // 20
+  'T....BB............,,,,,,,,,,,,,,,,,,,,,,,,,,,,.', // 21 (47,21) -> saltwind
+  'T....BB......f...........f..........hhhh.......T', // 22
+  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 23
 ];
 const W = Math.max(...RAW.map((r) => r.length));
 const tiles = RAW.map((r) => r.padEnd(W, 'T'));
@@ -31,15 +38,17 @@ const tiles = RAW.map((r) => r.padEnd(W, 'T'));
 export const SUNMEADOW: MapDef = {
   id: 'sunmeadow',
   name: 'Sunmeadow',
+  desc: 'Rolling green meadows, a quiet tamer village, and the shadowed Dusk Thicket.',
+  minLevel: 1,
   tiles,
   width: W,
   height: tiles.length,
   spawn: { x: 4, y: 7 },
-  solid: 'TwBSENQWAOKD',
+  solid: 'TwBSENQWAOKDR',
   zones: {
     g: { id: 'meadow_west', name: 'West Meadow', minLevel: 2, maxLevel: 5, rate: 0.12, maxGroup: 1,
       table: [['mossbun', 4], ['emberat', 3], ['puddlop', 3], ['pebbun', 3], ['gustling', 3], ['zapkin', 2]] },
-    h: { id: 'meadow_east', name: 'East Meadow', minLevel: 4, maxLevel: 8, rate: 0.13, maxGroup: 2,
+    h: { id: 'meadow_east', name: 'East Meadow', minLevel: 5, maxLevel: 9, rate: 0.13, maxGroup: 2,
       table: [['zapkin', 3], ['puffnip', 3], ['gritmole', 3], ['kilnback', 2], ['shellnook', 2], ['cindrel', 1], ['brookit', 1], ['sproutle', 1], ['glimmit', 1]] },
     G: { id: 'thicket', name: 'Dusk Thicket', minLevel: 8, maxLevel: 13, rate: 0.14, maxGroup: 3,
       table: [['mothwisp', 3], ['fernfawn', 3], ['shadepup', 3], ['gloomcap', 3], ['gritmole', 2], ['sparkeel', 1], ['halofox', 1]] },
@@ -54,17 +63,21 @@ export const SUNMEADOW: MapDef = {
     { id: 'aurelion', char: 'A', name: 'Aurelion', role: 'boss', bossId: 'aurelion' },
   ],
   signs: {
-    '22,3': ['North meadow. The grass rustles with wild creatures.', 'East: the Dusk Thicket. Warden Ilex keeps watch there.', 'South-east: the coast road to Saltwind (Lv 10+).'],
+    '25,3': ['North meadow. The grass rustles with wild creatures.', 'East: the Dusk Thicket (Warden Ilex & Mountain Pass Lv 18+).', 'South-east: the coast road to Saltwind (Lv 10+).'],
     '6,12': ['Tamer tip: weaken a creature and put it to sleep or stun it before throwing a seal.', 'Rarer creatures are much harder to bind.'],
+    '40,20': ['Saltwind Coast lies just ahead through the southern gate (Lv 10+ recommended).'],
   },
   areas: [
-    { name: 'Dusk Thicket', x0: 26, y0: 1, x1: 35, y1: 9 },
-    { name: 'Sunmeadow Village', x0: 1, y0: 1, x1: 13, y1: 9 },
-    { name: 'East Meadow', x0: 17, y0: 10, x1: 35, y1: 15 },
-    { name: 'West Meadow', x0: 0, y0: 10, x1: 16, y1: 15 },
-    { name: 'North Meadow', x0: 13, y0: 1, x1: 25, y1: 9 },
+    { name: 'Dusk Thicket', x0: 27, y0: 1, x1: 47, y1: 10 },
+    { name: 'Sunmeadow Village', x0: 1, y0: 1, x1: 15, y1: 10 },
+    { name: 'East Meadow', x0: 18, y0: 11, x1: 47, y1: 23 },
+    { name: 'West Meadow', x0: 0, y0: 11, x1: 17, y1: 23 },
+    { name: 'North Meadow', x0: 16, y0: 1, x1: 26, y1: 10 },
   ],
-  warps: { '35,15': { map: 'saltwind', x: 1, y: 6, facing: 'right', minLevel: 10 } },
+  warps: {
+    '47,21': { map: 'saltwind', x: 1, y: 10, facing: 'right', minLevel: 10, label: 'Saltwind Coast' },
+    '47,5': { map: 'cinder_crags', x: 1, y: 12, facing: 'right', minLevel: 18, label: 'Cinder Crags' },
+  },
   waystone: { x: 2, y: 8, name: 'Sunmeadow Village' },
   theme: 'meadow',
 };

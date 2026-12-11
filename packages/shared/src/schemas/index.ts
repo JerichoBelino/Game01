@@ -39,6 +39,7 @@ export const battleActionsSchema = z.object({ turn: z.number().int().min(1), act
 
 export const moveCreatureSchema = z.object({ location: z.enum(['team', 'den']), slot: z.number().int().min(0).max(5).optional() });
 export const renameCreatureSchema = z.object({ nickname: z.string().trim().max(16).regex(/^[A-Za-z0-9 _-]*$/) });
+export const awakenCreatureSchema = z.object({ sacrificeId: z.string().uuid().optional() });
 export const useItemSchema = z.object({ itemId: z.string().max(64), creatureId: z.string().uuid().optional() });
 
 // ---------------------------------------------------------- economy

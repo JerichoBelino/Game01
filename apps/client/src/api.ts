@@ -39,7 +39,7 @@ type FormationResult = { message: string; formation: FormationView; character: C
 export interface CreatureView {
   id: string; speciesId: string; name: string; nickname: string | null; level: number; xp: number; xpToNext: number; maxLevel: number;
   hp: number; stats: { hp: number; atk: number; def: number; spd: number }; skills: string[];
-  location: 'team' | 'den'; teamSlot: number | null; canEvolveTo: string | null; caughtAt: string | null;
+  location: 'team' | 'den'; teamSlot: number | null; canEvolveTo: string | null; caughtAt: string | null; awakening?: number;
 }
 export interface CharacterView {
   id: string; name: string; classId: 'vanguard' | 'mystic' | 'striker' | 'beastcaller'; className: string; level: number; xp: number; xpToNext: number;
@@ -94,6 +94,8 @@ export const api = {
   useItem: (itemId: string, creatureId?: string) => call<{ message: string; character: CharacterView }>('POST', '/items/use', { itemId, creatureId }),
   moveCreature: (id: string, location: 'team' | 'den', slot?: number) => call<{ character: CharacterView }>('POST', `/creatures/${id}/move`, { location, slot }),
   rename: (id: string, nickname: string) => call<{ character: CharacterView }>('POST', `/creatures/${id}/rename`, { nickname }),
+  awaken: (id: string, sacrificeId?: string) => call<{ awakening: number; message: string; character: CharacterView }>('POST', `/creatures/${id}/awaken`, sacrificeId ? { sacrificeId } : {}),
+  release: (id: string) => call<{ message: string; character: CharacterView }>('POST', `/creatures/${id}/release`, {}),
   evolve: (id: string) => call<{ from: string; to: string; character: CharacterView }>('POST', `/creatures/${id}/evolve`),
   step: (dir: Dir) => call<StepResult>('POST', '/world/step', { dir }),
   interact: (x: number, y: number) => call<InteractResult>('POST', '/world/interact', { x, y }),
@@ -146,10 +148,11 @@ export interface SocialView {
 export interface SocialResult { message?: string; social: SocialView; character: CharacterView }
 
 export interface MapView {
-  id: string; name: string; width: number; height: number; tiles: string[]; spawn: { x: number; y: number }; solid: string; theme: 'meadow' | 'coast';
-  warps: Record<string, { map: string; x: number; y: number; minLevel?: number }>; waystone?: { x: number; y: number; name: string };
+  id: string; name: string; width: number; height: number; tiles: string[]; spawn: { x: number; y: number }; solid: string; theme: 'meadow' | 'coast' | 'highland' | 'volcanic' | 'sanctum';
+  desc?: string; minLevel?: number;
+  warps: Record<string, { map: string; x: number; y: number; minLevel?: number; label?: string }>; waystone?: { x: number; y: number; name: string };
   npcs: { id: string; char: string; name: string; role: string; bossId?: string; dungeonId?: string; x: number; y: number }[];
-  zones: Record<string, { name: string; minLevel: number; maxLevel: number }>;
+  zones: Record<string, { name: string; minLevel: number; maxLevel: number; species?: string[] }>;
   areas: { name: string; x0: number; y0: number; x1: number; y1: number }[];
 }
 export interface GameData {

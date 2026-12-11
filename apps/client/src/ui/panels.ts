@@ -12,10 +12,11 @@ import { summonPanel } from './market';
 import { socialPanel } from './social';
 import { awardsPanel } from './live';
 import { formationPanel, resetFormation } from './formation';
+import { atlasPanel } from './atlas';
 import { net } from '../net';
 
-export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex' | 'quests' | 'summon' | 'social' | 'awards' | 'formation';
-const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex', quests: 'Quests', summon: 'Summon Altar', social: 'Social', awards: 'Achievements', formation: 'Formation' };
+export type DrawerKind = 'character' | 'pets' | 'bag' | 'dex' | 'quests' | 'summon' | 'social' | 'awards' | 'formation' | 'map';
+const TITLES: Record<DrawerKind, string> = { character: 'Character', pets: 'Creatures', bag: 'Bag', dex: 'Bondex', quests: 'Quests', summon: 'Summon Altar', social: 'Social', awards: 'Achievements', formation: 'Formation', map: 'World Map' };
 
 let stageEl: HTMLElement;
 let drawerEl: HTMLElement | null = null;
@@ -71,6 +72,7 @@ function renderDrawer() {
   if (current === 'awards') body.append(...awardsPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'formation') body.append(...formationPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'social') body.append(...socialPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
+  if (current === 'map') body.append(...atlasPanel(c));
   if (current === 'summon') body.append(...summonPanel(c, () => undefined).filter((n): n is NonNullable<typeof n> => !!n));
   const el = h('aside', { class: `drawer frame${current === 'formation' ? ' wide' : ''}`, 'aria-label': TITLES[current] },
     h('header', {}, h('h2', {}, TITLES[current]), h('button', { class: 'x', 'aria-label': 'Close', onclick: closeDrawer }, '✕')),
@@ -205,7 +207,7 @@ function petDetail(p: CreatureView) {
     h('button', { class: 'btn small ghost', style: 'justify-self:start', onclick: () => { petFocus = null; renderDrawer(); } }, '← All creatures'),
     h('div', { class: 'pet-hero' }, svg(creatureSvg(p.speciesId)),
       h('div', { style: 'display:grid;gap:6px' },
-        h('h3', { style: 'font-size:22px' }, p.name),
+        h('h3', { style: 'font-size:22px' }, p.name, p.awakening ? h('span', { style: 'color:var(--gold2);margin-left:6px' }, `+${p.awakening}`) : ''),
         h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, chip(el.name, el.color), chip(rar.name, rar.color), h('span', { class: 'muted num' }, `Lv ${p.level}/${p.maxLevel}`)),
         h('small', { class: 'muted num' }, `HP ${p.hp}/${p.stats.hp}`), bar('hp', p.hp, p.stats.hp),
         h('small', { class: 'muted num' }, `XP ${p.xp}/${p.xpToNext}`), bar('xp', p.xp, p.xpToNext))),
@@ -224,7 +226,29 @@ function petDetail(p: CreatureView) {
     h('section', { class: 'sect' }, h('h3', {}, 'Nickname'),
       h('form', { style: 'display:flex;gap:8px', onsubmit: (e: Event) => { e.preventDefault(); run(api.rename(p.id, nick.value.trim()), 'Name saved'); } },
         nick, h('button', { class: 'btn small', type: 'submit' }, 'Save'))),
+    awakenSection(p),
+    h('section', { class: 'sect' }, h('h3', {}, 'Release'),
+      h('p', { class: 'muted', style: 'margin:0 0 6px' }, `Send ${p.name} back to the wild for ${20 + p.level * 5} gold. This cannot be undone.`),
+      h('button', { class: 'btn small ghost', onclick: () => modal(`Release ${p.name}?`, [h('p', {}, `${p.name} will leave for good. You get ${20 + p.level * 5} gold.`)],
+        [['Keep', 'ghost', closeModal], ['Release', 'primary', async () => { closeModal(); petFocus = null; await run(api.release(p.id)); }]]) }, 'Release…')),
   ];
+}
+
+/** Awakening: +5% to every stat per rank, up to +5. Costs gold plus an Ember Core or a duplicate of the same species. */
+function awakenSection(p: CreatureView) {
+  const c = store.char!;
+  const rank = p.awakening ?? 0;
+  if (rank >= 5) return h('section', { class: 'sect' }, h('h3', {}, 'Awakening'), h('p', { class: 'muted', style: 'margin:0' }, `${p.name} is fully awakened (+5).`));
+  const cost = 250 * (rank + 1);
+  const cores = c.inventory.filter((r) => r.itemId === 'ember_core').reduce((n, r) => n + r.qty, 0);
+  const dupes = [...c.team, ...c.den].filter((x) => x.id !== p.id && x.speciesId === p.speciesId);
+  const go = (sac?: string) => run(api.awaken(p.id, sac));
+  return h('section', { class: 'sect' }, h('h3', {}, `Awakening (+${rank}/5)`),
+    h('p', { class: 'muted', style: 'margin:0 0 6px' }, `Next rank: +5% to every stat for ${cost} gold, plus an Ember Core (you have ${cores}) or a second ${SPECIES[p.speciesId].name}. Done at Sage Rowan or an Evolution Shrine.`),
+    h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
+      h('button', { class: 'btn small', disabled: !cores, onclick: () => go() }, 'Awaken with Ember Core'),
+      ...dupes.slice(0, 3).map((d) => h('button', { class: 'btn small ghost', onclick: () => modal('Merge to awaken?', [h('p', {}, `${d.name} (Lv ${d.level}) will be merged into ${p.name} and leave your roster.`)],
+        [['Cancel', 'ghost', closeModal], ['Merge', 'primary', async () => { closeModal(); await go(d.id); }]]) }, `Merge ${d.name} Lv ${d.level}`))));
 }
 
 // ------------------------------------------------------------------ bag

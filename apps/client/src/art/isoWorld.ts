@@ -7,7 +7,7 @@ const PAD = 40;
 const CLIFF = 44;
 
 type G = CanvasRenderingContext2D;
-interface MapLike { width: number; height: number; tiles: string[] }
+interface MapLike { width: number; height: number; tiles: string[]; theme?: string }
 
 export interface IsoWorld {
   ground: HTMLCanvasElement;
@@ -25,11 +25,33 @@ export interface IsoWorld {
 let sd = 3;
 const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
 
-const GROUND_OF: Record<string, string> = { T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', K: '.', D: '.', W: 'G', A: 'G', O: '.', C: '.', F: '.', P: 'd', Y: 'p' };
-const TUFTS: Record<string, [string, string, number, string]> = { g: ['#2f5a1a', '#5f9036', 18, '#a8d060'], h: ['#34561a', '#7a9c40', 20, '#d0c870'], G: ['#12281a', '#2a5232', 19, '#4f8a5a'], k: ['#6a6a32', '#a8a060', 17, '#e0d8a0'] };
+const GROUND_OF: Record<string, string> = {
+  T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', K: '.', D: '.', O: '.', R: '.',
+  W: 'G', A: 'G', C: '.', F: '.', P: 'd', Y: 'p',
+  V: '.', M: '.', X: 'v', I: '.', L: '.', Z: 'c', J: '.', U: 'u', e: 'a',
+};
+const TUFTS: Record<string, [string, string, number, string]> = {
+  g: ['#2f5a1a', '#5f9036', 18, '#a8d060'],
+  h: ['#34561a', '#7a9c40', 20, '#d0c870'],
+  G: ['#12281a', '#2a5232', 19, '#4f8a5a'],
+  k: ['#6a6a32', '#a8a060', 17, '#e0d8a0'],
+  r: ['#4a4236', '#7c725a', 15, '#b8ae90'],
+  v: ['#3a1812', '#6a2e1a', 16, '#ff8a3a'],
+  z: ['#2f4a56', '#5a8290', 17, '#b8e4ff'],
+  c: ['#5a7a74', '#94b8b0', 17, '#e2fff8'],
+  u: ['#26183a', '#52387a', 18, '#cfa8ff'],
+};
+const CLIFF_PAL: Record<string, [string, string, string]> = {
+  meadow: ['#4a3622', '#33251a', '#3d6424'],
+  coast: ['#7a6a4a', '#52442c', '#9a8a5a'],
+  volcanic: ['#342824', '#1a1210', '#4a3228'],
+  highland: ['#545e66', '#343c44', '#567062'],
+  sanctum: ['#282040', '#120c24', '#463872'],
+};
 
 export function buildIsoWorld(m: MapLike): IsoWorld {
   const W = m.width, H = m.height;
+  const theme = m.theme ?? 'meadow';
   const ox = PAD + (H * TW) / 2;
   const oy = PAD;
   const width = ((W + H) * TW) / 2 + PAD * 2;
@@ -45,18 +67,19 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
   sd = 3;
 
   // cliffs under the two front edges, so the map reads as a raised island
+  const [cliffA, cliffB, lip] = CLIFF_PAL[theme] ?? CLIFF_PAL.meadow;
   for (let x = 0; x < W; x++) {
     const t = top(x, H - 1);
     const l = { x: t.x - TW / 2, y: t.y + TH / 2 }, b = { x: t.x, y: t.y + TH };
-    quad(g, l, b, CLIFF, '#4a3622', '#33251a');
+    quad(g, l, b, CLIFF, cliffA, cliffB, lip);
   }
   for (let y = 0; y < H; y++) {
     const t = top(W - 1, y);
     const b = { x: t.x, y: t.y + TH }, r = { x: t.x + TW / 2, y: t.y + TH / 2 };
-    quad(g, b, r, CLIFF, '#5e4630', '#46331f');
+    quad(g, b, r, CLIFF, cliffA, cliffB, lip);
   }
 
-  const isWater = (x: number, y: number) => { const k = m.tiles[y]?.[x]; return k === 'w' || k === 'p' || k === 'Y'; };
+  const isWater = (x: number, y: number) => { const k = m.tiles[y]?.[x]; return k === 'w' || k === 'p' || k === 'Y' || k === 'a' || k === 'e'; };
   /** The land a shore blends into: the commonest non-water ground within two tiles. */
   const landNear = (x: number, y: number) => {
     const n: Record<string, number> = {};
@@ -64,7 +87,7 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
       const k = m.tiles[y + dy]?.[x + dx];
       if (!k || isWater(x + dx, y + dy)) continue;
       const kind = GROUND_OF[k] ?? (TILE_PAINTERS[k] ? k : '.');
-      if (['.', 'd', 'k', 'g', 'h', 'G', ','].includes(kind)) n[kind] = (n[kind] ?? 0) + 1;
+      if (['.', 'd', 'k', 'g', 'h', 'G', ',', 'r', 'v', 'z', 'c', 'u'].includes(kind)) n[kind] = (n[kind] ?? 0) + 1;
     }
     return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '.';
   };
@@ -74,7 +97,8 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
     for (let x = 0; x < W; x++) {
       const ch = m.tiles[y][x];
       let kind = GROUND_OF[ch] ?? (TILE_PAINTERS[ch] ? ch : '.');
-      if (kind === 'w' || kind === 'p') kind = landNear(x, y);
+      if (kind === 'w' || kind === 'p' || kind === 'a') kind = landNear(x, y);
+      if (kind === '.' && TILE_PAINTERS[`.${theme}`]) kind = `.${theme}`;
       const t = top(x, y);
       g.save();
       g.beginPath();
@@ -83,7 +107,7 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
       g.clip();
       g.setTransform(TW / 2 / S, TH / 2 / S, -TW / 2 / S, TH / 2 / S, t.x, t.y);
       g.scale(1.03, 1.03);
-      TILE_PAINTERS[kind](g, S);
+      (TILE_PAINTERS[kind] ?? TILE_PAINTERS['.'])(g, S);
       g.restore();
     }
   }
@@ -212,8 +236,8 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
   return { ground: cv, ox, oy, width, height, center, houses, water };
 }
 
-function quad(g: G, a: { x: number; y: number }, b: { x: number; y: number }, d: number, c1: string, c2: string) {
-  // earthen cliff face: gradient, rock strata, then a grassy lip with blades hanging over
+function quad(g: G, a: { x: number; y: number }, b: { x: number; y: number }, d: number, c1: string, c2: string, lip = '#3d6424') {
+  // earthen cliff face: gradient, rock strata, then a biome-tinted lip
   const gr = g.createLinearGradient(0, Math.min(a.y, b.y), 0, Math.max(a.y, b.y) + d);
   gr.addColorStop(0, c1); gr.addColorStop(1, '#140d08');
   g.fillStyle = gr;
@@ -224,12 +248,12 @@ function quad(g: G, a: { x: number; y: number }, b: { x: number; y: number }, d:
     const k = rnd(), x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k + d * (0.3 + rnd() * 0.5);
     g.fillStyle = 'rgba(120,100,80,.35)'; g.beginPath(); g.ellipse(x, y, 4 + rnd() * 4, 2 + rnd() * 2, 0, 0, 7); g.fill();
   }
-  g.fillStyle = '#3d6424';
+  g.fillStyle = lip;
   g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(b.x, b.y + 4); g.lineTo(a.x, a.y + 4); g.closePath(); g.fill();
   g.lineCap = 'round';
   for (let i = 0; i < 14; i++) {
     const k = rnd(), x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k + 3;
-    g.strokeStyle = ['#4f7a2c', '#3a6020', '#6a9438'][i % 3]; g.lineWidth = 1.3;
+    g.strokeStyle = lip; g.lineWidth = 1.3;
     g.beginPath(); g.moveTo(x, y - 2); g.lineTo(x + (rnd() - 0.5) * 4, y + 4 + rnd() * 6); g.stroke();
   }
 }
@@ -655,5 +679,80 @@ export function waystoneProp(): Prop {
   }
   // moss creeping up the base
   for (const [x, y, r2] of [[-12, -12, 4], [10, -11, 3.5], [-6, -16, 3]]) { ell(g, ax + x, ay + y, r2, r2 * 0.55, '#3f6a24'); ell(g, ax + x - 0.8, ay + y - 0.8, r2 * 0.6, r2 * 0.3, '#6a9438'); }
+  return { canvas: cv, ax, ay };
+}
+
+/** Highland pine tree (cool blue-green needles) or volcanic ember-charred tree. */
+export function biomeTreeProp(theme: string, variant: number): Prop {
+  if (theme === 'sanctum') return crystalProp(variant);
+  const w = 92, h = 132, ax = 46, ay = 120;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  const sh = g.createRadialGradient(ax + 4, ay, 0, ax + 4, ay, 30);
+  sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = sh; g.beginPath(); g.ellipse(ax + 4, ay, 30, 10, 0, 0, 7); g.fill();
+  g.fillStyle = theme === 'volcanic' ? '#2c1e1a' : '#563c24';
+  g.fillRect(ax - 5, ay - 36, 10, 36);
+  const tiers = theme === 'volcanic'
+    ? [['#38201c', '#582e20', '#964222'], ['#2a1816', '#4a241c', '#d86628']][variant % 2]
+    : [['#204440', '#34685e', '#5ca092'], ['#284c44', '#3d7062', '#70b4a4']][variant % 2];
+  for (let t = 0; t < 3; t++) {
+    const bw = 34 - t * 6, topY = ay - 56 - t * 22, botY = ay - 22 - t * 20;
+    const gr = g.createLinearGradient(ax - bw, topY, ax + bw, botY);
+    gr.addColorStop(0, tiers[2]); gr.addColorStop(0.55, tiers[1]); gr.addColorStop(1, tiers[0]);
+    g.fillStyle = gr;
+    g.beginPath(); g.moveTo(ax, topY); g.lineTo(ax + bw, botY); g.quadraticCurveTo(ax, botY + 6, ax - bw, botY); g.closePath(); g.fill();
+  }
+  return { canvas: cv, ax, ay };
+}
+
+/** Glowing starlight crystal spire for Astral Sanctum. */
+export function crystalProp(variant: number): Prop {
+  const w = 80, h = 124, ax = 40, ay = 112;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  const [c1, c2, glow] = variant % 2 ? ['#b088ff', '#48288a', '170,120,255'] : ['#7ce0ff', '#1e4e8c', '120,220,255'];
+  const halo = g.createRadialGradient(ax, ay - 38, 2, ax, ay - 38, 36);
+  halo.addColorStop(0, `rgba(${glow},.45)`); halo.addColorStop(1, `rgba(${glow},0)`);
+  g.fillStyle = halo; g.fillRect(0, 0, w, h);
+  ell(g, ax, ay, 24, 9, 'rgba(0,0,0,.4)');
+  const spike = (ox: number, sw: number, sh: number) => {
+    const gr = g.createLinearGradient(ax + ox - sw, ay - sh, ax + ox + sw, ay);
+    gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.3, c1); gr.addColorStop(1, c2);
+    g.fillStyle = gr;
+    g.beginPath(); g.moveTo(ax + ox, ay - sh); g.lineTo(ax + ox + sw, ay - 12); g.lineTo(ax + ox, ay); g.lineTo(ax + ox - sw, ay - 12); g.closePath(); g.fill();
+  };
+  spike(-11, 8, 56); spike(12, 7, 48); spike(0, 12, 86);
+  return { canvas: cv, ax, ay };
+}
+
+/** Weathered ancient stone pillar for 'R' ruin tiles. */
+export function ruinPillarProp(theme: string): Prop {
+  const w = 72, h = 104, ax = 36, ay = 94;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  const [s1, s2, rune] = theme === 'sanctum' ? ['#6c6096', '#383058', '#c8b4ff']
+    : theme === 'volcanic' ? ['#5a4c48', '#2e2422', '#ff8a3a'] : ['#9a9688', '#545048', '#8ad8a0'];
+  ell(g, ax + 2, ay, 22, 8, 'rgba(0,0,0,.4)');
+  g.fillStyle = s2; g.fillRect(ax - 12, ay - 62, 24, 62);
+  g.fillStyle = s1; g.fillRect(ax - 12, ay - 62, 13, 62);
+  g.fillStyle = s1; g.fillRect(ax - 15, ay - 66, 30, 7);
+  g.fillStyle = s2; g.fillRect(ax - 14, ay - 8, 28, 8);
+  g.fillStyle = rune; g.fillRect(ax - 2, ay - 46, 4, 20);
+  return { canvas: cv, ax, ay };
+}
+
+/** Road signpost / gate marker placed beside regional warps. */
+export function warpMarkerProp(locked: boolean): Prop {
+  const w = 64, h = 64, ax = 32, ay = 52;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  const col = locked ? '240,120,90' : '120,235,255';
+  const gr = g.createRadialGradient(ax, ay - 14, 2, ax, ay - 14, 24);
+  gr.addColorStop(0, `rgba(${col},.65)`); gr.addColorStop(1, `rgba(${col},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.fillStyle = locked ? '#7a4a3a' : '#7ae8ff';
+  g.beginPath(); g.moveTo(ax, ay - 30); g.lineTo(ax + 10, ay - 16); g.lineTo(ax, ay - 4); g.lineTo(ax - 10, ay - 16); g.closePath(); g.fill();
+  g.strokeStyle = '#1c120b'; g.lineWidth = 1.5; g.stroke();
   return { canvas: cv, ax, ay };
 }

@@ -44,7 +44,7 @@ describe('data integrity', () => {
     for (const el of ELEMENTS) expect(Object.values(SPECIES).some((s) => s.element === el), el).toBe(true);
   });
   it('encounter tables only use catchable species', () => {
-    for (const z of Object.values(SUNMEADOW.zones)) for (const [id] of z.table) expect(getSpecies(id).catchable).toBe(true);
+    for (const m of Object.values(MAPS)) for (const z of Object.values(m.zones)) for (const [id] of z.table) expect(getSpecies(id).catchable, `${m.id}:${id}`).toBe(true);
   });
 });
 

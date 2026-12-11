@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ELEMENT_INFO, ITEMS, SKILLS, SPECIES, STATUS_INFO, type Action, type BattleEvent, type Fighter, type Skill } from '@wildbond/shared';
+import { ELEMENT_INFO, ITEMS, SKILLS, SPECIES, STATUS_INFO, captureChance, elementMultiplier, isDisabled, type Action, type BattleEvent, type Fighter, type Skill } from '@wildbond/shared';
 import { api, ApiError, type BattleView, type Outcome } from '../api';
 import { clear, h, toast } from '../dom';
 import { store } from '../store';
@@ -11,6 +11,7 @@ import { leaveDungeon, nextStage } from '../ui/live';
 import { loadBackdrop, paintArena, GRID_D, makeIso, type ArenaTheme, type Iso } from './arena';
 import { auraFx, ensureFxTextures, healFx, impactFx, puffFx } from './fx';
 import { installFx, ShockFX } from './shaders';
+import { sfx } from '../audio/sfx';
 
 interface View {
   f: Fighter;
@@ -168,8 +169,9 @@ export class BattleScene extends Phaser.Scene {
 
   private theme(b: BattleView = this.b): ArenaTheme {
     const thicket = (b.kind === 'boss' && b.bossId !== 'tidewyrm') || store.char?.area === 'Dusk Thicket';
-    const coast = store.data.maps[store.char?.mapId ?? '']?.theme === 'coast';
-    return thicket ? 'thicket' : coast ? 'coast' : 'meadow';
+    const mapTheme = store.data.maps[store.char?.mapId ?? '']?.theme ?? 'meadow';
+    if (thicket && (mapTheme === 'meadow' || mapTheme === 'coast')) return 'thicket';
+    return mapTheme;
   }
 
   private drawBg() {
@@ -186,7 +188,10 @@ export class BattleScene extends Phaser.Scene {
     for (const m of this.motes) { this.tweens.killTweensOf(m); m.destroy(); }
     this.motes = [];
     const theme = this.theme();
-    const [color, glow, n] = theme === 'coast' ? [0xe8f8ff, 0.5, 26] : theme === 'thicket' ? [0xd8ff8a, 0.95, 22] : [0xfff2b0, 0.7, 30];
+    const [color, glow, n] = ({
+      coast: [0xe8f8ff, 0.5, 26], thicket: [0xd8ff8a, 0.95, 22], volcanic: [0xff8a3a, 0.95, 30],
+      highland: [0xb8f0ff, 0.8, 24], sanctum: [0xd8c4ff, 0.95, 32], meadow: [0xfff2b0, 0.7, 30],
+    } as Record<ArenaTheme, [number, number, number]>)[theme];
     const H = this.fieldH;
     for (let i = 0; i < n; i++) {
       const x = Math.random() * W, y = 40 + Math.random() * (H - 40);
@@ -295,10 +300,13 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: fx, outerStrength: 5, duration: 160, yoyo: true, hold: 120, ease: 'Sine.easeOut', onComplete: () => v.sprite.preFX?.remove(fx) });
   }
 
-  private wait(ms: number) { return new Promise<void>((r) => setTimeout(r, ms)); }
+  /** Battle speed (1× or 2×, remembered on this device) shortens every pause and awaited animation. */
+  private wait(ms: number) { return new Promise<void>((r) => setTimeout(r, ms / battleSpeed())); }
   /** Await a tween, but never longer than its duration plus a margin. */
   private tween(cfg: Phaser.Types.Tweens.TweenBuilderConfig, ms: number) {
-    return Promise.race([new Promise<void>((r) => this.tweens.add({ ...cfg, onComplete: () => r() })), this.wait(ms + 150)]);
+    const sp = battleSpeed();
+    const c = typeof cfg.duration === 'number' ? { ...cfg, duration: cfg.duration / sp } : cfg;
+    return Promise.race([new Promise<void>((r) => this.tweens.add({ ...c, onComplete: () => r() })), this.wait(ms + 150)]);
   }
 
   /** Plays the server's events one by one, then snaps to the new state. */
@@ -335,6 +343,7 @@ export class BattleScene extends Phaser.Scene {
             setTimeout(() => v.sprite.active && v.sprite.setTintFill(0xffffff), 50);
             setTimeout(() => v.sprite.active && v.sprite.clearTint(), 110);
             this.tweens.add({ targets: v.sprite, x: { from: v.f.side === 'enemy' ? 14 : -14, to: 0 }, duration: 220, ease: 'Back.easeOut' });
+            sfx.hit(!!e.crit);
             const hx = v.box.x, hy = v.box.y - v.size * 0.4;
             this.feel(e.crit ? 'large' : e.amount >= v.f.maxHp * 0.3 || e.mult >= 1.4 ? 'medium' : 'small', hx, hy);
           }
@@ -346,7 +355,7 @@ export class BattleScene extends Phaser.Scene {
         }
         case 'heal': {
           const v = this.views.get(e.target);
-          if (v) { v.f.hp = e.hp; this.paint(v); healFx(this, v.box.x, v.box.y, v.size); }
+          if (v) { v.f.hp = e.hp; this.paint(v); healFx(this, v.box.x, v.box.y, v.size); sfx.heal(); }
           this.float(e.target, `+${e.amount}`, '#6fd18a');
           this.ui.log(`${this.names.get(e.target)} recovered ${e.amount} HP.`);
           await this.wait(220);
@@ -443,9 +452,11 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: v.sprite, scale: v.sprite.scale * 0.2, alpha: 0, duration: 260 });
     await this.wait(300);
     for (let i = 0; i < e.shakes; i++) {
+      sfx.sealShake();
       await this.tween({ targets: seal, angle: { from: -25, to: 25 }, duration: 180, yoyo: true }, 360);
       await this.wait(160);
     }
+    sfx.capture(e.success);
     if (e.success) {
       seal.setFillStyle(0xf5d98c);
       this.float(e.target, 'Bonded!', '#f5d98c', true);
@@ -494,6 +505,7 @@ export class BattleScene extends Phaser.Scene {
     this.ui.hide();
     const status = outcome?.status ?? this.b.status;
     const title = { won: 'Victory!', captured: 'Bonded!', lost: 'Defeated…', fled: 'Escaped', active: '' }[status];
+    if (status === 'won' || status === 'captured') sfx.fanfare();
     const r = outcome?.rewards;
     const list = h('ul', { class: 'reward-list' });
     if (r) {
@@ -528,6 +540,15 @@ export class BattleScene extends Phaser.Scene {
 
 // ======================================================================= command bar (HTML)
 interface Pending { kind: Action['kind']; skillId?: string; itemId?: string; need: 'enemy' | 'creature' | 'ally' | 'bench' | null }
+
+const SPEED_KEY = 'wb_battle_speed';
+export const battleSpeed = () => (localStorage.getItem(SPEED_KEY) === '2' ? 2 : 1);
+
+/** '▲ Strong' / '▼ Weak' for a skill element against a target, or '' when neutral. */
+function matchup(element: string, target: Fighter) {
+  const m = elementMultiplier(element as Parameters<typeof elementMultiplier>[0], target.element as Parameters<typeof elementMultiplier>[1]);
+  return m > 1 ? ' · ▲ Strong' : m < 1 ? ' · ▼ Weak' : '';
+}
 
 class CommandBar {
   private el: HTMLElement;
@@ -581,7 +602,8 @@ class CommandBar {
       h('small', {}, a.kind === 'character' ? `HP ${a.hp}/${a.maxHp} · MP ${a.mp}/${a.maxMp}` : `HP ${a.hp}/${a.maxHp}`));
     const grid = h('div', { class: 'acts-grid' }, ...(this.pending ? this.targetButtons() : this.optionButtons(a)));
     const back = h('button', { class: 'btn small ghost', 'data-off': this.chosen.length || this.pending ? '0' : '1', disabled: !(this.chosen.length || this.pending), onclick: () => this.back() }, 'Back');
-    this.main.append(head, grid, h('div', { class: 'foot' }, back, queue));
+    const speed = h('button', { class: 'btn small ghost', title: 'Battle speed', 'aria-label': `Battle speed ${battleSpeed()}×`, onclick: () => { localStorage.setItem(SPEED_KEY, battleSpeed() === 2 ? '1' : '2'); this.draw(); } }, `${battleSpeed()}×`);
+    this.main.append(head, grid, h('div', { class: 'foot' }, back, speed, queue));
     this.scene.events.emit('cmd-resize');
   }
 
@@ -602,6 +624,14 @@ class CommandBar {
     return h('button', { class: 'act', style: `--c:${color}`, 'data-off': off ? '1' : '0', disabled: off || this.locked, title, onclick: onClick }, h('b', {}, label), h('small', {}, sub));
   }
 
+  /** Rough catch chance for a seal on a creature (the server rolls the real one). */
+  private catchPct(sealId: string, f: Fighter) {
+    if (!f.speciesId) return 0;
+    const me = this.b.allies.find((x) => x.kind === 'character');
+    return Math.round(100 * captureChance({ speciesId: f.speciesId, level: f.level, hp: f.hp, maxHp: f.maxHp, disabled: isDisabled(f),
+      sealMult: ITEMS[sealId].use?.captureMult ?? 1, classBonus: me?.captureBonus ?? 1 }));
+  }
+
   private queuedItems(id: string) { return this.chosen.filter((c) => c.itemId === id).length; }
 
   private optionButtons(a: Fighter) {
@@ -612,14 +642,16 @@ class CommandBar {
       if (!s || id === 'strike') continue;
       const cd = a.cooldowns[id] ?? 0;
       const noMp = a.kind === 'character' && a.mp < s.mp;
-      const sub = cd > 0 ? `Ready in ${cd}` : a.kind === 'character' ? `${s.mp} MP · ${s.kind === 'damage' ? `Pow ${s.power}` : s.kind}` : `${s.kind === 'damage' ? `Pow ${s.power}` : s.kind}${s.cooldown ? ` · CD ${s.cooldown}` : ''}`;
+      const foes = this.b.enemies.filter(alive);
+      const tag = (s.target === 'all_enemies' || s.target === 'all_allies' ? ' · AoE' : '') + (s.kind === 'damage' && foes.length === 1 ? matchup(s.element, foes[0]) : '');
+      const sub = (cd > 0 ? `Ready in ${cd}` : a.kind === 'character' ? `${s.mp} MP · ${s.kind === 'damage' ? `Pow ${s.power}` : s.kind}` : `${s.kind === 'damage' ? `Pow ${s.power}` : s.kind}${s.cooldown ? ` · CD ${s.cooldown}` : ''}`) + tag;
       const need = s.target === 'enemy' ? 'enemy' : s.target === 'ally' ? 'ally' : null;
       out.push(this.act(s.name, sub, ELEMENT_INFO[s.element].color, () => this.choose({ kind: 'skill', skillId: id, need }), cd > 0 || noMp, s.desc));
     }
     out.push(this.act('Defend', 'Halve damage', '#4a5a6a', () => this.choose({ kind: 'defend', need: null })));
     const counts = store.char?.counts ?? {};
     if (a.kind === 'character') {
-      for (const id of ['potion', 'ether']) {
+      for (const id of ['potion', 'hi_potion', 'ether']) {
         const left = (counts[id] ?? 0) - this.queuedItems(id);
         if ((counts[id] ?? 0) > 0) out.push(this.act(ITEMS[id].name, `${left} left`, '#2f8a6a', () => this.choose({ kind: 'item', itemId: id, need: 'ally' }), left <= 0, ITEMS[id].desc));
       }
@@ -628,7 +660,8 @@ class CommandBar {
         const seals = ['bond_seal', 'great_seal', 'prime_seal'].filter((id) => (counts[id] ?? 0) > 0);
         for (const id of seals) {
           const left = counts[id] - this.queuedItems(id);
-          out.push(this.act(`Throw ${ITEMS[id].name}`, `${left} left`, '#c9923a', () => this.choose({ kind: 'capture', itemId: id, need: 'creature' }), left <= 0, 'Weaken it first for a better chance'));
+          const wild = this.b.enemies.filter((e) => alive(e) && e.kind === 'creature');
+          out.push(this.act(`Throw ${ITEMS[id].name}`, `${left} left${wild.length === 1 ? ` · ~${this.catchPct(id, wild[0])}%` : ''}`, '#c9923a', () => this.choose({ kind: 'capture', itemId: id, need: 'creature' }), left <= 0, 'Weaken it first for a better chance'));
         }
         if (!seals.length) out.push(this.act('Throw Bond Seal', 'None left · buy at Bram', '#c9923a', () => {}, true, 'Quartermaster Bram in Sunmeadow sells Bond Seals for 40 gold'));
       }
@@ -652,7 +685,11 @@ class CommandBar {
   private targetButtons() {
     return this.targetsFor(this.pending!).map((f) => {
       const pct = Math.round((f.hp / f.maxHp) * 100);
-      return this.act(f.name, `Lv ${f.level} · HP ${pct}%${f.element !== 'neutral' ? ' · ' + ELEMENT_INFO[f.element].name : ''}`, ELEMENT_INFO[f.element].color, () => this.pickTarget(f.id));
+      const p = this.pending!;
+      const s = p.skillId ? SKILLS[p.skillId] : undefined;
+      const extra = p.kind === 'capture' && p.itemId ? ` · ~${this.catchPct(p.itemId, f)}% catch`
+        : s && s.kind === 'damage' && f.side === 'enemy' ? matchup(s.element, f) : '';
+      return this.act(f.name, `Lv ${f.level} · HP ${pct}%${f.element !== 'neutral' ? ' · ' + ELEMENT_INFO[f.element].name : ''}${extra}`, ELEMENT_INFO[f.element].color, () => this.pickTarget(f.id));
     });
   }
 

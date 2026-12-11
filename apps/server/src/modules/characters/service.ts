@@ -1,7 +1,7 @@
 import { activeEvents } from '../live/events.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
-  characterStats, classSkillsAt, CLASSES, HEROES, getItem, rollIvs, Rng, randomSeed, SUNMEADOW, getMap, areaName, xpToNext, MAX_CHAR_LEVEL,
+  characterStats, classSkillsAt, CLASSES, HEROES, getItem, isSolid, rollIvs, Rng, randomSeed, SUNMEADOW, getMap, areaName, xpToNext, MAX_CHAR_LEVEL,
   type ClassId, type ClassStats, type Appearance,
 } from '@wildbond/shared';
 import type { Db, Tx } from '../../db/client.js';
@@ -12,6 +12,7 @@ import { questLog, questStates } from '../quests/service.js';
 import { HttpError } from '../../middleware/errors.js';
 import { addItem, changeCurrency, inventoryCounts, wallet } from '../economy/service.js';
 import { creatureView, giveCreature, listCreatures } from '../creatures/service.js';
+import { activeBattleGuard } from '../world/guards.js';
 
 export type CharacterRow = typeof characters.$inferSelect;
 
@@ -76,6 +77,12 @@ export async function createCharacter(
 export async function characterState(db: Db, characterId: string) {
   return db.transaction(async (tx) => {
     const [c] = await tx.select().from(characters).where(eq(characters.id, characterId));
+    const map = getMap(c.mapId);
+    if (c.x < 0 || c.y < 0 || c.x >= map.width || c.y >= map.height || isSolid(map, c.x, c.y)) {
+      c.x = map.spawn.x;
+      c.y = map.spawn.y;
+      await tx.update(characters).set({ x: c.x, y: c.y }).where(eq(characters.id, c.id));
+    }
     const [st] = await tx.select().from(statsT).where(eq(statsT.characterId, characterId));
     const stats = await fullStats(tx, c);
     const creatures = (await listCreatures(tx, characterId)).map(creatureView);
@@ -132,6 +139,7 @@ export async function healCharacter(tx: Tx, c: CharacterRow) {
 export async function equipItem(db: Db, characterId: string, instanceId: string) {
   return db.transaction(async (tx) => {
     await lockCharacter(tx, characterId);
+    await activeBattleGuard(tx, characterId);
     const [inst] = await tx.select().from(itemInstances).where(and(eq(itemInstances.id, instanceId), eq(itemInstances.ownerId, characterId)));
     if (!inst) throw new HttpError(404, 'Item not found');
     const def = getItem(inst.itemId);
@@ -142,7 +150,11 @@ export async function equipItem(db: Db, characterId: string, instanceId: string)
 }
 
 export async function unequipSlot(db: Db, characterId: string, slot: 'weapon' | 'armor' | 'accessory') {
-  await db.delete(characterEquipment).where(and(eq(characterEquipment.characterId, characterId), eq(characterEquipment.slot, slot)));
+  await db.transaction(async (tx) => {
+    await lockCharacter(tx, characterId);
+    await activeBattleGuard(tx, characterId);
+    await tx.delete(characterEquipment).where(and(eq(characterEquipment.characterId, characterId), eq(characterEquipment.slot, slot)));
+  });
 }
 
 /** Pick a playable hero of the character's own class, once: a character that has a hero keeps it. */

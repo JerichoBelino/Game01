@@ -85,6 +85,47 @@ export const TILE_PAINTERS: Record<string, (g: G, s: number) => void> = {
   d(g, s) { base(g, s, '#d2bc84', '#b9a068'); mottle(g, s, 8, 'rgba(120,90,40,.2)', 'rgba(255,245,210,.2)'); for (let i = 0; i < 20; i++) { g.fillStyle = sr() < 0.5 ? '#a89060' : '#e8d8a8'; g.fillRect(sr() * s, sr() * s, 1.2, 1.2); } },
   k(g, s) { base(g, s, '#a8a060', '#8c8448'); blades(g, s, 30, ['#7a7a3a', '#b8b06a', '#9a9450'], 0.14); },
   p(g, s) { base(g, s, '#3c8c9a', '#2a7080'); mottle(g, s, 5, 'rgba(20,60,70,.3)', 'rgba(180,240,240,.2)'); g.fillStyle = '#b8a670'; for (let i = 0; i < 3; i++) ci(g, sr() * s, sr() * s, s * 0.04); },
+  '='(g, s) {
+    base(g, s, '#5c3e24', '#3f2816');
+    for (let i = 0; i < 5; i++) {
+      const y = i * (s / 5);
+      g.fillStyle = i % 2 ? '#8a5d38' : '#7a5030'; rr(g, 1, y + 1, s - 2, s / 5 - 2, 2);
+      g.fillStyle = 'rgba(255,230,190,.15)'; g.fillRect(2, y + 1.5, s - 4, 1.5);
+    }
+    g.fillStyle = '#3a2210'; g.fillRect(0, 0, s, 2.2); g.fillRect(0, s - 2.2, s, 2.2);
+  },
+  r(g, s) { base(g, s, '#6c6258', '#4f463e'); mottle(g, s, 6, 'rgba(20,16,12,.35)', 'rgba(190,170,150,.18)'); blades(g, s, 32, ['#7c725a', '#948a6a', '#5a5248'], 0.15); },
+  v(g, s) {
+    base(g, s, '#3a241e', '#261612'); mottle(g, s, 6, 'rgba(15,6,4,.45)', 'rgba(210,110,50,.16)');
+    blades(g, s, 28, ['#5a3624', '#7a4428', '#c86a2a'], 0.14);
+    if (sr() < 0.35) { g.fillStyle = '#ff8a3a'; ci(g, s * sr(), s * sr(), s * 0.024); }
+  },
+  m(g, s) {
+    base(g, s, '#3a140c', '#1f0804');
+    mottle(g, s, 6, '#ff4818', '#ff9a2e');
+    g.strokeStyle = '#ffd26a'; g.lineWidth = s * 0.05; g.beginPath(); g.moveTo(0, s * sr()); g.quadraticCurveTo(s * 0.5, s * sr(), s, s * sr()); g.stroke();
+  },
+  z(g, s) {
+    base(g, s, '#4c6672', '#354b56'); mottle(g, s, 5, 'rgba(20,30,40,.35)', 'rgba(150,210,240,.18)');
+    blades(g, s, 34, ['#5c7c88', '#7aa4b0', '#c8d67a'], 0.17);
+  },
+  c(g, s) {
+    base(g, s, '#8aa8a2', '#688a84'); mottle(g, s, 6, 'rgba(40,60,60,.25)', 'rgba(235,250,255,.25)');
+    blades(g, s, 34, ['#a4c6be', '#cce6df', '#729890'], 0.16);
+  },
+  u(g, s) {
+    base(g, s, '#2e2646', '#1e1830'); mottle(g, s, 6, 'rgba(10,6,20,.45)', 'rgba(160,120,240,.18)');
+    blades(g, s, 32, ['#4a3a72', '#6a529a', '#8c72c8'], 0.16);
+    if (sr() < 0.35) { g.fillStyle = '#d8b4ff'; ci(g, s * sr(), s * sr(), s * 0.024); }
+  },
+  a(g, s) {
+    base(g, s, '#1f2e58', '#121b38'); mottle(g, s, 5, 'rgba(8,10,25,.4)', 'rgba(140,210,255,.24)');
+    for (let i = 0; i < 4; i++) { g.fillStyle = '#fff0a8'; ci(g, sr() * s, sr() * s, s * 0.022); }
+  },
+  // biome base turfs when using '.' in regional maps
+  '.volcanic'(g, s) { base(g, s, '#4e443e', '#3c342e'); mottle(g, s, 7, 'rgba(20,14,10,.35)', 'rgba(140,120,100,.15)'); if (sr() < 0.22) { g.fillStyle = '#6c625a'; el(g, sr() * s, sr() * s, s * 0.06, s * 0.04); } },
+  '.highland'(g, s) { base(g, s, '#6a8272', '#52685a'); mottle(g, s, 6, 'rgba(30,45,35,.3)', 'rgba(200,225,210,.18)'); blades(g, s, 20, ['#7a9684', '#98b4a0', '#587062'], 0.12); },
+  '.sanctum'(g, s) { base(g, s, '#342c4c', '#241d38'); mottle(g, s, 6, 'rgba(12,8,24,.4)', 'rgba(180,160,240,.16)'); if (sr() < 0.25) { g.fillStyle = '#8c7ad8'; ci(g, sr() * s, sr() * s, s * 0.025); } },
   T(g, s) { TILE_PAINTERS['.'](g, s); g.fillStyle = 'rgba(0,0,0,.2)'; el(g, s * .52, s * .88, s * .36, s * .1); g.fillStyle = '#7a4e2a'; g.fillRect(s * .44, s * .6, s * .12, s * .28); g.fillStyle = '#2c6633'; ci(g, s * .5, s * .44, s * .4); g.fillStyle = '#3d8a3e'; ci(g, s * .43, s * .38, s * .28); g.fillStyle = '#69ad4e'; ci(g, s * .36, s * .3, s * .1); },
   H(g, s) { TILE_PAINTERS['.'](g, s); g.fillStyle = '#8d949c'; el(g, s / 2, s * .56, s * .44, s * .34); g.fillStyle = '#c5cbd1'; el(g, s / 2, s * .52, s * .42, s * .3); g.fillStyle = '#4fd0e0'; el(g, s / 2, s * .55, s * .32, s * .2); g.fillStyle = '#d6fbff'; el(g, s * .42, s * .5, s * .1, s * .05); },
   S(g, s) { TILE_PAINTERS['.'](g, s); g.fillStyle = 'rgba(0,0,0,.18)'; el(g, s * .5, s * .9, s * .22, s * .06); g.fillStyle = '#6e4524'; g.fillRect(s * .46, s * .45, s * .08, s * .45); g.fillStyle = '#c98f52'; rr(g, s * .16, s * .18, s * .68, s * .36, 4); g.fillStyle = '#8a5a2b'; g.fillRect(s * .27, s * .28, s * .46, s * .05); g.fillRect(s * .27, s * .39, s * .32, s * .05); },

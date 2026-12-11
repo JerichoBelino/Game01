@@ -1,7 +1,8 @@
 import { currentGoal, publishGoal } from '../ui/guide';
+import { sfx } from '../audio/sfx';
 import Phaser from 'phaser';
 import { api, ApiError, type BattleView, type Dir, type MapView } from '../api';
-import { buildIsoWorld, houseProp, palmProp, signProp, treeProp, TW, waystoneProp, gateProp, type IsoWorld, type Prop } from '../art/isoWorld';
+import { buildIsoWorld, houseProp, palmProp, signProp, treeProp, TW, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type IsoWorld, type Prop } from '../art/isoWorld';
 import { h, toast } from '../dom';
 import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen } from '../ui/panels';
@@ -149,10 +150,16 @@ export class WorldScene extends Phaser.Scene {
         const t = m.tiles[y][x];
         const c = this.iso.center(x, y);
         if (t === 'T') {
-          const dark = m.id === 'sunmeadow' && x >= 26 && y <= 9;
           const v = (x * 7 + y * 13) % 3;
-          place(`tree-${dark ? 'd' : 'l'}${v}`, treeProp(dark, v), c.x, c.y + 4);
-        } else if (t === 'S') place('sign', signProp(), c.x, c.y + 4);
+          if (m.theme === 'volcanic' || m.theme === 'highland' || m.theme === 'sanctum') {
+            place(`tree-${m.theme}${v % 2}`, biomeTreeProp(m.theme, v), c.x, c.y + 4);
+          } else {
+            // the Dusk Thicket grows dark trees
+            const dark = m.areas.some((a) => a.name === 'Dusk Thicket' && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1);
+            place(`tree-${dark ? 'd' : 'l'}${v}`, treeProp(dark, v), c.x, c.y + 4);
+          }
+        }
+        else if (t === 'R') place(`ruin-${m.theme}`, ruinPillarProp(m.theme), c.x, c.y + 4); else if (t === 'S') place('sign', signProp(), c.x, c.y + 4);
         else if (t === 'P') { const v = (x * 5 + y) % 2; place(`palm-${v}`, palmProp(v), c.x, c.y + 4); }
         else if (t === 'D') {
           place(`gate-${m.theme}`, gateProp(m.theme === 'coast'), c.x, c.y + 4);
@@ -164,6 +171,16 @@ export class WorldScene extends Phaser.Scene {
           if (m.waystone) this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 96, m.waystone.name, nameStyle('#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
         }
       }
+    }
+    // region exits: a glowing marker with where the road goes (red while your level is too low)
+    for (const [k, wp] of Object.entries(m.warps)) {
+      const [wx, wy] = k.split(',').map(Number);
+      const c = this.iso.center(wx, wy);
+      const locked = !!wp.minLevel && (store.char?.level ?? 1) < wp.minLevel;
+      place(`warp-${locked ? 'l' : 'o'}`, warpMarkerProp(locked), c.x, c.y + 4);
+      const name = wp.label ?? store.data.maps[wp.map]?.name ?? wp.map;
+      const text = `→ ${name}${wp.minLevel ? ` (Lv ${wp.minLevel}+)` : ''}`;
+      this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 56, text, nameStyle(locked ? '#ff9a7a' : '#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
     }
     for (const hs of this.iso.houses) {
       const foot = this.iso.center(hs.x + hs.w - 0.5, hs.y + hs.h - 0.5); // bottom corner of the footprint
@@ -198,7 +215,7 @@ export class WorldScene extends Phaser.Scene {
     this.others = new OtherPlayers(this, this.iso, m.id);
     this.cameras.main.setBounds(0, -120, this.iso.width, this.iso.height + 120);
     this.cameras.main.startFollow(this.player, true, 0.2, 0.2, 0, 20);
-    this.cameras.main.setBackgroundColor(m.theme === 'coast' ? '#2f7fae' : '#2a4a5e');
+    this.cameras.main.setBackgroundColor({ coast: '#2f7fae', volcanic: '#2a1410', highland: '#5a7a90', sanctum: '#120c28', meadow: '#2a4a5e' }[m.theme] ?? '#2a4a5e');
     this.dayNight();
     this.overlay.setArea(c.area);
     this.overlay.show(true);
@@ -510,7 +527,7 @@ export class WorldScene extends Phaser.Scene {
       new Promise<void>((res) => { const to = this.iso.center(nx, ny); this.tweens.add({ targets: this.player, x: to.x, y: to.y + 2, duration: run ? 120 : 190,
         onUpdate: (tw) => {
           const ph = start + tw.progress;
-          if (isFootfall(last, ph)) this.dust(run);
+          if (isFootfall(last, ph)) { this.dust(run); sfx.step(run); }
           last = ph;
           this.player.setDepth(this.player.y - 1).setTexture(strideKey(this, this.plPrefix, dir, ph, run));
         },

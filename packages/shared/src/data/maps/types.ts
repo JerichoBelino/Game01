@@ -26,18 +26,22 @@ export interface NpcDef {
   shop?: string;
 }
 
-/** Stepping onto the key tile ("x,y") moves you to another map. */
+export type MapTheme = 'meadow' | 'coast' | 'highland' | 'volcanic' | 'sanctum';
+
 export interface Warp {
   map: string;
   x: number;
   y: number;
   facing: 'up' | 'down' | 'left' | 'right';
   minLevel?: number;
+  label?: string;
 }
 
 export interface MapDef {
   id: string;
   name: string;
+  desc?: string;
+  minLevel?: number;
   tiles: string[];
   width: number;
   height: number;
@@ -50,7 +54,7 @@ export interface MapDef {
   warps: Record<string, Warp>;
   /** waystone tile ('O') name, for fast travel */
   waystone?: { x: number; y: number; name: string };
-  theme: 'meadow' | 'coast';
+  theme: MapTheme;
 }
 
 export function tileAt(map: MapDef, x: number, y: number): string {

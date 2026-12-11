@@ -30,7 +30,7 @@ export function makeIso(W: number, fieldH: number): Iso {
   return { L, D, tw, th, ox, oy, at: (gx, gy) => ({ x: ox + ((gx - gy) * tw) / 2, y: oy + ((gx + gy) * th) / 2 }) };
 }
 
-export type ArenaTheme = 'meadow' | 'thicket' | 'coast';
+export type ArenaTheme = 'meadow' | 'thicket' | 'coast' | 'highland' | 'volcanic' | 'sanctum';
 
 interface Pal {
   void: [string, string]; town: string[]; glow: string;
@@ -52,6 +52,21 @@ const PAL: Record<ArenaTheme, Pal> = {
     void: ['#18261c', '#030604'], town: ['#0f1d14', '#132418', '#0b170f', '#18301e'], glow: '#9ad86a',
     stone: ['#6c7262', '#5e6456', '#787e6c', '#52584b', '#83897a'], dirt: '#4a4a34', grout: '#262a20', cliff: ['#2e3024', '#0b0d08'],
     grass: ['#5f8a3a', '#47702a', '#7aa04a', '#38581f', '#6a9a3c'], wall: ['#8c9584', '#626b5c', '#3c4338'], arch: '#0c120e', trim: '#7a5cb0', cloth: '#4e3a80', fire: '#c8a0ff',
+  },
+  volcanic: {
+    void: ['#2c140e', '#090302'], town: ['#24110c', '#2e1610', '#1a0b08', '#381a10'], glow: '#ff6a2a',
+    stone: ['#5e504a', '#4e423e', '#6c5c56', '#423834', '#7a6860'], dirt: '#402c24', grout: '#1f120e', cliff: ['#2e221e', '#100806'],
+    grass: ['#8c4424', '#6a2e18', '#b85c2a', '#4a2012', '#d87a38'], wall: ['#7a6860', '#544640', '#342a26'], arch: '#140806', trim: '#e87830', cloth: '#a82a14', fire: '#ff963a',
+  },
+  highland: {
+    void: ['#1c2e3a', '#060c10'], town: ['#16242e', '#1e303c', '#101b22', '#263a48'], glow: '#9ae2ff',
+    stone: ['#828e94', '#707c82', '#94a0a6', '#606c72', '#a2aeb4'], dirt: '#58666a', grout: '#2c3438', cliff: ['#444e54', '#161c20'],
+    grass: ['#6c9684', '#507868', '#8eb8a6', '#406054', '#a8d0be'], wall: ['#b8c6cc', '#88969c', '#546066'], arch: '#101820', trim: '#5ab4d8', cloth: '#2c6e8e', fire: '#b8f0ff',
+  },
+  sanctum: {
+    void: ['#1d1638', '#05040c'], town: ['#15102a', '#1e163a', '#0e0a1c', '#281e4a'], glow: '#c8a8ff',
+    stone: ['#645c88', '#524a72', '#746c9c', '#423a5e', '#847cb0'], dirt: '#362e52', grout: '#181428', cliff: ['#282040', '#0a0814'],
+    grass: ['#6a52a8', '#4c3880', '#8a72c8', '#3a2a64', '#a892e8'], wall: ['#9e94c8', '#6e6496', '#443c64'], arch: '#0a0814', trim: '#ffd26a', cloth: '#54348a', fire: '#e0c8ff',
   },
 };
 
@@ -225,6 +240,9 @@ const GROUND: Record<ArenaTheme, { base: string; blades: string[]; patch: string
   meadow: { base: '#4f6a2c', blades: ['#6f9a3a', '#86b04a', '#5a8030', '#9cc25a', '#4a6a26'], patch: '#7a6440', ring: ['#a39274', '#8c7a5c', '#b3a284', '#7d6c50'], rune: '#ffd27a' },
   coast: { base: '#b89c70', blades: ['#d8c49a', '#c8b088', '#e4d4ae', '#a8906a'], patch: '#8a7a5c', ring: ['#b3b2a2', '#9a9a8c', '#c4c3b4', '#8a8b7e'], rune: '#8ae6ff' },
   thicket: { base: '#2e3a22', blades: ['#4a6a2c', '#5a7a34', '#3a5424', '#6a8a3a'], patch: '#3a2e1e', ring: ['#787e6c', '#6c7262', '#83897a', '#5e6456'], rune: '#c8a0ff' },
+  volcanic: { base: '#3d302a', blades: ['#7a3c22', '#a85028', '#5a2a18', '#c86e32'], patch: '#261814', ring: ['#6c5c56', '#5e504a', '#7a6860', '#4e423e'], rune: '#ff8a3a' },
+  highland: { base: '#546c64', blades: ['#709688', '#8eb4a6', '#5a7e72', '#a8cec0'], patch: '#424c50', ring: ['#94a0a6', '#828e94', '#a2aeb4', '#707c82'], rune: '#9ae2ff' },
+  sanctum: { base: '#2a2244', blades: ['#5e4896', '#7a64b8', '#463472', '#9a84dc'], patch: '#1c1630', ring: ['#746c9c', '#645c88', '#847cb0', '#524a72'], rune: '#ffd86a' },
 };
 
 function groundFor(theme: ArenaTheme, g: CanvasRenderingContext2D, iso: Iso, c: Pal, rnd: () => number) {

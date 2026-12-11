@@ -14,6 +14,9 @@ export const SHOPS: Record<string, ShopDef> = {
   bram: { id: 'bram', name: 'Village Supplies', npc: 'bram', stock: ['bond_seal', 'great_seal', 'potion', 'ether', 'iron_sword', 'leather_vest'] },
   hale: { id: 'hale', name: 'Hale\'s Forge', npc: 'hale', stock: ['forge_stone', 'iron_sword', 'leather_vest', 'swift_anklet'] },
   tamsin: { id: 'tamsin', name: 'Tamsin\'s Tackle', npc: 'tamsin', stock: ['great_seal', 'hi_potion', 'ether', 'lucky_charm', 'swift_anklet'] },
+  vorn: { id: 'vorn', name: 'Vorn\'s Basalt Forge', npc: 'vorn', stock: ['forge_stone', 'great_seal', 'hi_potion', 'ember_blade', 'obsidian_maul'] },
+  iva: { id: 'iva', name: 'Stormwatch Outfitter', npc: 'iva', stock: ['great_seal', 'prime_seal', 'hi_potion', 'mega_potion', 'ether', 'gale_cloak'] },
+  joren: { id: 'joren', name: 'Sanctum Provisions', npc: 'joren', stock: ['prime_seal', 'mega_potion', 'ether', 'forge_stone', 'ember_core'] },
 };
 
 /** Shops buy anything with a price at half value; quest items can't be sold. */
@@ -44,6 +47,12 @@ export const RECIPES: Record<string, Recipe> = Object.fromEntries([
   r('pearl_pendant', ['pearl_pendant', 1], [['tide_pearl', 3], ['sun_mote', 2]], 450, 10),
   r('coral_spear', ['coral_spear', 1], [['iron_sword', 1], ['tide_pearl', 4], ['stone_chip', 3]], 600, 12),
   r('tideguard_mail', ['tideguard_mail', 1], [['leather_vest', 1], ['tide_pearl', 5], ['stone_chip', 4]], 700, 12),
+  r('mega_potion', ['mega_potion', 1], [['hi_potion', 2], ['sun_mote', 1], ['leaf_fiber', 2]], 120, 18),
+  r('obsidian_maul', ['obsidian_maul', 1], [['ember_blade', 1], ['ember_shard', 6], ['stone_chip', 6]], 1100, 20),
+  r('gale_cloak', ['gale_cloak', 1], [['leather_vest', 1], ['wind_plume', 6], ['spark_coil', 4]], 1200, 25),
+  r('storm_crest', ['storm_crest', 1], [['swift_anklet', 1], ['spark_coil', 6], ['wind_plume', 4]], 1000, 28),
+  r('astral_staff', ['astral_staff', 1], [['storm_staff', 1], ['sun_mote', 5], ['shade_dust', 5]], 2000, 36),
+  r('starforged_plate', ['starforged_plate', 1], [['tideguard_mail', 1], ['sun_mote', 6], ['shade_dust', 6]], 2200, 40),
 ].map((x) => [x.id, x]));
 
 // ------------------------------------------------------------------ forge: enhancement (+1 … +10, +10% base stats each)

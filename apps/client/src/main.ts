@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sfx } from './audio/sfx';
 import type { ClassId } from '@wildbond/shared';
 import './styles/theme.css';
 import { api, ApiError } from './api';
@@ -44,7 +45,7 @@ async function boot() {
   await startGame();
 }
 
-const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['formation', 'Formation', 'F'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X'], ['quests', 'Quests', 'J'], ['summon', 'Summon', 'U'], ['social', 'Social', 'O'], ['awards', 'Awards', 'H']];
+const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['formation', 'Formation', 'F'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X'], ['quests', 'Quests', 'J'], ['summon', 'Summon', 'U'], ['social', 'Social', 'O'], ['awards', 'Awards', 'H'], ['map', 'Map', 'M']];
 
 async function startGame() {
   clear(root);
@@ -57,12 +58,24 @@ async function startGame() {
   const dockBtn = (name: string, label: string, key: string | null, onclick: () => void) =>
     h('button', { class: 'dk', title: key ? `${label} (${key})` : label, 'aria-label': label, onclick },
       h('span', { class: 'dk-orb' }, icon(name)), h('span', { class: 'dk-label' }, label), key ? h('kbd', {}, key) : '');
+  // sound on/off, remembered on this device
+  const soundBtn = () => {
+    const b = dockBtn(sfx.muted ? 'muted' : 'sound', 'Sound', null, () => {
+      const muted = sfx.toggle();
+      b.querySelector('.dk-orb')!.replaceChildren(icon(muted ? 'muted' : 'sound'));
+      b.setAttribute('aria-pressed', String(!muted));
+      b.title = muted ? 'Sound is off' : 'Sound is on';
+    }) as HTMLButtonElement;
+    b.setAttribute('aria-pressed', String(!sfx.muted));
+    b.title = sfx.muted ? 'Sound is off' : 'Sound is on';
+    return b;
+  };
   const nav = h('nav', { class: 'dock', 'aria-label': 'Panels' }, ...NAV.map(([k, label, key]) => {
     const b = dockBtn(k, label, key, () => toggleDrawer(k)) as HTMLButtonElement;
     b.setAttribute('aria-pressed', 'false');
     navBtns.set(k, b);
     return b;
-  }), dockBtn('logout', 'Log out', null, logout));
+  }), soundBtn(), dockBtn('logout', 'Log out', null, logout));
   watchDrawer((k) => navBtns.forEach((b, key) => b.setAttribute('aria-pressed', String(key === k))));
   // a dot on Social when a friend request or trade is waiting for an answer
   const socialBadge = h('span', { class: 'badge', hidden: true });
