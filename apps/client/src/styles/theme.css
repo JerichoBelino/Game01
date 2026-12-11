@@ -466,3 +466,9 @@ body.in-battle .chat, body.in-battle .chat-open { display: none; }
 .atlas-list li.here { border-color: var(--gold2); }
 .atlas-list li.locked { opacity: 0.6; }
 .atlas-list p { margin: 2px 0; font-size: 13px; }
+/* a drawer that can be moved by its title bar (World Map) */
+.drawer.movable header { cursor: grab; touch-action: none; user-select: none; }
+.drawer.movable header::before { content: '⠿'; color: var(--mute); margin-right: 8px; font-size: 18px; }
+.drawer.movable header h2 { margin-right: auto; }
+.drawer.dragging { box-shadow: 0 14px 40px #000a; }
+.drawer.dragging header { cursor: grabbing; }

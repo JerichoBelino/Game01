@@ -79,7 +79,55 @@ function renderDrawer() {
     body);
   if (drawerEl) drawerEl.replaceWith(el); else stageEl.append(el);
   drawerEl = el;
+  if (current === 'map') makeDraggable(el, 'wb_map_pos');
   body.scrollTop = scroll;
+}
+
+/**
+ * Lets a drawer be moved by dragging its title bar (mouse or touch). The spot is remembered on this device
+ * and kept inside the game area; on phone-sized screens drawers stay full screen instead.
+ */
+function makeDraggable(el: HTMLElement, key: string) {
+  const head = el.querySelector('header') as HTMLElement | null;
+  if (!head || stageEl.clientWidth < 700) return;
+  el.classList.add('movable');
+  // it never covers the button bar along the bottom: dragged low, it gets shorter (down to 260px) instead
+  const DOCK = 96, MIN_H = 260;
+  let fullH = 0;
+  const place = (left: number, top: number) => {
+    const maxL = stageEl.clientWidth - el.offsetWidth, maxT = stageEl.clientHeight - DOCK - MIN_H;
+    const l = Math.max(0, Math.min(maxL, left)), t = Math.max(0, Math.min(maxT, top));
+    const h = Math.max(MIN_H, Math.min(fullH, stageEl.clientHeight - DOCK - t));
+    Object.assign(el.style, { left: `${l}px`, top: `${t}px`, right: 'auto', bottom: 'auto', height: `${h}px` });
+    return { l, t };
+  };
+  // fixed width once it floats, so moving it never squashes it
+  const fix = () => { if (!fullH) fullH = el.offsetHeight; el.style.width = `${el.offsetWidth}px`; };
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as { l: number; t: number } | null;
+    if (saved) { fix(); place(saved.l, saved.t); }
+  } catch { /* ignore a bad saved value */ }
+  head.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement).closest('button')) return; // the close button still closes
+    e.preventDefault();
+    fix();
+    const r = el.getBoundingClientRect(), s = stageEl.getBoundingClientRect();
+    const dx = e.clientX - r.left, dy = e.clientY - r.top;
+    head.setPointerCapture(e.pointerId);
+    el.classList.add('dragging');
+    let last = { l: r.left - s.left, t: r.top - s.top };
+    const move = (ev: PointerEvent) => { last = place(ev.clientX - s.left - dx, ev.clientY - s.top - dy); };
+    const up = () => {
+      head.removeEventListener('pointermove', move);
+      el.classList.remove('dragging');
+      localStorage.setItem(key, JSON.stringify(last));
+    };
+    head.addEventListener('pointermove', move);
+    head.addEventListener('pointerup', up, { once: true });
+    head.addEventListener('pointercancel', up, { once: true });
+  });
+  // double-click the title bar to put it back where it started
+  head.addEventListener('dblclick', () => { localStorage.removeItem(key); Object.assign(el.style, { left: '', top: '', right: '', bottom: '', width: '', height: '' }); });
 }
 
 async function run(p: Promise<{ character: CharacterView; message?: string }>, ok?: string) {
