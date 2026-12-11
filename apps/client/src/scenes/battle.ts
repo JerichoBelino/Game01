@@ -624,9 +624,13 @@ class CommandBar {
         if ((counts[id] ?? 0) > 0) out.push(this.act(ITEMS[id].name, `${left} left`, '#2f8a6a', () => this.choose({ kind: 'item', itemId: id, need: 'ally' }), left <= 0, ITEMS[id].desc));
       }
       if (this.b.capturable) {
-        for (const id of ['bond_seal', 'great_seal']) {
-          if ((counts[id] ?? 0) > 0) out.push(this.act(`Throw ${ITEMS[id].name}`, `${counts[id]} left`, '#c9923a', () => this.choose({ kind: 'capture', itemId: id, need: 'creature' }), false, 'Weaken it first for a better chance'));
+        // every seal you own gets a button; with none at all, a greyed Bond Seal says where to buy them
+        const seals = ['bond_seal', 'great_seal', 'prime_seal'].filter((id) => (counts[id] ?? 0) > 0);
+        for (const id of seals) {
+          const left = counts[id] - this.queuedItems(id);
+          out.push(this.act(`Throw ${ITEMS[id].name}`, `${left} left`, '#c9923a', () => this.choose({ kind: 'capture', itemId: id, need: 'creature' }), left <= 0, 'Weaken it first for a better chance'));
         }
+        if (!seals.length) out.push(this.act('Throw Bond Seal', 'None left · buy at Bram', '#c9923a', () => {}, true, 'Quartermaster Bram in Sunmeadow sells Bond Seals for 40 gold'));
       }
       if (this.b.kind === 'wild') out.push(this.act('Flee', 'Run away', '#5a2318', () => this.choose({ kind: 'flee', need: null })));
     } else {
