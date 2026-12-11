@@ -277,7 +277,10 @@ export class WorldScene extends Phaser.Scene {
     const release = (p: Phaser.Input.Pointer) => {
       const h = this.hold;
       this.hold = null;
-      if (h && h.p === p && !h.steering && !h.panning) this.clickTo(p.worldX, p.worldY);
+      if (!h || h.p !== p || h.steering || h.panning) return;
+      // after looking around, a tap on your own hero brings the camera back to them
+      if (this.looking && this.player?.getBounds().contains(p.worldX, p.worldY)) { this.recenter(); return; }
+      this.clickTo(p.worldX, p.worldY);
     };
     this.input.on('pointerup', release);
     this.input.on('pointerupoutside', release);
@@ -454,7 +457,6 @@ export class WorldScene extends Phaser.Scene {
     this.placeTags();
     this.placeGuide();
     this.others?.place();
-    this.maybeRecenter();
     if (!this.player || this.blocked()) return;
     const k = this.keys;
     const dir: Dir | null = (k.UP.isDown || k.W.isDown) ? 'up' : (k.DOWN.isDown || k.S.isDown) ? 'down'
@@ -479,12 +481,9 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
-  /** After a drag, the camera stays put until the finger is lifted and the character has stopped walking. */
-  private maybeRecenter() {
-    if (!this.looking || !this.player || this.hold || this.moving || this.route.length) return;
-    const k = this.keys;
-    if (k && (k.UP.isDown || k.DOWN.isDown || k.LEFT.isDown || k.RIGHT.isDown || k.W.isDown || k.A.isDown || k.S.isDown || k.D.isDown)) return;
-    if (this.overlay.held) return;
+  /** After a drag, the camera stays where it was left (even while walking) until you click your own hero. */
+  private recenter() {
+    if (!this.looking || !this.player) return;
     this.looking = false;
     const cam = this.cameras.main;
     cam.startFollow(this.player, true, 0.08, 0.08, 0, 20); // a slow glide back...
