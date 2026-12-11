@@ -69,8 +69,8 @@ export function formationCells(id: string): number[] {
 export const cellCol = (cell: number) => cell % 3;
 export const cellRow = (cell: number) => Math.floor(cell / 3);
 
-/** How many pets may stand in the formation: 3, and a 4th from level 5. */
-export const petSlots = (level: number) => (level >= 5 ? 4 : 3);
+/** every formation fields four pets (one per open pet cell), at any level */
+export const petSlots = (_level: number) => 4;
 
 const GRADE_PCT: Record<Grade, number> = { S: 6, A: 5, B: 4, C: 3, D: 2 };
 /** Bonus per stat at a formation level: percent for offense/defense/speed/vitality, flat points for crit. */
@@ -108,7 +108,8 @@ export interface TeamPet { id: string; level: number; hp: number }
 
 /**
  * Who fights where. Placed pets go first (if healthy and not too strong for the tamer), then empty
- * pet cells fill from the rest of the team in team order. Everyone else who can fight waits on the bench.
+ * pet cells fill from the rest of the team in team order. The rest stay home: `bench` lists them, but they
+ * do not join the battle.
  */
 export function arrangeFormation(save: FormationSave, charLevel: number, team: TeamPet[]) {
   const id = save.active;

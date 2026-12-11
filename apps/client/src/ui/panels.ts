@@ -175,7 +175,7 @@ function petsPanel(c: CharacterView) {
   const p = [...c.team, ...c.den].find((x) => x.id === petFocus);
   if (p) return petDetail(p);
   return [
-    h('p', { class: 'muted', style: 'margin:0' }, 'The first three on your team fight beside you; the rest wait on the bench and can swap in.'),
+    h('p', { class: 'muted', style: 'margin:0' }, 'The first four on your team fight beside you; the rest stay home. Everyone heals fully after each battle.'),
     h('section', { class: 'sect' }, h('h3', {}, `Team (${c.team.length}/6)`), h('ul', { class: 'pets' }, ...c.team.map((x) => petRow(x, c)))),
     h('section', { class: 'sect' }, h('h3', {}, `Den (${c.den.length}/60)`),
       c.den.length ? h('ul', { class: 'pets' }, ...c.den.map((x) => petRow(x, c))) : h('p', { class: 'muted' }, 'Creatures you bond with when your team is full rest here.')),

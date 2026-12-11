@@ -179,7 +179,7 @@ export function formationPanel(c: CharacterView, redraw: () => void) {
       roster) : null,
     h('ul', { class: 'fm-notes muted' },
       h('li', {}, 'Front line (right) gets +8% defense. Back line (left) gets +6% offense.'),
-      h('li', {}, 'Upgrading raises every bonus. At level 5 a formation holds a 4th pet.'),
+      h('li', {}, 'Upgrading raises every bonus. Every formation holds 4 pets; a pet that faints stays down until the battle ends.'),
       h('li', {}, `A pet more than ${FORMATION_LEVEL_GAP} levels above you cannot join the battle.`)),
   ];
 }

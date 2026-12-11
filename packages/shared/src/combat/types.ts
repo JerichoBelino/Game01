@@ -57,7 +57,7 @@ export interface BattleState {
   status: BattleStatus;
   capturable: boolean;
   allies: Fighter[];
-  /** player's pets waiting on the bench (can be swapped in) */
+  /** pets waiting to swap in; empty in normal battles now (the four formation pets fight, the rest stay home) */
   bench: Fighter[];
   enemies: Fighter[];
   /** ids of allies who acted at any point, for XP */

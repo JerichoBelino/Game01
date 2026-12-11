@@ -185,15 +185,19 @@ describe('combat engine', () => {
     expect(after.hp).toBe(pet.maxHp);
     expect(after.shield).toBeLessThan(9999);
   });
-  it('fainted pets are replaced from the bench', () => {
+  it('four pets fight and a fainted pet is not replaced', () => {
     const s = setup({ pets: ['cindrel', 'brookit', 'sproutle', 'zapkin'] });
-    expect(s.bench.map((b) => b.id)).toEqual(['p3']);
+    expect(s.allies.filter((f) => f.kind === 'creature')).toHaveLength(4);
+    expect(s.bench).toEqual([]);
+    const down = s.allies[1].id;
     s.allies[1].hp = 1;
     s.allies[1].statuses = [{ id: 'poison', turns: 3 }];
     const acts: Action[] = s.allies.map((f) => ({ actor: f.id, kind: 'defend' }));
     const r = resolveRound(s, acts, {});
-    expect(r.state.allies.map((f) => f.id)).toContain('p3');
-    expect(r.events.some((e) => e.t === 'swap')).toBe(true);
+    const fainted = r.state.allies.find((f) => f.id === down)!;
+    expect(fainted.hp).toBe(0); // still in its place, still down
+    expect(r.events.some((e) => e.t === 'swap')).toBe(false);
+    expect(r.state.status).toBe('active'); // the battle goes on with the rest
   });
   it('boss fights cannot be fled and Ilex enters phase 2', () => {
     const rng = new Rng(5);
@@ -412,14 +416,13 @@ describe('formations', () => {
     const save = { active: 'cross', levels: { cross: 1 }, place: { cross: { 1: 'c', 4: 'd', 5: 'b', 7: 'c2' } } };
     const r = arrangeFormation(save, 20, team);
     expect(r.charCell).toBe(1);
-    expect(r.pets.map((p) => p.id)).toEqual(['d', 'a', 'e']); // b fainted, c is Lv 30 (> 20 + 5)
+    expect(r.pets.map((p) => p.id)).toEqual(['d', 'a', 'e', 'f']); // b fainted, c is Lv 30 (> 20 + 5)
     expect(r.tooStrong).toEqual(['c']);
-    expect(r.bench).toEqual(['f']);
-    expect(new Set([r.charCell, ...r.pets.map((p) => p.cell)]).size).toBe(4);
+    expect(r.bench).toEqual([]);
+    expect(new Set([r.charCell, ...r.pets.map((p) => p.cell)]).size).toBe(5);
   });
-  it('holds a 4th pet from level 5', () => {
-    const r = arrangeFormation({ active: 'cross', levels: { cross: 5 }, place: {} }, 20, team);
-    expect(r.pets).toHaveLength(4);
+  it('holds 4 pets at every level', () => {
+    for (const lv of [1, 5]) expect(arrangeFormation({ active: 'cross', levels: { cross: lv }, place: {} }, 20, team).pets).toHaveLength(4);
   });
   it('applies bonuses and position to a fighter', () => {
     const ch = characterFighter({ name: 'T', classId: 'striker', level: 10, stats: { hp: 100, mp: 20, atk: 100, def: 100, spd: 100, crit: 5, res: 0 }, hp: 100, mp: 20 });

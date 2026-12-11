@@ -46,8 +46,8 @@ async function allyFighters(tx: Tx, c: CharacterRow) {
   applyFormation(ch, f.bonus, f.charCell);
   const byId = new Map(team.map((p) => [p.id, p]));
   const front = f.pets.map((x) => applyFormation(fighter(byId.get(x.id)!), f.bonus, x.cell));
-  const bench = f.bench.map((id) => fighter(byId.get(id)!));
-  return { ch, pets: [...front, ...bench], active: front.length };
+  // only the formation's four pets fight; the rest of the team stays home (no bench, no swaps)
+  return { ch, pets: front, active: front.length };
 }
 
 async function insertBattle(tx: Tx, c: CharacterRow, state: BattleState, seed: number) {
@@ -144,7 +144,15 @@ export async function submitRound(db: Db, characterId: string, battleId: string,
   });
 }
 
+/** Ends a battle, then fully restores the tamer (HP and MP) and every pet, whatever the outcome. */
 async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: BattleState): Promise<Outcome> {
+  const outcome = await settleBattle(tx, characterId, b, state);
+  await healAllCreatures(tx, characterId);
+  await healCharacter(tx, await lockCharacter(tx, characterId));
+  return outcome;
+}
+
+async function settleBattle(tx: Tx, characterId: string, b: BattleRow, state: BattleState): Promise<Outcome> {
   const c = await lockCharacter(tx, characterId);
   const lines: string[] = [];
   const everyone = [...state.allies, ...state.bench];

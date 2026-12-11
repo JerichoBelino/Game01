@@ -13,6 +13,7 @@ import { seed } from '../db/seed.js';
 import { createApp } from '../app.js';
 import { achievements, battles, characters, characterStats, creatureInstances, currencies, dungeonProgress, itemInstances, questProgress, transactions } from '../db/schema.js';
 import { addItem, changeCurrency } from '../modules/economy/service.js';
+import { giveCreature } from '../modules/creatures/service.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://wildbond:wildbond_dev@localhost:5432/wildbond_test';
 let db: Db;
@@ -145,6 +146,33 @@ describe('battles', () => {
       expect(goldAfter).toBe(goldBefore + Number(goldRows[0].amount));
       expect(last!.body.outcome.rewards.charXp).toBeGreaterThan(0);
     }
+  }, 60_000);
+
+  it('fields four pets with no bench, then heals everyone fully after the battle', async () => {
+    const { agent, character } = await newPlayer('Quill', 'striker', 'cindrel');
+    await db.update(characters).set({ level: 15 }).where(eq(characters.id, character.id));
+    const ivs = { hp: 0, atk: 0, def: 0, spd: 0 };
+    await db.transaction(async (tx) => {
+      for (const speciesId of ['brookit', 'sproutle', 'cindrel', 'brookit', 'sproutle']) await giveCreature(tx, character.id, { speciesId, level: 10, ivs });
+    });
+    // everyone starts the fight hurt (but able to fight)
+    await db.update(creatureInstances).set({ hp: 3 }).where(eq(creatureInstances.ownerId, character.id));
+    await db.update(characterStats).set({ hp: 5, mp: 0 }).where(eq(characterStats.characterId, character.id));
+    let b = await findBattle(agent, character.id);
+    expect(b.allies.filter((f: { kind: string }) => f.kind === 'creature')).toHaveLength(4);
+    expect(b.bench).toEqual([]);
+    for (let i = 0; i < 60 && b.status === 'active'; i++) {
+      b = (await agent.post(`/api/battles/${b.id}/actions`).send({ turn: b.turn, actions: autoActions(b) }).expect(200)).body.battle;
+      // a fainted pet keeps its place; no one swaps in
+      expect(b.allies.filter((f: { kind: string }) => f.kind === 'creature')).toHaveLength(4);
+    }
+    expect(b.status).not.toBe('active');
+    const pets = await db.select().from(creatureInstances).where(eq(creatureInstances.ownerId, character.id));
+    expect(pets).toHaveLength(6);
+    for (const p of pets) expect(p.hp).toBe(creatureStats(p.speciesId, p.level, p.ivs, p.awakening).hp);
+    const [st] = await db.select().from(characterStats).where(eq(characterStats.characterId, character.id));
+    expect(st.hp).toBeGreaterThan(5);
+    expect(st.mp).toBeGreaterThan(0);
   }, 60_000);
 
   it('rejects tampered actions', async () => {

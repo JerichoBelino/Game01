@@ -534,18 +534,7 @@ function endOfRound(ctx: Ctx) {
     f.defending = false;
   }
   bossScript(ctx);
-  // fainted pets are replaced from the bench
-  state.allies.forEach((f, i) => {
-    if (alive(f) || f.kind !== 'creature') return;
-    const bi = state.bench.findIndex(alive);
-    if (bi < 0) return;
-    const incoming = state.bench[bi];
-    incoming.pos = f.pos;
-    state.allies[i] = incoming;
-    state.bench[bi] = f;
-    if (!state.participants.includes(incoming.id)) state.participants.push(incoming.id);
-    ctx.ev.push({ t: 'swap', out: f.id, in: incoming.id });
-  });
+  // a fainted pet stays down: no one comes in from a bench, the battle goes on with whoever is left
   checkEnd(ctx);
 }
 

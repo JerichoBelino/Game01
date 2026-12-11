@@ -7,7 +7,8 @@ export interface Ivs { hp: number; atk: number; def: number; spd: number }
 export interface CreatureStats { hp: number; atk: number; def: number; spd: number; crit: number }
 
 export const TEAM_SIZE = 6;
-export const ACTIVE_PETS = 3;
+/** pets that fight beside the tamer; there is no bench, so a fainted pet is not replaced */
+export const ACTIVE_PETS = 4;
 export const DEN_SIZE = 60;
 export const MAX_CHAR_LEVEL = 60;
 
