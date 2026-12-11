@@ -15,7 +15,7 @@ import { net } from './net';
 import { ChatBox } from './ui/chat';
 import { socialHooks } from './ui/social';
 import { dailyReady, openDaily } from './ui/daily';
-import { openPatchNotes, patchNotesOnLogin } from './ui/patchNotes';
+import { forgetPatchSeen, openPatchNotes, patchNotesOnLogin } from './ui/patchNotes';
 import { EventBanner, watchAchievements } from './ui/live';
 import { refreshDrawer } from './ui/panels';
 import { icon } from './ui/icons';
@@ -34,14 +34,14 @@ async function boot() {
   }
   for (;;) {
     const { user } = await api.me();
-    if (!user) { await authScreen(root); continue; }
+    if (!user) { await authScreen(root); forgetPatchSeen(); continue; }
     try {
       const { character } = await api.character();
       store.setChar(character);
       break;
     } catch (e) {
       if (e instanceof ApiError && e.code === 'no_character') { await createScreen(root); continue; }
-      if (e instanceof ApiError && e.status === 401) { await authScreen(root); continue; }
+      if (e instanceof ApiError && e.status === 401) { await authScreen(root); forgetPatchSeen(); continue; }
       throw e;
     }
   }
@@ -168,6 +168,7 @@ async function startGame() {
 }
 
 async function logout() {
+  forgetPatchSeen();
   net.disconnect();
   await api.logout().catch(() => {});
   closeDrawer();

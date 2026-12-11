@@ -4,7 +4,7 @@ import { h } from '../dom';
 import { closeModal, modal } from './panels';
 
 const HIDE_KEY = 'wb_patch_hidden';   // the update id the player chose to hide until something newer
-const SEEN_KEY = 'wb_patch_session';  // shown once per visit, not on every page reload
+const SEEN_KEY = 'wb_patch_session';  // shown once per login, not again on a page reload
 
 export const latestPatch = () => PATCH_NOTES[0];
 
@@ -37,3 +37,6 @@ export function patchNotesOnLogin(then: () => void) {
   sessionStorage.setItem(SEEN_KEY, latest.id);
   openPatchNotes(then);
 }
+
+/** A fresh login (or log out): the next arrival in the game shows the notes again. */
+export function forgetPatchSeen() { sessionStorage.removeItem(SEEN_KEY); }
