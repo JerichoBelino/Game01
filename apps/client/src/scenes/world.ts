@@ -83,7 +83,7 @@ export class WorldScene extends Phaser.Scene {
   /** click-to-walk: the steps still to take, where we expect to be, and what to talk to on arrival */
   private route: Dir[] = [];
   /** the pointer being held on the map, and whether it has turned into steering */
-  private hold: { p: Phaser.Input.Pointer; at: number; x: number; y: number; steering: boolean; panning: boolean } | null = null;
+  private hold: { p: Phaser.Input.Pointer; at: number; x: number; y: number; steering: boolean; panning: boolean; walking: boolean } | null = null;
   /** true while the camera has been dragged away from the player; the next step glides it back */
   private looking = false;
   private routeAt: { x: number; y: number } | null = null;
@@ -245,7 +245,7 @@ export class WorldScene extends Phaser.Scene {
     this.hold = null;
     // dev only: lets the browser console inspect the scene
     if (import.meta.env.DEV) (window as unknown as { __world?: WorldScene }).__world = this;
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { this.hold = { p, at: this.time.now, x: p.x, y: p.y, steering: false, panning: false }; });
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { this.hold = { p, at: this.time.now, x: p.x, y: p.y, steering: false, panning: false, walking: this.route.length > 0 || this.moving }; });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       const h = this.hold;
       if (!h || h.p !== p || !p.isDown || h.steering) return;
@@ -439,6 +439,7 @@ export class WorldScene extends Phaser.Scene {
     this.placeTags();
     this.placeGuide();
     this.others?.place();
+    this.maybeRecenter();
     if (!this.player || this.blocked()) return;
     const k = this.keys;
     const dir: Dir | null = (k.UP.isDown || k.W.isDown) ? 'up' : (k.DOWN.isDown || k.S.isDown) ? 'down'
@@ -463,12 +464,24 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
+  /** After a drag, the camera stays put until the finger is lifted and the character has stopped walking. */
+  private maybeRecenter() {
+    if (!this.looking || !this.player || this.hold || this.moving || this.route.length) return;
+    const k = this.keys;
+    if (k && (k.UP.isDown || k.DOWN.isDown || k.LEFT.isDown || k.RIGHT.isDown || k.W.isDown || k.A.isDown || k.S.isDown || k.D.isDown)) return;
+    if (this.overlay.held) return;
+    this.looking = false;
+    const cam = this.cameras.main;
+    cam.startFollow(this.player, true, 0.08, 0.08, 0, 20); // a slow glide back...
+    this.time.delayedCall(800, () => { if (!this.looking) cam.setLerp(0.2, 0.2); }); // ...then the usual follow
+  }
+
   /** Held pointer: after a short hold or a drag, walk one tile at a time toward wherever it points. */
   private steerDir(): Dir | null {
     const h = this.hold;
     if (!h) return null;
     if (!h.p.isDown || this.overlay.talking || drawerOpen() || modalOpen() || store.busy) { if (!h.p.isDown) this.hold = null; return null; }
-    if (h.panning) return null;
+    if (h.panning || h.walking) return null;
     if (!h.steering) {
       if (this.time.now - h.at < 300) return null;
       h.steering = true;
@@ -574,7 +587,6 @@ export class WorldScene extends Phaser.Scene {
 
   private async step(dir: Dir) {
     this.moving = true;
-    if (this.looking) { this.looking = false; this.cameras.main.startFollow(this.player, true, 0.08, 0.08, 0, 20); this.time.delayedCall(700, () => { if (!this.looking) this.cameras.main.setLerp(0.2, 0.2); }); }
     clearTimeout(this.idleTimer);
     const turned = dir !== this.facing;
     this.facing = dir;
