@@ -9,3 +9,6 @@ const byName: Record<string, string> = Object.fromEntries(Object.entries(ART).ma
 
 export const heroFace = (id?: string) => (id ? byName[`hero-${id}-face`] : undefined);
 export const heroCard = (id?: string) => (id ? byName[`hero-${id}-card`] ?? byName[`hero-${id}`] : undefined);
+/** The full-body painting (faces right) and, if painted, the view from behind. */
+export const heroSprite = (id?: string) => (id ? byName[`hero-${id}`] : undefined);
+export const heroBack = (id?: string) => (id ? byName[`hero-${id}-back`] : undefined);

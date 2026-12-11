@@ -3,6 +3,7 @@ import { api, ApiError, type CharacterView, type CreatureView } from '../api';
 import { creatureSvg } from '../art/creatureArt';
 import { portraitSvg } from '../art/portrait';
 import { itemSvg } from '../art/itemArt';
+import { heroViewer } from './heroView';
 import { heroCard } from '../art/heroArt';
 import { chibiSvg, playerChibi } from '../art/chibi';
 import { bar, chip, clear, h, svg, toast } from '../dom';
@@ -147,15 +148,15 @@ function stat(label: string, v: number | string) {
 function characterPanel(c: CharacterView) {
   const cls = CLASSES[c.classId as ClassId];
   return [
-    h('div', { class: 'pet-hero' },
-      h('div', { class: 'portrait' }, svg(portraitSvg(c.appearance, c.classId as ClassId))),
-      h('div', { style: 'display:grid;gap:6px' },
-        h('h3', { style: 'font-size:22px' }, c.name),
-        h('div', {}, chip(cls.name, cls.color), ' ', h('span', { class: 'muted' }, `Level ${c.level}`)),
-        c.title ? h('div', { class: 'muted' }, `“${c.title}”`) : null,
-        h('small', { class: 'muted num' }, `XP ${c.xp} / ${c.xpToNext || 'max'}`), bar('xp', c.xp, c.xpToNext || 1),
-        h('small', { class: 'muted num' }, `HP ${c.hp} / ${c.stats.hp}`), bar('hp', c.hp, c.stats.hp),
-        h('small', { class: 'muted num' }, `MP ${c.mp} / ${c.stats.mp}`), bar('mp', c.mp, c.stats.mp))),
+    h('div', { class: 'hv-head' },
+      h('h3', {}, c.name),
+      h('div', {}, chip(cls.name, cls.color), ' ', h('span', { class: 'muted' }, `Level ${c.level}`), c.appearance.hero ? h('span', { class: 'muted' }, ` · ${Object.values(HEROES).find((x) => x.id === c.appearance.hero)?.name ?? ''}`) : null),
+      c.title ? h('div', { class: 'muted' }, `“${c.title}”`) : null),
+    heroViewer(c),
+    h('div', { class: 'hv-bars' },
+      h('small', { class: 'muted num' }, `XP ${c.xp} / ${c.xpToNext || 'max'}`), bar('xp', c.xp, c.xpToNext || 1),
+      h('small', { class: 'muted num' }, `HP ${c.hp} / ${c.stats.hp}`), bar('hp', c.hp, c.stats.hp),
+      h('small', { class: 'muted num' }, `MP ${c.mp} / ${c.stats.mp}`), bar('mp', c.mp, c.stats.mp)),
     heroSection(c),
     h('section', { class: 'sect' }, h('h3', {}, 'Stats (with gear)'),
       h('div', { class: 'statgrid' }, stat('Attack', c.stats.atk), stat('Defense', c.stats.def), stat('Speed', c.stats.spd), stat('Crit', `${c.stats.crit}%`), stat('Resist', c.stats.res))),
@@ -177,6 +178,7 @@ function characterPanel(c: CharacterView) {
 /** Pick, once, which painted hero of your class you appear as (look only; stats come from the class). */
 function heroSection(c: CharacterView) {
   const current = c.appearance.hero;
+  if (current) return null; // the hero viewer at the top shows them
   const mine = Object.values(HEROES).filter((hd) => hd.classId === c.classId && (!current || hd.id === current));
   if (!mine.length) return null;
   return h('section', { class: 'sect' }, h('h3', {}, current ? 'Hero' : 'Choose your hero'),
