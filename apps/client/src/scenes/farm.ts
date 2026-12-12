@@ -13,7 +13,16 @@ const ART = { w: 2000, h: 1125, pad: { x: 1000, y: 690, rx: 640, ry: 168 } };
 let artImg: HTMLImageElement | null = null;
 const artReady = new Promise<HTMLImageElement | null>((res) => { const im = new Image(); im.onload = () => { artImg = im; res(im); }; im.onerror = () => res(null); im.src = farmUrl; });
 
-interface Roamer { id: string; box: Phaser.GameObjects.Container; img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; chip: Phaser.GameObjects.Text; mine: boolean; busy: boolean; size: number }
+interface Roamer {
+  id: string; box: Phaser.GameObjects.Container; img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; chip: Phaser.GameObjects.Text;
+  mine: boolean; busy: boolean; size: number; base: number;
+  /** movement: velocity, target, facing (1 right, -1 left) and the turn-squash progress */
+  vx: number; vy: number; tx: number; ty: number; face: 1 | -1; flipT: number;
+  /** what it is doing, for how long, and what to do on arrival */
+  state: Behaviour; t: number; until: number; then?: Behaviour;
+  /** step cycle, walking pace, how lazy it is, who it went to see, when the next "z" floats up */
+  phase: number; pace: number; lazy: number; friend: Roamer | null; nextZ: number;
+}
 
 /** Seeded random, so the painted pasture looks the same every visit. */
 function rng(seed: number) {
@@ -25,6 +34,8 @@ export class FarmScene extends Phaser.Scene {
   private hud!: FarmHud;
   private roamers = new Map<string, Roamer>();
   private pad = { x: 0, y: 0, rx: 0, ry: 0 };
+  /** where creatures eat, drink and come in */
+  private spots = { feed: { x: 0, y: 0 }, water: { x: 0, y: 0 }, gate: { x: 0, y: 0 } };
   private bgKey = '';
   private fill = 0;
   private onExit: () => void = () => {};
@@ -74,6 +85,7 @@ export class FarmScene extends Phaser.Scene {
     g.scale(dpr, dpr);
     const r = rng(7);
     const { x: px, y: py, rx, ry } = this.pad;
+    this.spots = { feed: { x: px + rx * 0.5, y: py - ry * 0.5 + 30 }, water: { x: px - rx * 0.45, y: py - ry * 0.62 + 30 }, gate: { x: px, y: py + ry } };
 
     // meadow: warm light at the top, deeper green below, with tufts and flowers
     const sky = g.createLinearGradient(0, 0, 0, H);
@@ -153,6 +165,8 @@ export class FarmScene extends Phaser.Scene {
     const k = Math.max(W / ART.w, H / ART.h);
     const ox = (W - ART.w * k) / 2, oy = (H - ART.h * k) / 2;
     this.pad = { x: ox + ART.pad.x * k, y: oy + ART.pad.y * k, rx: ART.pad.rx * k, ry: ART.pad.ry * k };
+    const at = (x: number, y: number) => ({ x: ox + x * k, y: oy + y * k });
+    this.spots = { feed: at(1420, 610), water: at(1245, 595), gate: at(830, 890) };
     const key = 'farm-art';
     if (!this.textures.exists(key)) this.textures.addImage(key, im);
     this.children.getByName('farm-bg')?.destroy();
@@ -211,22 +225,33 @@ export class FarmScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------ the creatures
+  //
+  // Each creature is steered every frame rather than tweened between points: it speeds up and slows
+  // down, curves toward where it is going, keeps a little space from the others and turns back from
+  // the fence. Between walks it does something: looks around, grazes, sits, naps, hops, or wanders
+  // over to the troughs or to another creature. Its body is animated from the same loop (a stepping
+  // bob and sway while walking, breathing while still), and things further back look a bit smaller.
+
   private async sync(v: FarmView) {
     const fill = Math.max(0, Math.min(1, v.feed / Math.max(48, v.growing * 24)));
     if (Math.abs(fill - this.fill) > 0.01) { this.fill = fill; if (!artImg) this.paint(); }
+    const first = this.roamers.size === 0 && !this.seeded;
+    this.seeded = true;
     const pens: [FarmPen, boolean][] = [...v.mine.map((p) => [p, true] as [FarmPen, boolean]), ...v.others.map((p) => [p, false] as [FarmPen, boolean])];
     const ids = new Set(pens.map(([p]) => p.id));
-    for (const [id, r] of this.roamers) if (!ids.has(id)) { r.box.destroy(); this.roamers.delete(id); }
+    for (const [id, r] of this.roamers) if (!ids.has(id)) { this.tweens.add({ targets: r.box, alpha: 0, duration: 300, onComplete: () => r.box.destroy() }); this.roamers.delete(id); }
     for (const [p, mine] of pens) {
       const have = this.roamers.get(p.id);
       if (have) { this.dress(have, p); continue; }
       const key = await creatureTexture(this, p.speciesId, false, 192);
       if (!this.sys.isActive() || this.roamers.has(p.id)) continue;
-      this.spawn(p, mine, key);
+      this.spawn(p, mine, key, !first);
     }
   }
 
-  private spawn(p: FarmPen, mine: boolean, key: string) {
+  private seeded = false;
+
+  private spawn(p: FarmPen, mine: boolean, key: string, viaGate: boolean) {
     const size = mine ? 104 : 88;
     const img = this.add.image(0, 0, key).setOrigin(0.5, 0.88).setDisplaySize(size, size);
     const label = this.add.text(0, -size * 0.66, '', {
@@ -237,19 +262,32 @@ export class FarmScene extends Phaser.Scene {
       fontFamily: 'Nunito', fontSize: '12px', fontStyle: '900', color: '#3d2716', backgroundColor: '#ffe07a', padding: { x: 6, y: 2 },
     }).setOrigin(0.5, 1);
     const box = this.add.container(0, 0, [img, label, chip]);
-    const r: Roamer = { id: p.id, box, img, label, chip, mine, busy: false, size };
+    // a personality: some are brisk, some amble; some are restless, some lazy
+    const pace = 0.8 + Math.random() * 0.45;
+    const r: Roamer = {
+      id: p.id, box, img, label, chip, mine, busy: false, size, base: img.scaleX,
+      vx: 0, vy: 0, tx: 0, ty: 0, face: Math.random() < 0.5 ? -1 : 1, flipT: 1,
+      state: 'idle', t: 0, until: 0.5 + Math.random() * 2, phase: Math.random() * 6, pace, lazy: Math.random(), friend: null, nextZ: 0,
+    };
     this.roamers.set(p.id, r);
-    img.setInteractive({ useHandCursor: true, pixelPerfect: false });
+    img.setInteractive({ useHandCursor: true });
     img.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
       this.hud.showCard(p.id, ptr.x, ptr.y - size * 0.6);
-      this.tweens.add({ targets: img, scaleY: img.scaleY * 0.9, scaleX: img.scaleX * 1.08, duration: 90, yoyo: true });
+      // it notices you: stops and hops
+      this.behave(r, 'hop', 0.7);
     });
     this.dress(r, p);
-    // arrive through the gate the first time, then wander
-    const spot = this.randomSpot();
-    box.setPosition(spot.x, spot.y).setAlpha(0).setDepth(spot.y);
-    this.tweens.add({ targets: box, alpha: 1, duration: 400 });
-    this.time.delayedCall(300 + Math.random() * 1500, () => this.wander(r));
+    if (viaGate) {
+      // new arrivals come in through the gate
+      box.setPosition(this.spots.gate.x, this.spots.gate.y + 30);
+      const s = this.randomSpot(this.pad.x, this.pad.y, this.pad.rx * 0.5);
+      this.walkTo(r, s.x, s.y);
+    } else {
+      const s = this.randomSpot();
+      box.setPosition(s.x, s.y);
+    }
+    box.setAlpha(0).setDepth(box.y);
+    this.tweens.add({ targets: box, alpha: 1, duration: 500 });
   }
 
   private dress(r: Roamer, p: FarmPen) {
@@ -257,59 +295,188 @@ export class FarmScene extends Phaser.Scene {
     const show = r.mine && p.stored >= p.perHour;
     r.chip.setText(show ? `+${p.stored.toLocaleString('en-US')} XP` : '').setVisible(show);
     r.chip.setY(-r.size * 0.66 - (r.mine ? 20 : 34));
-    r.label.setAlpha(this.hud.view && !p.capped && this.hud.view.feed <= 0 ? 0.7 : 1);
   }
 
-  private randomSpot() {
-    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.82;
-    let x = this.pad.x + Math.cos(a) * this.pad.rx * d;
-    // on wide screens, stay in the open between the side panels
+  private get hungry() { return !!this.hud?.view && this.hud.view.feed <= 0; }
+
+  /** A point inside the paddock (or within `radius` of a point), clear of the side panels on wide screens. */
+  private randomSpot(cx = this.pad.x, cy = this.pad.y, radius = 0) {
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random());
+      const x = radius ? cx + Math.cos(a) * radius * d : this.pad.x + Math.cos(a) * this.pad.rx * 0.82 * d;
+      const y = radius ? cy + Math.sin(a) * radius * d * (this.pad.ry / this.pad.rx) * 1.6 : this.pad.y + Math.sin(a) * this.pad.ry * 0.82 * d;
+      if (this.inside(x, y, 0.82) && this.open(x)) return { x, y };
+    }
+    return { x: this.pad.x, y: this.pad.y };
+  }
+  /** How far out from the paddock centre a point is: 1 is the fence. */
+  private norm(x: number, y: number) { const dx = (x - this.pad.x) / this.pad.rx, dy = (y - this.pad.y) / this.pad.ry; return Math.sqrt(dx * dx + dy * dy); }
+  private inside(x: number, y: number, k: number) { return this.norm(x, y) <= k; }
+  /** On wide screens, the side panels cover the paddock's ends; on phones, stay on screen. */
+  private open(x: number) {
     const W = this.scale.width;
-    if (W > 720) x = Phaser.Math.Clamp(x, Math.min(this.pad.x - 60, 330), Math.max(this.pad.x + 60, W - 330));
-    else x = Phaser.Math.Clamp(x, 50, W - 50);
-    return { x, y: this.pad.y + Math.sin(a) * this.pad.ry * d };
+    if (W > 720) return x > Math.min(this.pad.x - 60, 330) && x < Math.max(this.pad.x + 60, W - 330);
+    return x > 50 && x < W - 50;
   }
 
   /** Keeps a creature inside the paddock after the screen changes size. */
   private place(r: Roamer) {
-    const { x, y, rx, ry } = this.pad;
-    const dx = (r.box.x - x) / rx, dy = (r.box.y - y) / ry;
-    if (dx * dx + dy * dy > 0.7) { const s = this.randomSpot(); r.box.setPosition(s.x, s.y).setDepth(s.y); }
+    if (this.norm(r.box.x, r.box.y) > 0.9 || !this.open(r.box.x)) { const s = this.randomSpot(); r.box.setPosition(s.x, s.y).setDepth(s.y); r.vx = r.vy = 0; this.behave(r, 'idle', 1); }
   }
 
-  private wander(r: Roamer) {
-    if (!this.sys.isActive() || !r.box.active) return;
+  private walkTo(r: Roamer, x: number, y: number, then: Behaviour = 'auto') {
+    r.tx = x; r.ty = y; r.then = then;
+    r.state = 'walk'; r.t = 0; r.until = 30;
+  }
+  private behave(r: Roamer, s: Behaviour, secs: number) {
+    r.state = s; r.t = 0; r.until = secs; r.vx *= 0.3; r.vy *= 0.3;
+  }
+
+  /** What a creature does after it arrives somewhere. */
+  private decide(r: Roamer) {
+    const hungry = this.hungry;
     const roll = Math.random();
-    // sometimes graze, hop for joy or nap a while
-    if (roll < 0.22) {
-      this.tweens.add({ targets: r.img, angle: { from: 0, to: r.img.flipX ? -8 : 8 }, duration: 380, yoyo: true, repeat: 2, onComplete: () => this.time.delayedCall(800, () => this.wander(r)) });
-      return;
-    }
-    if (roll < 0.32) {
-      this.tweens.add({ targets: r.img, y: -18, duration: 220, yoyo: true, repeat: 1, ease: 'Quad.out', onComplete: () => this.time.delayedCall(900, () => this.wander(r)) });
-      if (r.mine && r.chip.visible) this.sparkle(r);
-      return;
-    }
-    if (roll < 0.4) {
-      const z = this.add.text(r.box.x + 16, r.box.y - r.size * 0.8, 'z', { fontFamily: 'Nunito', fontSize: '16px', fontStyle: '900', color: '#ffffff', stroke: '#140b05', strokeThickness: 3 }).setDepth(r.box.y + 1);
-      this.tweens.add({ targets: z, y: z.y - 30, x: z.x + 10, alpha: 0, duration: 2200, onComplete: () => z.destroy() });
-      this.time.delayedCall(2600, () => this.wander(r));
-      return;
-    }
-    const to = this.randomSpot();
-    const dist = Phaser.Math.Distance.Between(r.box.x, r.box.y, to.x, to.y);
-    r.img.setFlipX(to.x < r.box.x);
-    const steps = this.tweens.add({ targets: r.img, y: -6, duration: 170, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-    this.tweens.add({
-      targets: r.box, x: to.x, y: to.y, duration: Math.max(900, dist * 22), ease: 'Sine.inOut',
-      onUpdate: () => r.box.setDepth(r.box.y),
-      onComplete: () => { steps.stop(); r.img.setY(0); this.time.delayedCall(1200 + Math.random() * 3200, () => this.wander(r)); },
-    });
+    const lazy = r.lazy * (hungry ? 1.6 : 1);
+    if (roll < 0.28) return this.behave(r, 'idle', 1.5 + Math.random() * 3);
+    if (roll < 0.42) return this.behave(r, 'look', 2 + Math.random() * 2.5);
+    if (roll < 0.62 && !hungry) return this.behave(r, 'graze', 3 + Math.random() * 4);
+    if (roll < 0.62 + 0.12 * lazy) return this.behave(r, 'sit', 5 + Math.random() * 6);
+    if (roll < 0.66 + 0.08 * lazy) return this.behave(r, 'sleep', 9 + Math.random() * 10);
+    if (roll < 0.72 && !hungry) return this.behave(r, 'hop', 0.75);
+    return this.behave(r, 'idle', 1 + Math.random() * 2);
   }
 
-  /** A little "+XP" puff over your creature that has XP waiting. */
-  private sparkle(r: Roamer) {
-    const t = this.add.text(r.box.x, r.box.y - r.size * 1.1, '✦', { fontFamily: 'Nunito', fontSize: '18px', color: '#ffe07a', stroke: '#140b05', strokeThickness: 3 }).setOrigin(0.5).setDepth(r.box.y + 2);
-    this.tweens.add({ targets: t, y: t.y - 26, alpha: 0, scale: 1.4, duration: 900, onComplete: () => t.destroy() });
+  /** Where to go next: a short ramble most of the time, sometimes the troughs or a friend. */
+  private nextWalk(r: Roamer) {
+    const roll = Math.random();
+    if (roll < 0.14 && !this.hungry) {
+      const t = Math.random() < 0.6 ? this.spots.feed : this.spots.water;
+      // only if the trough is in view (on narrow screens a panel may cover it)
+      if (this.open(t.x)) return this.walkTo(r, t.x + (Math.random() - 0.5) * 40, t.y + 14 + Math.random() * 10, 'eat');
+    }
+    if (roll < 0.26 && this.roamers.size > 1) {
+      const others = [...this.roamers.values()].filter((o) => o !== r);
+      const o = others[Math.floor(Math.random() * others.length)];
+      const side = r.box.x < o.box.x ? -1 : 1;
+      const x = o.box.x + side * (o.size * 0.55 + r.size * 0.35), y = o.box.y + (Math.random() - 0.5) * 16;
+      if (this.inside(x, y, 0.85) && this.open(x)) { r.friend = o; return this.walkTo(r, x, y, 'greet'); }
+    }
+    // mostly a short ramble from where it stands
+    const s = roll < 0.85 ? this.randomSpot(r.box.x, r.box.y, 70 + Math.random() * 140) : this.randomSpot();
+    this.walkTo(r, s.x, s.y);
+  }
+
+  update(_time: number, deltaMs: number) {
+    const dt = Math.min(0.05, deltaMs / 1000);
+    const scale = Math.max(0.6, this.pad.rx / 420); // walking speed follows how big the paddock is on screen
+    const list = [...this.roamers.values()];
+    for (const r of list) {
+      if (!r.box.active) continue;
+      r.t += dt;
+      const hungry = this.hungry;
+      if (r.state === 'walk') this.steer(r, dt, scale, list, hungry);
+      else {
+        // still: drift to a stop, but get nudged aside if someone is standing on top of it
+        r.vx *= 0.85; r.vy *= 0.85;
+        const p = this.separation(r, list, 0.6);
+        r.box.x += (r.vx + p.x * 22) * dt; r.box.y += (r.vy + p.y * 12) * dt;
+        if (r.state === 'look' && r.t > 0.6 && Math.random() < dt * 0.9) this.turn(r, -r.face as 1 | -1);
+        if (r.state === 'greet' && r.friend?.box.active) this.turn(r, r.friend.box.x > r.box.x ? 1 : -1);
+        if (r.state === 'sleep' && r.t > r.nextZ) { r.nextZ = r.t + 1.6; this.zzz(r); }
+        if (r.t >= r.until) {
+          if (r.state === 'greet' && r.friend?.box.active && r.friend.state !== 'walk' && Math.random() < 0.5) this.behave(r.friend, 'hop', 0.75);
+          r.friend = null;
+          // restless ones move again sooner
+          if (Math.random() < 0.75 - r.lazy * 0.25 || r.state === 'sleep' || r.state === 'sit') this.nextWalk(r); else this.decide(r);
+        }
+      }
+      this.animate(r, dt);
+      // perspective: further back looks smaller
+      const back = Phaser.Math.Clamp((r.box.y - (this.pad.y - this.pad.ry)) / (this.pad.ry * 2), 0, 1);
+      r.box.setScale(0.86 + back * 0.2).setDepth(r.box.y);
+    }
+  }
+
+  private steer(r: Roamer, dt: number, scale: number, list: Roamer[], hungry: boolean) {
+    const dx = r.tx - r.box.x, dy = r.ty - r.box.y;
+    const dist = Math.hypot(dx, dy);
+    const max = 46 * r.pace * scale * (hungry ? 0.7 : 1);
+    // slow down on arrival, set off gently
+    const want = Math.min(max, dist * 1.4) * Math.min(1, 0.35 + r.t * 1.5);
+    let ax = dist > 0.1 ? (dx / dist) * want : 0, ay = dist > 0.1 ? (dy / dist) * want : 0;
+    // a lazy curve: drift a little to one side of the straight line, fading as it gets close
+    const wob = Math.sin(r.t * 0.9 + r.phase) * 0.35 * Math.min(1, dist / 80);
+    [ax, ay] = [ax - ay * wob, ay + ax * wob];
+    const sep = this.separation(r, list, 1);
+    ax += sep.x * max * 0.9; ay += sep.y * max * 0.6;
+    // turn back from the fence and the panels
+    const n = this.norm(r.box.x, r.box.y);
+    if (n > 0.86) { ax += ((this.pad.x - r.box.x) / this.pad.rx) * max * 2 * (n - 0.86) * 8; ay += ((this.pad.y - r.box.y) / this.pad.ry) * max * 2 * (n - 0.86) * 8; }
+    // steering: velocity eases toward the wish, so starts, stops and turns are smooth
+    const k = Math.min(1, dt * 3.2);
+    r.vx += (ax - r.vx) * k; r.vy += (ay * 0.75 - r.vy) * k; // walking "into" the picture is slower
+    r.box.x += r.vx * dt; r.box.y += r.vy * dt;
+    if (Math.abs(r.vx) > 6) this.turn(r, r.vx > 0 ? 1 : -1);
+    if ((dist < 5 && Math.hypot(r.vx, r.vy) < 12) || r.t > r.until) {
+      const then = r.then ?? 'auto';
+      if (then === 'eat') { this.turn(r, r.tx < this.pad.x ? -1 : 1); this.behave(r, 'graze', 4 + Math.random() * 4); }
+      else if (then === 'greet') this.behave(r, 'greet', 2 + Math.random() * 2);
+      else this.decide(r);
+    }
+  }
+
+  /** A push away from creatures that are too close (0 when nobody is near). */
+  private separation(r: Roamer, list: Roamer[], strength: number) {
+    let x = 0, y = 0;
+    for (const o of list) {
+      if (o === r || !o.box.active) continue;
+      const dx = r.box.x - o.box.x, dy = (r.box.y - o.box.y) * 1.8;
+      const d = Math.hypot(dx, dy), room = (r.size + o.size) * 0.38;
+      if (d > 0.01 && d < room) { const f = ((room - d) / room) * strength; x += (dx / d) * f; y += (dy / d) * f; }
+    }
+    return { x, y };
+  }
+
+  /** Turning round: a quick squash through the middle instead of a snap. */
+  private turn(r: Roamer, face: 1 | -1) {
+    if (face === r.face || r.flipT < 1) return;
+    r.face = face; r.flipT = 0;
+  }
+
+  /** The body, drawn from the state each frame: stepping, swaying, breathing, grazing, sitting. */
+  private animate(r: Roamer, dt: number) {
+    const b = r.base, img = r.img;
+    let sx = 1, sy = 1, y = 0, ang = 0;
+    if (r.state === 'walk') {
+      const sp = Math.hypot(r.vx, r.vy);
+      const s = Math.min(1, sp / 40);
+      r.phase += dt * (5 + sp * 0.12);
+      const step = Math.abs(Math.sin(r.phase));
+      y = -step * 6 * s;
+      ang = Math.sin(r.phase) * 3 * s + r.face * 2 * s; // sway, and lean into the walk
+      sy = 1 - (1 - step) * 0.05 * s; sx = 1 + (1 - step) * 0.04 * s;
+    } else {
+      const t = r.t;
+      const breathe = Math.sin(t * 2.4 + r.phase) * 0.018;
+      sy = 1 + breathe; sx = 1 - breathe * 0.6;
+      if (r.state === 'graze') { const dip = Math.min(1, t * 2) * (1 - Math.max(0, t - r.until + 0.5) * 2); ang = r.face * (7 + Math.sin(t * 7) * 2.5) * dip; y = 2 * dip; }
+      if (r.state === 'sit' || r.state === 'sleep') { const s = Math.min(1, t * 1.6); const slow = r.state === 'sleep' ? Math.sin(t * 1.3) * 0.025 : 0; sy = 1 - 0.1 * s + slow + breathe * 0.4; sx = 1 + 0.06 * s; y = 2 * s; }
+      if (r.state === 'hop') { const h = Math.abs(Math.sin((t / 0.375) * Math.PI)); y = -h * 16; sy = 1 + h * 0.08; sx = 1 - h * 0.05; }
+      if (r.state === 'greet') ang = Math.sin(t * 5) * 2;
+    }
+    // the turn squash
+    if (r.flipT < 1) {
+      r.flipT = Math.min(1, r.flipT + dt * 6);
+      sx *= Math.max(0.15, Math.abs(Math.cos(r.flipT * Math.PI)));
+      if (r.flipT >= 0.5) img.setFlipX(r.face < 0);
+    } else img.setFlipX(r.face < 0);
+    img.setScale(b * sx, b * sy).setY(y).setAngle(ang);
+  }
+
+  private zzz(r: Roamer) {
+    const z = this.add.text(r.box.x + 14 * r.face, r.box.y - r.size * 0.55, 'z', { fontFamily: 'Nunito', fontSize: '15px', fontStyle: '900', color: '#ffffff', stroke: '#140b05', strokeThickness: 3 }).setDepth(r.box.y + 1);
+    this.tweens.add({ targets: z, y: z.y - 28, x: z.x + 10 * r.face, alpha: 0, scale: 1.4, duration: 2200, onComplete: () => z.destroy() });
   }
 }
+
+type Behaviour = 'walk' | 'idle' | 'look' | 'graze' | 'sit' | 'sleep' | 'hop' | 'greet' | 'eat' | 'auto';
