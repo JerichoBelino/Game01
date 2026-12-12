@@ -15,6 +15,7 @@ import { net } from './net';
 import { ChatBox } from './ui/chat';
 import { socialHooks } from './ui/social';
 import { dailyReady, openDaily } from './ui/daily';
+import { hallHooks, worldBossHere } from './ui/hall';
 import { forgetPatchSeen, openPatchNotes, patchNotesOnLogin } from './ui/patchNotes';
 import { EventBanner, watchAchievements } from './ui/live';
 import { refreshDrawer } from './ui/panels';
@@ -48,7 +49,7 @@ async function boot() {
   await startGame();
 }
 
-const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['formation', 'Formation', 'F'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X'], ['quests', 'Quests', 'J'], ['summon', 'Summon', 'U'], ['social', 'Social', 'O'], ['awards', 'Awards', 'H'], ['map', 'Map', 'M']];
+const NAV: [DrawerKind, string, string][] = [['character', 'Character', 'C'], ['pets', 'Creatures', 'P'], ['formation', 'Formation', 'F'], ['bag', 'Bag', 'B'], ['dex', 'Bondex', 'X'], ['quests', 'Quests', 'J'], ['summon', 'Summon', 'U'], ['social', 'Social', 'O'], ['hall', 'Challenges', 'K'], ['awards', 'Awards', 'H'], ['map', 'Map', 'M']];
 
 async function startGame() {
   clear(root);
@@ -92,6 +93,12 @@ async function startGame() {
   syncDaily();
   store.onChange(syncDaily);
   setInterval(syncDaily, 60_000);
+  // a glowing dot on Challenges while the world boss is here
+  const hallBadge = h('span', { class: 'badge live', hidden: true }, '!');
+  nav.querySelector('[aria-label="Challenges"] .dk-orb')!.append(hallBadge);
+  const syncHall = () => { hallBadge.hidden = !worldBossHere(); hallBadge.title = 'The world boss is here!'; };
+  syncHall();
+  setInterval(syncHall, 30_000);
   // on arrival: the patch notes first, then today's login reward
   setTimeout(() => { if (!document.querySelector('.modal-bg')) patchNotesOnLogin(() => { if (dailyReady()) setTimeout(() => { if (!document.querySelector('.modal-bg')) openDaily(); }, 300); }); }, 1500);
   watchDrawer((k) => navBtns.forEach((b, key) => b.setAttribute('aria-pressed', String(key === k))));
@@ -138,6 +145,7 @@ async function startGame() {
   const chat = new ChatBox(stage);
   socialHooks.whisper = (name) => { closeDrawer(); chat.whisper(name); };
   socialHooks.fight = (b) => { closeDrawer(); (game?.scene.getScene('world') as WorldScene | undefined)?.startBattle(b); };
+  hallHooks.fight = socialHooks.fight;
   net.connect();
   new EventBanner(stage);
   watchAchievements(refreshDrawer);

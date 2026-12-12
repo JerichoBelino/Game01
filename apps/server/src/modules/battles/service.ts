@@ -15,6 +15,7 @@ import { battleQuestEvents, questEvents, type QuestUpdate } from '../quests/serv
 import { modsFor } from '../live/events.js';
 import { dungeonStageDone } from '../live/dungeons.js';
 import { settleRaid } from '../social/raids.js';
+import { settleArena, settleWorldBoss, towerCleared } from '../challenges/service.js';
 
 type BattleRow = typeof battles.$inferSelect;
 
@@ -31,6 +32,8 @@ export function battleView(b: BattleRow) {
     capturable: s.capturable && (s.kind === 'wild' || s.phase >= 2),
     phase: s.phase,
     ...(s.raid ? { raid: { id: s.raid.id, revive: s.raid.revive } } : {}),
+    ...(s.arena ? { arena: { name: s.arena.name, rating: s.arena.rating, look: s.arena.look } } : {}),
+    ...(s.tower ? { tower: s.tower } : {}),
     allies: s.allies.map(strip),
     bench: s.bench.map(strip),
     enemies: s.enemies.map(strip),
@@ -115,6 +118,8 @@ export interface Outcome {
   quests?: QuestUpdate[];
   dungeon?: { id: string; stage: number; total: number; next: number | null; rewards: string[] };
   raid?: { damage: number; defeated: boolean; dealt: number[] };
+  arena?: { won: boolean; delta: number; rating: number; tier: string; promoted: boolean };
+  tower?: { floor: number; cleared: boolean; reward: { gold: number; gems: number; items: [string, number][] } | null };
 }
 
 /** Resolves one round. Everything happens in a single transaction with the battle row locked. */
@@ -159,6 +164,12 @@ async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
 
 async function settleBattle(tx: Tx, characterId: string, b: BattleRow, state: BattleState): Promise<Outcome> {
   if (state.kind === 'raid') return settleRaid(tx, characterId, state, b.id);
+  if (state.kind === 'worldboss') return settleWorldBoss(tx, characterId, state, b.id);
+  if (state.kind === 'arena') return settleArena(tx, characterId, state, b.id);
+  if (state.kind === 'tower' && state.status !== 'won') {
+    const floor = state.tower!.floor;
+    return { status: state.status, lines: [state.status === 'fled' ? `You step back down from floor ${floor}.` : `Floor ${floor} was too much this time. Train up and climb again; the tower costs nothing to retry.`], tower: { floor, cleared: false, reward: null } };
+  }
   const c = await lockCharacter(tx, characterId);
   const lines: string[] = [];
   const everyone = [...state.allies, ...state.bench];
@@ -253,7 +264,13 @@ async function settleBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
     lines.push(...d.lines);
     dungeon = { id: state.dungeon.id, stage: state.dungeon.stage, total: DUNGEONS[state.dungeon.id].stages.length, next: d.next, rewards: d.rewards };
   }
+  let tower: Outcome['tower'];
+  if (state.tower) {
+    const t = await towerCleared(tx, characterId, state.tower.floor, b.id);
+    lines.push(...t.lines);
+    tower = { floor: state.tower.floor, cleared: true, reward: t.reward };
+  }
   const defeated = state.enemies.filter((e) => e.hp <= 0 && e.speciesId).map((e) => e.speciesId!);
   const quests = await questEvents(tx, characterId, battleQuestEvents(c.mapId, defeated, caught.map((x) => x.speciesId), b.bossId));
-  return { status: state.status, rewards: { ...r, levelUps, evolveReady, caught, bossItems, bossGems }, lines, quests, dungeon };
+  return { status: state.status, rewards: { ...r, levelUps, evolveReady, caught, bossItems, bossGems }, lines, quests, dungeon, tower };
 }

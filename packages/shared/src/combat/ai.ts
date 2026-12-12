@@ -11,7 +11,9 @@ export function chooseEnemyAction(me: Fighter, state: BattleState, rng: Rng): Ac
   const foes = state.allies.filter(alive);
   const friends = state.enemies.filter(alive);
   if (!foes.length) return { actor: me.id, kind: 'defend' };
-  const usable: Skill[] = me.skills.map((s) => SKILLS[s]).filter((s) => s && (me.cooldowns[s.id] ?? 0) <= 0);
+  // a tamer needs the MP for a skill (raid and story bosses have no MP pool and cast freely)
+  const affordable = (s: Skill) => me.kind !== 'character' || me.maxMp === 0 || me.mp >= s.mp;
+  const usable: Skill[] = me.skills.map((s) => SKILLS[s]).filter((s) => s && (me.cooldowns[s.id] ?? 0) <= 0 && affordable(s));
 
   // 1. Heal a hurt friend
   const hurt = [...friends].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];

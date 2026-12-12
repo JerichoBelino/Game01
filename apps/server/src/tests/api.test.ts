@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -6,12 +6,12 @@ import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { Hub } from '../realtime/hub.js';
 import { sql, eq } from 'drizzle-orm';
 import type { Express } from 'express';
-import { SUNMEADOW, SALTWIND, CINDER_CRAGS, STORMSPIRE, ASTRAL_SANCTUM, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, RAID, DAILY_REWARDS, dailyDay, applyXp, feedXp, type Action } from '@wildbond/shared';
+import { SUNMEADOW, SALTWIND, CINDER_CRAGS, STORMSPIRE, ASTRAL_SANCTUM, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, RAID, DAILY_REWARDS, dailyDay, applyXp, feedXp, ARENA, WORLD_BOSS, towerFloor, towerReward, worldBossWindow, type Action } from '@wildbond/shared';
 import { makeDb, type Db } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
 import { seed } from '../db/seed.js';
 import { createApp } from '../app.js';
-import { achievements, battles, characters, characterStats, creatureInstances, currencies, dungeonProgress, guildRaids, itemInstances, questProgress, transactions } from '../db/schema.js';
+import { achievements, battles, characters, characterStats, creatureInstances, currencies, dungeonProgress, guildRaids, itemInstances, ladder, questProgress, transactions, worldBosses } from '../db/schema.js';
 import { addItem, changeCurrency } from '../modules/economy/service.js';
 import { giveCreature } from '../modules/creatures/service.js';
 
@@ -907,5 +907,141 @@ describe('feeding duplicates', () => {
     const want = applyXp(12, 0, feedXp(6, 0), 100);
     expect(fed).toMatchObject({ level: want.level, xp: want.xp });
     expect(r.body.message).toContain(`+${feedXp(6, 0)} XP`);
+  });
+});
+
+describe('challenge hall', () => {
+  it('arena: fights a rival run by the computer, moves the rating and limits fights per day', async () => {
+    const a = await newPlayer('Gladia');
+    const hall = (await a.agent.get('/api/challenges').expect(200)).body;
+    expect(hall.power).toBeGreaterThan(0);
+    expect(hall.arena.rating).toBe(ARENA.startRating);
+    expect(hall.arena.offers).toHaveLength(ARENA.offers);
+    expect(hall.arena.fightsLeft).toBe(ARENA.fightsPerDay);
+    const f = (await a.agent.post('/api/arena/fight').send({ index: 0 }).expect(200)).body.battle;
+    expect(f.kind).toBe('arena');
+    expect(f.arena.name).toBe(hall.arena.offers[0].name);
+    expect(f.enemies.some((e: { id: string; kind: string }) => e.id === 'o' && e.kind === 'character')).toBe(true);
+    expect(f.allies.every((x: { hp: number; maxHp: number }) => x.hp === x.maxHp)).toBe(true);
+    // no items in the arena; giving up is a loss
+    const turn = f.turn;
+    await a.agent.post(`/api/battles/${f.id}/actions`).send({ turn, actions: f.allies.map((x: { id: string }) => (x.id === 'c' ? { actor: 'c', kind: 'item', itemId: 'potion', target: 'c' } : { actor: x.id, kind: 'defend' })) }).expect(400);
+    const before = await gold(a.character.id);
+    const out = (await a.agent.post(`/api/battles/${f.id}/actions`).send({ turn, actions: f.allies.map((x: { id: string }) => (x.id === 'c' ? { actor: 'c', kind: 'flee' } : { actor: x.id, kind: 'defend' })) }).expect(200)).body;
+    expect(out.battle.status).toBe('lost');
+    expect(out.outcome.arena.won).toBe(false);
+    expect(out.outcome.arena.delta).toBeLessThan(0);
+    expect(await gold(a.character.id)).toBe(before + ARENA.lossGold);
+    const after = (await a.agent.get('/api/challenges').expect(200)).body.arena;
+    expect(after.rating).toBe(ARENA.startRating + out.outcome.arena.delta);
+    expect(after.fightsLeft).toBe(ARENA.fightsPerDay - 1);
+    expect(after.losses).toBe(1);
+    expect(after.history[0]).toMatchObject({ vs: hall.arena.offers[0].name, won: false });
+    // the day's fights run out
+    await db.update(ladder).set({ dayFights: ARENA.fightsPerDay }).where(eq(ladder.characterId, a.character.id));
+    await a.agent.post('/api/arena/fight').send({ index: 0 }).expect(409);
+    // the weekly reward pays once
+    await a.agent.post('/api/arena/claim').send({}).expect(409);
+    await db.update(ladder).set({ week: 1 }).where(eq(ladder.characterId, a.character.id));
+    const g0 = await gold(a.character.id);
+    await a.agent.post('/api/arena/claim').send({}).expect(200);
+    expect(await gold(a.character.id)).toBe(g0 + ARENA.tiers[0].reward.gold);
+    await a.agent.post('/api/arena/claim').send({}).expect(409);
+  });
+
+  it('tower: climbs one floor at a time and pays each floor once', async () => {
+    const a = await newPlayer('Climber');
+    const t = (await a.agent.get('/api/challenges').expect(200)).body.tower;
+    expect(t.best).toBe(0);
+    expect(t.next.floor).toBe(1);
+    expect(t.next.enemies.map((e: { speciesId: string }) => e.speciesId)).toEqual(towerFloor(1).enemies.map(([id]) => id));
+    const f = (await a.agent.post('/api/tower/fight').send({}).expect(200)).body.battle;
+    expect(f.kind).toBe('tower');
+    expect(f.capturable).toBe(false);
+    // weaken the floor so one round of attacks wins it
+    const [row] = await db.select().from(battles).where(eq(battles.id, f.id));
+    const st = row.state as { enemies: { hp: number; def: number }[] };
+    for (const e of st.enemies) { e.hp = 1; e.def = 1; }
+    await db.update(battles).set({ state: st }).where(eq(battles.id, f.id));
+    const before = await gold(a.character.id);
+    let b = f;
+    let out;
+    for (let i = 0; i < 6 && b.status === 'active'; i++) {
+      out = (await a.agent.post(`/api/battles/${b.id}/actions`).send({ turn: b.turn, actions: autoActions(b) }).expect(200)).body;
+      b = out.battle;
+    }
+    expect(b.status).toBe('won');
+    expect(out.outcome.tower).toMatchObject({ floor: 1, cleared: true });
+    expect(await gold(a.character.id)).toBeGreaterThanOrEqual(before + towerReward(1).gold);
+    const t2 = (await a.agent.get('/api/challenges').expect(200)).body.tower;
+    expect(t2.best).toBe(1);
+    expect(t2.next.floor).toBe(2);
+    // losing costs nothing
+    const g = await gold(a.character.id);
+    const f2 = (await a.agent.post('/api/tower/fight').send({}).expect(200)).body.battle;
+    const quit = (await a.agent.post(`/api/battles/${f2.id}/actions`).send({ turn: f2.turn, actions: f2.allies.map((x: { id: string }) => (x.id === 'c' ? { actor: 'c', kind: 'flee' } : { actor: x.id, kind: 'defend' })) }).expect(200)).body;
+    expect(quit.battle.status).toBe('fled');
+    expect(await gold(a.character.id)).toBe(g);
+    expect((await a.agent.get('/api/challenges').expect(200)).body.tower.best).toBe(1);
+  });
+
+  it('world boss: only while it is here, shares one pool, pays by rank once it leaves', async () => {
+    const w = worldBossWindow();
+    // a time inside the next appearance, and one just after it
+    const during = w.next + 5 * 60_000;
+    const after = w.next + (WORLD_BOSS.openMinutes + 5) * 60_000;
+    const a = await newPlayer('Slayer');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(w.next - 60 * 60_000);
+      const closed = (await a.agent.get('/api/challenges').expect(200)).body.worldBoss;
+      expect(closed.open).toBe(false);
+      await a.agent.post('/api/worldboss/fight').send({}).expect(409);
+      vi.setSystemTime(during);
+      const open = (await a.agent.get('/api/challenges').expect(200)).body.worldBoss;
+      expect(open.open).toBe(true);
+      expect(open.hp).toBe(open.maxHp);
+      expect(open.fightsLeft).toBe(WORLD_BOSS.fightsPerWindow);
+      const f = (await a.agent.post('/api/worldboss/fight').send({}).expect(200)).body.battle;
+      expect(f.kind).toBe('worldboss');
+      expect(f.enemies).toHaveLength(1);
+      expect(f.enemies[0]).toMatchObject({ huge: true, maxHp: open.maxHp });
+      let b = f;
+      let out = (await a.agent.post(`/api/battles/${b.id}/actions`).send({ turn: b.turn, actions: autoActions(b) }).expect(200)).body;
+      if (out.battle.status === 'active') {
+        b = out.battle;
+        out = (await a.agent.post(`/api/battles/${b.id}/actions`).send({ turn: b.turn, actions: b.allies.filter((x: { hp: number }) => x.hp > 0).map((x: { id: string }) => (x.id === 'c' ? { actor: 'c', kind: 'flee' } : { actor: x.id, kind: 'defend' })) }).expect(200)).body;
+      }
+      const dmg = out.outcome.raid.damage;
+      expect(dmg).toBeGreaterThan(0);
+      const mid = (await a.agent.get('/api/challenges').expect(200)).body.worldBoss;
+      expect(mid.hp).toBe(open.maxHp - dmg);
+      expect(mid.myDamage).toBe(dmg);
+      expect(mid.myRank).toBe(1);
+      expect(mid.fightsLeft).toBe(WORLD_BOSS.fightsPerWindow - 1);
+      await a.agent.post('/api/worldboss/claim').send({}).expect(409); // still here
+      vi.setSystemTime(after);
+      const g = await gold(a.character.id);
+      await a.agent.post('/api/worldboss/claim').send({}).expect(200);
+      expect(await gold(a.character.id)).toBe(g + WORLD_BOSS.ranks[0].reward.gold);
+      await a.agent.post('/api/worldboss/claim').send({}).expect(409);
+      await db.delete(worldBosses);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rankings: level, power, bondex, arena and tower boards with your own place', async () => {
+    const a = await newPlayer('Ranker');
+    for (const board of ['level', 'power', 'pets', 'arena', 'tower']) {
+      const r = (await a.agent.get(`/api/rankings/${board}`).expect(200)).body;
+      expect(r.board).toBe(board);
+      expect(Array.isArray(r.rows)).toBe(true);
+    }
+    const lv = (await a.agent.get('/api/rankings/level').expect(200)).body;
+    expect(lv.me.rank).toBeGreaterThan(0);
+    const pw = (await a.agent.get('/api/rankings/power').expect(200)).body;
+    expect(pw.rows.some((x: { name: string; me: boolean }) => x.name === 'Ranker' && x.me)).toBe(true);
+    await a.agent.get('/api/rankings/nope').expect(404);
   });
 });

@@ -63,12 +63,47 @@ export interface QuestLogEntry {
 export interface QuestUpdate { id: string; title: string; text: string; ready: boolean }
 export interface QuestOffer { id: string; title: string; kind: 'main' | 'side' | 'daily'; summary: string; objectives: string[]; rewards: QuestDef['rewards'] }
 export interface BattleView {
-  id: string; kind: 'wild' | 'boss' | 'dungeon' | 'pvp' | 'raid'; bossId: string | null; status: 'active' | 'won' | 'lost' | 'fled' | 'captured'; turn: number;
+  id: string; kind: 'wild' | 'boss' | 'dungeon' | 'pvp' | 'raid' | 'arena' | 'worldboss' | 'tower'; bossId: string | null; status: 'active' | 'won' | 'lost' | 'fled' | 'captured'; turn: number;
   capturable: boolean; phase: number; allies: Fighter[]; bench: Fighter[]; enemies: Fighter[]; rewards: unknown;
   /** guild raids only */
   raid?: { id: string; revive: Record<string, number> };
   /** player duels only */
   duel?: { opponent: string; waiting: boolean; deadline: number | null; look: { appearance: Appearance; classId: string } | null };
+  /** arena fights: the defending tamer */
+  arena?: { name: string; rating: number; look: { appearance: Appearance; classId: string } | null };
+  /** tower fights: which floor */
+  tower?: { floor: number };
+}
+export type Reward = { gold: number; gems: number; items: [string, number][] };
+export interface ArenaOffer { id: string | null; name: string; level: number; rating: number; power: number; classId: string; hero: string | null }
+export interface ChallengesView {
+  power: number;
+  arena: {
+    rating: number; bestRating: number; wins: number; losses: number; rank: number; tier: string; nextTier: { id: string; at: number } | null;
+    weekBest: number; weekEndsAt: number; fightsLeft: number; fightsPerDay: number; turnLimit: number; offers: ArenaOffer[];
+    history: { at: number; vs: string; won: boolean; delta: number; defending: boolean }[];
+    claim: { tier: string; reward: Reward } | null; winGold: number; lossGold: number;
+  };
+  worldBoss: {
+    id: string; name: string; title: string; element: string; art: string; tint: number; intro: string; powers: { name: string; text: string }[];
+    level: number; open: boolean; defeated: boolean; startsAt: number; endsAt: number; nextAt: number;
+    next: { id: string; name: string; title: string; art: string; element: string };
+    hp: number; maxHp: number; fightsLeft: number; fightsPerWindow: number; turnLimit: number; myDamage: number; myRank: number | null;
+    board: { name: string; damage: number; fights: number }[];
+    ranks: { label: string; reward: Reward }[]; slainBonus: { gold: number; gems: number };
+    claims: { window: number; bossId: string; name: string; rank: number; slain: boolean; reward: Reward }[];
+    schedule: { at: number; name: string }[];
+  };
+  tower: {
+    best: number; rank: number | null; guardianEvery: number;
+    next: { floor: number; element: string; guardian: boolean; level: number; enemies: { speciesId: string; name: string; level: number; guardian: boolean }[]; reward: Reward };
+    milestones: { floor: number; reward: Reward }[];
+  };
+}
+export interface RankingsView {
+  board: string;
+  rows: { rank: number; name: string; level: number; classId: string; hero: string | null; value: number; me: boolean }[];
+  me: { rank: number | null; value: number };
 }
 export interface RaidView {
   id: string; name: string; blurb: string; powers: { name: string; text: string }[];
@@ -83,6 +118,8 @@ export interface Outcome {
   rewards?: { charXp: number; petXp: Record<string, number>; gold: number; items: [string, number][]; levelUps: { name: string; level: number }[]; evolveReady: string[]; caught: { id: string; speciesId: string; location: string }[]; bossItems?: [string, number][]; bossGems?: number };
   dungeon?: { id: string; stage: number; total: number; next: number | null; rewards: string[] };
   raid?: { damage: number; defeated: boolean; dealt: number[] };
+  arena?: { won: boolean; delta: number; rating: number; tier: string; promoted: boolean };
+  tower?: { floor: number; cleared: boolean; reward: Reward | null };
   lines: string[];
   quests?: QuestUpdate[];
 }
@@ -133,6 +170,14 @@ export const api = {
   raid: () => call<{ raid: RaidView | null }>('GET', '/guilds/raid'),
   raidFight: () => call<{ battle: BattleView; character: CharacterView }>('POST', '/guilds/raid/fight', {}),
   raidClaim: () => call<SocialResult>('POST', '/guilds/raid/claim', {}),
+  challenges: () => call<ChallengesView>('GET', '/challenges'),
+  rankings: (board: string) => call<RankingsView>('GET', `/rankings/${board}`),
+  arenaFight: (index: number) => call<{ battle: BattleView; character: CharacterView }>('POST', '/arena/fight', { index }),
+  arenaRivals: () => call<SocialResult>('POST', '/arena/rivals', {}),
+  arenaClaim: () => call<SocialResult>('POST', '/arena/claim', {}),
+  worldBossFight: () => call<{ battle: BattleView; character: CharacterView }>('POST', '/worldboss/fight', {}),
+  worldBossClaim: () => call<SocialResult>('POST', '/worldboss/claim', {}),
+  towerFight: () => call<{ battle: BattleView; character: CharacterView }>('POST', '/tower/fight', {}),
   dailyClaim: () => call<SocialResult>('POST', '/daily/claim', {}),
   foundGuild: (name: string) => call<SocialResult>('POST', '/guilds', { name }),
   joinGuild: (name: string) => call<SocialResult>('POST', '/guilds/join', { name }),

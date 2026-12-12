@@ -37,6 +37,10 @@ import { achievementView, checkAchievements } from './modules/live/achievements.
 import { dungeonInfo, enterDungeon, leaveRun } from './modules/live/dungeons.js';
 import { claimRaid, raidView, startRaidBattle } from './modules/social/raids.js';
 import { claimDaily } from './modules/economy/daily.js';
+import {
+  arenaView, claimArenaWeekly, claimWorldBoss, rankings, refreshPower, rerollRivals, startArenaBattle, startTowerBattle, startWorldBossBattle,
+  towerView, worldBossView,
+} from './modules/challenges/service.js';
 import { startDungeonBattle } from './modules/battles/service.js';
 import { formationView, placeFormation, setActiveFormation, upgradeFormation } from './modules/formation/service.js';
 
@@ -260,6 +264,38 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     live().touch(req.characterId!);
     res.json({ battle: battleView(b), character: await characterState(db, req.characterId!) });
   }));
+  // ---- the Challenge Hall: arena, world boss, tower and rankings
+  api.get('/challenges', requireUser, needChar, h(async (req, res) => {
+    res.json(await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      const power = await refreshPower(tx, c);
+      return { power, arena: await arenaView(tx, c), worldBoss: await worldBossView(tx, c), tower: await towerView(tx, c) };
+    }));
+  }));
+  api.get('/rankings/:board', requireUser, needChar, limit(60_000, 60), h(async (req, res) => {
+    res.json(await db.transaction(async (tx) => rankings(tx, String(req.params.board) as never, await lockCharacter(tx, req.characterId!))));
+  }));
+  /** Starts a Challenge Hall fight, answering like the raid route. */
+  const hallFight = (start: (tx: Parameters<Parameters<Db['transaction']>[0]>[0], c: Awaited<ReturnType<typeof lockCharacter>>, req: Parameters<RequestHandler>[0]) => Promise<Parameters<typeof battleView>[0]>) =>
+    h(async (req, res) => {
+      const b = await db.transaction(async (tx) => {
+        const c = await lockCharacter(tx, req.characterId!);
+        await activeBattleGuard(tx, c.id);
+        return start(tx, c, req);
+      });
+      live().touch(req.characterId!);
+      res.json({ battle: battleView(b), character: await characterState(db, req.characterId!) });
+    });
+  api.post('/arena/fight', requireUser, needChar, limit(60_000, 20), hallFight((tx, c, req) => {
+    const i = Number((req.body as { index?: unknown } | undefined)?.index);
+    if (!Number.isInteger(i) || i < 0 || i > 5) throw new HttpError(400, 'Pick a rival');
+    return startArenaBattle(tx, c, i);
+  }));
+  api.post('/arena/rivals', requireUser, needChar, limit(60_000, 20), soc(async (tx, c) => { await rerollRivals(tx, c); return 'New rivals step into the arena.'; }));
+  api.post('/arena/claim', requireUser, needChar, soc(async (tx, c) => claimArenaWeekly(tx, c)));
+  api.post('/worldboss/fight', requireUser, needChar, limit(60_000, 20), hallFight((tx, c) => startWorldBossBattle(tx, c)));
+  api.post('/worldboss/claim', requireUser, needChar, soc(async (tx, c) => claimWorldBoss(tx, c)));
+  api.post('/tower/fight', requireUser, needChar, limit(60_000, 30), hallFight((tx, c) => startTowerBattle(tx, c)));
   api.post('/guilds/raid/claim', requireUser, needChar, soc(async (tx, c) => claimRaid(tx, c)));
   api.post('/daily/claim', requireUser, needChar, limit(60_000, 20), soc(async (tx, c) => claimDaily(tx, c)));
   api.post('/guilds/kick', requireUser, needChar, soc(async (tx, c, req) => {

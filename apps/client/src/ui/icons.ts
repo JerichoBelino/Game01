@@ -16,6 +16,8 @@ const P: Record<string, string> = {
   summon: '<path d="M12 2l5 6-5 14-5-14z"/><path fill="#1a0f08" d="M12 4.5l2.6 3.5H9.4z" opacity=".55"/><path d="M3 5l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM20 13l.8 1.6 1.6.8-1.6.8-.8 1.6-.8-1.6-1.6-.8 1.6-.8z"/>',
   // two hooded figures
   social: '<circle cx="8.5" cy="7.5" r="3.3"/><path d="M2.5 20c0-4 2.7-6.8 6-6.8s6 2.8 6 6.8z"/><circle cx="16.5" cy="6.5" r="2.8" opacity=".85"/><path d="M13.5 12.7c.9-.5 1.9-.8 3-.8 3 0 5.2 2.5 5.2 6.1h-5.5c0-2-.9-3.9-2.7-5.3z" opacity=".85"/>',
+  // two crossed swords over a round shield
+  hall: '<circle cx="12" cy="13" r="6.2"/><path fill="#1a0f08" d="M12 8.6l1.3 2.7 3 .4-2.2 2.1.5 3-2.6-1.4-2.6 1.4.5-3-2.2-2.1 3-.4z" opacity=".7"/><path d="M3.2 2.5l2.2.3 9.6 9.6-1.6 1.6L3.8 4.4zM20.8 2.5l-2.2.3L9 12.4l1.6 1.6 9.6-9.6zM2.8 18.6l2.6-2.6 1.4 1.4-2.6 2.6zM21.2 18.6 18.6 16l-1.4 1.4 2.6 2.6z"/>',
   // a laurel cup
   awards: '<path d="M7 3h10v4.5a5 5 0 0 1-10 0z"/><path d="M7 4.5H3.5c0 3.2 1.5 5 4 5.3M17 4.5h3.5c0 3.2-1.5 5-4 5.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.8 12.3h2.4v4.2h-2.4z"/><path d="M7.5 17h9v4h-9z"/>',
   // a folded map with a route

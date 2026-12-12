@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
-import { ELEMENT_INFO, ITEMS, RAID, SKILLS, SPECIES, STATUS_INFO, captureChance, elementMultiplier, isDisabled, type Action, type BattleEvent, type Fighter, type Skill } from '@wildbond/shared';
+import { ARENA, ELEMENT_INFO, ITEMS, RAID, SKILLS, WORLD_BOSS, arenaTier, SPECIES, STATUS_INFO, captureChance, elementMultiplier, isDisabled, type Action, type BattleEvent, type Fighter, type Skill } from '@wildbond/shared';
 import { api, ApiError, type BattleView, type DuelRoundView, type Outcome } from '../api';
 import { net } from '../net';
 import { clear, h, svg, toast } from '../dom';
 import { itemSvg } from '../art/itemArt';
 import { creatureSvg } from '../art/creatureArt';
 import { store } from '../store';
-import { closeModal, modal } from '../ui/panels';
+import { closeModal, modal, openDrawer } from '../ui/panels';
 import { refreshChar } from './world';
 import { CHIBI_ORIGIN_Y, chibiTextures, creatureTexture, npcChibi } from './tex';
 import { playerChibi } from '../art/chibi';
@@ -103,7 +103,7 @@ export class BattleScene extends Phaser.Scene {
   private async prepareTextures(b: BattleView) {
     const c = store.char!;
     await chibiTextures(this, this.heroPrefix(), playerChibi(c.appearance, c.classId), ['right'], [0]);
-    const look = b.duel?.look;
+    const look = b.duel?.look ?? b.arena?.look;
     if (look) await chibiTextures(this, this.rivalPrefix(), playerChibi(look.appearance, look.classId), ['left'], [0]);
     else if (b.enemies.some((f) => !f.speciesId)) await npcChibi(this, 'W', 'left');
     const all = [...b.allies, ...b.bench, ...b.enemies];
@@ -113,12 +113,12 @@ export class BattleScene extends Phaser.Scene {
   private textureFor(f: Fighter) {
     if (f.speciesId) return `cr-${f.speciesId}-${f.side === 'enemy' ? 'l' : 'r'}`;
     if (f.side === 'ally') return `${this.heroPrefix()}-right-0`;
-    return this.b.duel?.look ? `${this.rivalPrefix()}-left-0` : 'npc-W-left-0';
+    return this.b.duel?.look ?? this.b.arena?.look ? `${this.rivalPrefix()}-left-0` : 'npc-W-left-0';
   }
 
   private rivalPrefix() {
     let h = 0;
-    for (const ch of JSON.stringify(this.b.duel?.look ?? {})) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    for (const ch of JSON.stringify(this.b.duel?.look ?? this.b.arena?.look ?? {})) h = (h * 31 + ch.charCodeAt(0)) | 0;
     return `rival${(h >>> 0).toString(36)}`;
   }
 
@@ -186,9 +186,13 @@ export class BattleScene extends Phaser.Scene {
     this.b.allies.forEach((f, i) => make(f, i, this.b.allies.length));
     this.b.enemies.forEach((f, i) => make(f, i, this.b.enemies.length));
     this.drawBg();
-    this.turnTag.textContent = this.b.kind === 'raid'
+    const k = this.b.kind;
+    this.turnTag.textContent = k === 'raid'
       ? `Raid · Turn ${this.b.turn}/${RAID.turnLimit}${this.b.phase > 1 ? ' · Enraged' : ''}`
-      : `Turn ${this.b.turn}${this.b.kind === 'boss' && this.b.phase > 1 ? ' · Phase 2' : ''}`;
+      : k === 'worldboss' ? `World Boss · Turn ${this.b.turn}/${WORLD_BOSS.turnLimit}${this.b.phase > 1 ? ' · Enraged' : ''}`
+        : k === 'arena' ? `Arena vs ${this.b.arena?.name ?? 'rival'} · Turn ${this.b.turn}/${ARENA.turnLimit}`
+          : k === 'tower' ? `Tower · Floor ${this.b.tower?.floor ?? '?'} · Turn ${this.b.turn}`
+            : `Turn ${this.b.turn}${k === 'boss' && this.b.phase > 1 ? ' · Phase 2' : ''}`;
   }
 
   private layout() {
@@ -459,7 +463,7 @@ export class BattleScene extends Phaser.Scene {
           await this.captureAnim(e);
           break;
         case 'flee':
-          this.ui.log(this.b.kind === 'raid' ? 'You pull your team back from the raid.' : e.success ? 'You got away safely.' : 'Couldn\'t get away!', true);
+          this.ui.log(this.b.kind === 'raid' || this.b.kind === 'worldboss' ? 'You pull your team back.' : this.b.kind === 'arena' ? 'You give up the fight.' : this.b.kind === 'tower' ? 'You step back down the stairs.' : e.success ? 'You got away safely.' : 'Couldn\'t get away!', true);
           await this.wait(300);
           break;
         case 'swap':
@@ -607,13 +611,27 @@ export class BattleScene extends Phaser.Scene {
     this.ui.hide();
     const status = outcome?.status ?? this.b.status;
     const raid = outcome?.raid;
-    const title = this.b.kind === 'raid'
+    const arena = outcome?.arena;
+    const tower = outcome?.tower;
+    const k = this.b.kind;
+    const title = k === 'raid'
       ? (raid?.defeated ? 'Raid cleared!' : status === 'lost' ? 'Defeated…' : 'Raid fight over')
-      : { won: 'Victory!', captured: 'Bonded!', lost: 'Defeated…', fled: 'Escaped', active: '' }[status];
+      : k === 'worldboss' ? (raid?.defeated ? 'World boss slain!' : status === 'lost' ? 'Overwhelmed…' : 'Fight over')
+        : k === 'arena' ? (arena?.won ? 'Arena victory!' : 'Arena defeat')
+          : k === 'tower' ? (tower?.cleared ? `Floor ${tower.floor} cleared!` : status === 'fled' ? 'Left the tower' : 'Defeated…')
+            : { won: 'Victory!', captured: 'Bonded!', lost: 'Defeated…', fled: 'Escaped', active: '' }[status];
     if (status === 'won' || status === 'captured') sfx.fanfare();
     const r = outcome?.rewards;
     const list = h('ul', { class: 'reward-list' });
-    if (raid) list.append(h('li', { style: 'color:var(--gold2)' }, `⚔ ${raid.damage} damage to the raid bosses`));
+    if (raid) list.append(h('li', { style: 'color:var(--gold2)' }, `⚔ ${raid.damage.toLocaleString()} damage to ${k === 'worldboss' ? 'the world boss' : 'the raid bosses'}`));
+    if (arena) {
+      const t = arenaTier(arena.rating);
+      list.append(h('li', { style: `color:${t.color};font-weight:800` }, `${t.name} · rating ${arena.rating} (${arena.delta > 0 ? '+' : ''}${arena.delta})`));
+    }
+    if (tower?.reward) {
+      const tr = tower.reward;
+      list.append(h('li', { style: 'color:var(--gold2)' }, `🏯 First clear: +${tr.gold} gold${tr.gems ? `, +${tr.gems} gems` : ''}${tr.items.map(([id, n]) => `, +${n} ${ITEMS[id]?.name ?? id}`).join('')}`));
+    }
     if (r) {
       if (r.charXp) list.append(h('li', {}, `+${r.charXp} XP for ${store.char!.name}`));
       const petXp = Object.values(r.petXp ?? {});
@@ -632,7 +650,14 @@ export class BattleScene extends Phaser.Scene {
     const buttons: Parameters<typeof modal>[2] = dun && dun.next !== null
       ? [['Leave dungeon', 'ghost', () => { closeModal(); void this.leave().then(() => leaveDungeon()); }],
         [`Stage ${dun.next + 1} of ${dun.total}`, 'primary', () => { closeModal(); void this.leave().then(() => nextStage((b) => (this.scene.get('world') as unknown as { startBattle(b: BattleView): void }).startBattle(b))); }]]
-      : [['Continue', 'primary', () => { closeModal(); this.leave(); }]];
+      : k === 'tower' && tower?.cleared
+        ? [['Challenge Hall', 'ghost', () => { closeModal(); void this.leave().finally(() => openDrawer('hall')); }],
+          [`Climb to floor ${tower.floor + 1}`, 'primary', () => { closeModal(); void this.leave().then(async () => {
+            try { const r = await api.towerFight(); store.setChar(r.character); (this.scene.get('world') as unknown as { startBattle(b: BattleView): void }).startBattle(r.battle); } catch (e) { toast(e instanceof ApiError ? e.message : 'Could not climb on'); }
+          }); }]]
+        : k === 'arena' || k === 'worldboss' || k === 'tower'
+          ? [['Continue', 'ghost', () => { closeModal(); this.leave(); }], ['Challenge Hall', 'primary', () => { closeModal(); void this.leave().finally(() => openDrawer('hall')); }]]
+          : [['Continue', 'primary', () => { closeModal(); this.leave(); }]];
     modal(title || 'Battle over', [...lines, list.childElementCount ? list : null], buttons);
   }
 
@@ -844,10 +869,12 @@ class CommandBar {
     ];
     if (a.kind === 'character') {
       const potions = ['potion', 'hi_potion', 'mega_potion', 'ether'].reduce((n, id) => n + (counts[id] ?? 0), 0);
-      if (this.b.kind !== 'pvp') out.push(btn('items', 'Items', () => setTab('items'), { menu: true, on: this.tab === 'items', title: `${potions} potions` }));
+      if (this.b.kind !== 'pvp' && this.b.kind !== 'arena') out.push(btn('items', 'Items', () => setTab('items'), { menu: true, on: this.tab === 'items', title: `${potions} potions` }));
       if (this.b.capturable) out.push(btn('seals', 'Seals', () => setTab('seals'), { menu: true, on: this.tab === 'seals' }));
       if (this.b.kind === 'wild') out.push(btn('flee', 'Flee', () => this.choose({ kind: 'flee', need: null }), { danger: true, title: 'Run away' }));
-      if (this.b.kind === 'raid') out.push(btn('flee', 'Retreat', () => this.choose({ kind: 'flee', need: null }), { danger: true, title: 'End the fight · your damage still counts' }));
+      if (this.b.kind === 'arena') out.push(btn('flee', 'Give up', () => this.choose({ kind: 'flee', need: null }), { danger: true, title: 'Give up · counts as a loss' }));
+      if (this.b.kind === 'tower') out.push(btn('flee', 'Leave', () => this.choose({ kind: 'flee', need: null }), { danger: true, title: 'Step back down · costs nothing' }));
+      if (this.b.kind === 'raid' || this.b.kind === 'worldboss') out.push(btn('flee', 'Retreat', () => this.choose({ kind: 'flee', need: null }), { danger: true, title: 'End the fight · your damage still counts' }));
       if (this.b.kind === 'pvp') out.push(btn('flee', 'Give up', () => this.scene.duelForfeit(), { danger: true, title: 'Forfeit the duel' }));
     } else if (this.b.bench.length) {
       const taken = new Set(this.chosen.map((c) => c.swapWith));

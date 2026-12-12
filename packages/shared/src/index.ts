@@ -21,3 +21,4 @@ export * from './combat/types.js';
 export * from './combat/engine.js';
 export * from './combat/ai.js';
 export * from './schemas/index.js';
+export * from './data/challenges.js';

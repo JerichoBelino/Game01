@@ -6,6 +6,17 @@ export interface PatchNote { id: string; date: string; title: string; items: str
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-12-hall', date: 'December 12, 2026', title: 'The Challenge Hall',
+    items: [
+      'New: the Challenge Hall. Press K or tap Challenges in the bottom bar.',
+      'Arena: fight other tamers\' teams (the computer plays them) for rating. 5 ranked fights a day, six tiers from Bronze to Champion, and a weekly reward for the best tier you reach.',
+      'World Boss: every 8 hours a giant boss rises for one hour (03:00, 11:00 and 19:00 UTC). Everyone on the server fights the same health pool, 3 fights each, and rewards go by damage rank. Four bosses take turns, each with its own powers.',
+      'Tower: endless floors that get harder as you climb, a guardian every 5th floor and bigger rewards every 10th. Losing costs nothing.',
+      'Rankings: see the top tamers by power, level, Bondex, arena rating and tower floor, with your own place always shown.',
+      'Fix: computer-controlled tamers no longer try skills they do not have the MP for.',
+    ],
+  },
+  {
     id: '2026-12-12', date: 'December 12, 2026', title: 'Heroes in the round',
     items: [
       'Patch notes: this window now greets you when you log in. Open it again any time with the News button.',

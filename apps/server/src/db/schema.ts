@@ -198,7 +198,7 @@ export const creatureStorage = pgTable('creature_storage', {
 export const battles = pgTable('battles', {
   id: id(),
   characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
-  kind: text('kind', { enum: ['wild', 'boss', 'pvp', 'dungeon', 'raid'] }).notNull(),
+  kind: text('kind', { enum: ['wild', 'boss', 'pvp', 'dungeon', 'raid', 'arena', 'worldboss', 'tower'] }).notNull(),
   bossId: text('boss_id'),
   state: jsonb('state').notNull(),
   seed: bigint('seed', { mode: 'number' }).notNull(),
@@ -313,6 +313,42 @@ export const guildRaidHits = pgTable('guild_raid_hits', {
   claimed: boolean('claimed').notNull().default(false),
   ...ts,
 }, (t) => [primaryKey({ columns: [t.guildId, t.week, t.characterId] })]);
+/** Each tamer's place in the Challenge Hall: arena rating, team power and highest tower floor. */
+export const ladder = pgTable('ladder', {
+  characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  rating: integer('rating').notNull().default(1000),
+  bestRating: integer('best_rating').notNull().default(1000),
+  wins: integer('wins').notNull().default(0),
+  losses: integer('losses').notNull().default(0),
+  day: integer('day').notNull().default(0),
+  dayFights: integer('day_fights').notNull().default(0),
+  power: integer('power').notNull().default(0),
+  tower: integer('tower').notNull().default(0),
+  /** the arena week `weekBest` belongs to; `prevBest` is the last played week's best, until its reward is claimed */
+  week: integer('week').notNull().default(0),
+  weekBest: integer('week_best').notNull().default(1000),
+  prevBest: integer('prev_best'),
+  offers: jsonb('offers').$type<unknown[]>().notNull().default([]),
+  history: jsonb('history').$type<unknown[]>().notNull().default([]),
+  ...ts,
+}, (t) => [index('ladder_rating_idx').on(t.rating), index('ladder_power_idx').on(t.power), index('ladder_tower_idx').on(t.tower)]);
+/** One appearance of the server-wide world boss, with its shared health. */
+export const worldBosses = pgTable('world_bosses', {
+  window: integer('window').primaryKey(),
+  bossId: text('boss_id').notNull(),
+  hp: integer('hp').notNull(),
+  maxHp: integer('max_hp').notNull(),
+  defeatedAt: timestamp('defeated_at', { withTimezone: true }),
+  ...ts,
+});
+export const worldBossHits = pgTable('world_boss_hits', {
+  window: integer('window').notNull(),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  damage: integer('damage').notNull().default(0),
+  fights: integer('fights').notNull().default(0),
+  claimed: boolean('claimed').notNull().default(false),
+  ...ts,
+}, (t) => [primaryKey({ columns: [t.window, t.characterId] }), index('world_boss_hits_dmg_idx').on(t.window, t.damage)]);
 export const friendships = pgTable('friendships', {
   a: uuid('a').notNull().references(() => characters.id, { onDelete: 'cascade' }),
   b: uuid('b').notNull().references(() => characters.id, { onDelete: 'cascade' }),

@@ -6,11 +6,12 @@ import { getSpecies, PASSIVES, skillsAtLevel } from '../data/creatures.js';
 import { CLASSES, classSkillsAt, type ClassId, type ClassStats } from '../data/classes.js';
 import { BOSSES, BOSS_CORE } from '../data/bosses.js';
 import { RAID, RAIDS } from '../data/raids.js';
+import { ARENA, WORLD_BOSS, WORLD_BOSSES, towerFloor, type ArenaBot } from '../data/challenges.js';
 import { getItem } from '../data/items.js';
 import { RARITY_INFO } from '../rarities.js';
-import { captureChance, creatureStats, goldYield, rollIvs, xpYield, ACTIVE_PETS as ACTIVE, type Ivs } from '../formulas.js';
+import { captureChance, characterStats, creatureStats, goldYield, rollIvs, xpYield, ACTIVE_PETS as ACTIVE, type Ivs } from '../formulas.js';
 import { Rng } from '../rng.js';
-import type { Action, BattleEvent, BattleState, Fighter, Inventory, RoundResult, Side, StatusInst } from './types.js';
+import type { Action, BattleEvent, BattleKind, BattleState, Fighter, Inventory, RoundResult, Side, StatusInst } from './types.js';
 import { chooseEnemyAction } from './ai.js';
 
 export const BASIC_ATTACK = 'strike';
@@ -103,11 +104,57 @@ export function raidFighters(raidId: string, hp: number[], maxHp: number[], tame
   } satisfies Fighter));
 }
 
+/** The world boss, at the server's remaining health. */
+export function worldBossFighter(bossId: string, hp: number, maxHp: number, tamerLevel: number): Fighter {
+  const b = WORLD_BOSSES[bossId];
+  const level = Math.max(8, tamerLevel + WORLD_BOSS.levelsAbove);
+  const k = level / 50;
+  return {
+    id: 'e0', side: 'enemy', kind: 'creature', name: `${b.name}, ${b.title}`, speciesId: b.art, element: b.element, level,
+    maxHp, hp: Math.max(0, Math.min(maxHp, hp)), maxMp: 0, mp: 0,
+    atk: Math.round(b.atk * k), def: Math.round(b.def * k), spd: Math.round(b.spd * k), crit: 10,
+    skills: [...b.skills], cooldowns: {}, statuses: [], shield: 0, defending: false, baseHp: Math.round(b.baseHp * k), huge: true,
+  };
+}
+
+/** One tower floor: the same creatures every time; a guardian (bigger and much tougher) every 5th floor. */
+export function towerFighters(floor: number): Fighter[] {
+  const f = towerFloor(floor);
+  const rng = new Rng(0x7011 ^ floor);
+  return f.enemies.map(([sp, lv], i) => {
+    const x = wildFighter(sp, lv, rng, `e${i}`);
+    const grow = (n: number, m: number) => Math.round(n * m);
+    let m = f.boost;
+    if (f.guardian && i === 0) {
+      x.name = `Guardian ${x.name}`;
+      x.huge = true;
+      x.maxHp = x.hp = grow(x.maxHp, 2.6 * m);
+      m *= 1.2;
+    } else x.maxHp = x.hp = grow(x.maxHp, m);
+    x.atk = grow(x.atk, m); x.def = grow(x.def, m); x.spd = grow(x.spd, Math.sqrt(m));
+    delete x.ivs; // tower creatures cannot be bound
+    return x;
+  });
+}
+
+/** A wandering arena rival and their pets, all at full strength. */
+export function arenaBotFighters(bot: ArenaBot, seed: number): Fighter[] {
+  const rng = new Rng(seed ^ 0xa7e4a);
+  const st = characterStats(bot.classId, bot.level);
+  const ch = { ...characterFighter({ name: bot.name, classId: bot.classId, level: bot.level, stats: st, hp: st.hp, mp: st.mp }), id: 'o', side: 'enemy' as const };
+  const pets = bot.pets.map((p, i) => {
+    const f = petFighter({ instanceId: '', speciesId: p.speciesId, level: p.level, ivs: rollIvs(rng), hp: 99999 }, 'enemy', `e${i}`);
+    return f;
+  });
+  return [ch, ...pets];
+}
+
 export function createBattle(opts: {
-  kind: 'wild' | 'boss' | 'dungeon' | 'pvp' | 'raid';
+  kind: BattleKind;
   raid?: string;
   bossId?: string;
   dungeon?: { id: string; stage: number };
+  tower?: number;
   character: Fighter;
   pets: Fighter[]; // carried team in order
   enemies: Fighter[];
@@ -123,6 +170,7 @@ export function createBattle(opts: {
     bossId: opts.bossId,
     ...(opts.dungeon ? { dungeon: opts.dungeon } : {}),
     ...(opts.raid ? { raid: { id: opts.raid, start: opts.enemies.map((e) => e.hp), revive: {} } } : {}),
+    ...(opts.tower ? { tower: { floor: opts.tower } } : {}),
     rng: opts.seed >>> 0,
     turn: 1,
     status: 'active',
@@ -139,6 +187,10 @@ export function createBattle(opts: {
 // ---------------------------------------------------------------- helpers
 
 export const alive = (f: Fighter) => f.hp > 0;
+/** Tamer against tamer: both sides follow the same rules (MP, taunt, status resistance). */
+const twoSided = (s: BattleState) => s.kind === 'pvp' || s.kind === 'arena';
+/** Fights against a shared health pool: a retreat always works, a turn limit ends them. */
+export const poolFight = (kind: BattleKind) => kind === 'raid' || kind === 'worldboss';
 export const hasStatus = (f: Fighter, s: StatusId) => f.statuses.some((x) => x.id === s);
 export const isDisabled = (f: Fighter) => DISABLING.some((s) => hasStatus(f, s));
 
@@ -196,6 +248,7 @@ export function validateActions(state: BattleState, actions: Action[], inv: Inve
       }
       case 'item': {
         if (state.kind === 'pvp') return 'No items in a duel';
+        if (state.kind === 'arena') return 'No items in the arena';
         if (f.kind !== 'character') return 'Only your character can use items';
         const it = a.itemId ? safeItem(a.itemId) : undefined;
         if (!it?.use || it.use.captureMult) return 'That item cannot be used here';
@@ -225,7 +278,7 @@ export function validateActions(state: BattleState, actions: Action[], inv: Inve
       }
       case 'flee':
         if (f.kind !== 'character') return 'Only your character can call a retreat';
-        if (state.kind !== 'wild' && state.kind !== 'raid') return 'You cannot run from this fight';
+        if (!['wild', 'raid', 'worldboss', 'arena', 'tower'].includes(state.kind)) return 'You cannot run from this fight';
         break;
       default:
         return 'Unknown action';
@@ -326,9 +379,10 @@ function perform(ctx: Ctx, actor: Fighter, a: Action) {
     case 'flee': {
       const avg = (l: Fighter[]) => l.filter(alive).reduce((s, f) => s + effective(f, 'spd'), 0) / Math.max(1, l.filter(alive).length);
       const p = Math.min(0.95, Math.max(0.3, 0.6 + (avg(state.allies) - avg(state.enemies)) / 60));
-      const ok = state.kind === 'raid' || ctx.rng.chance(p);
+      const ok = state.kind !== 'wild' || ctx.rng.chance(p);
       ctx.ev.push({ t: 'flee', success: ok });
-      if (ok) state.status = 'fled';
+      // giving up an arena fight counts as a loss
+      if (ok) state.status = state.kind === 'arena' ? 'lost' : 'fled';
       return;
     }
     case 'swap': {
@@ -387,7 +441,7 @@ function useSkill(ctx: Ctx, actor: Fighter, sk: Skill, targetId?: string) {
   const { state } = ctx;
   ctx.ev.push({ t: 'act', actor: actor.id, name: actor.name, skill: sk.name });
   if (sk.id !== BASIC_ATTACK) {
-    if (actor.kind === 'character' && (actor.side === 'ally' || state.kind === 'pvp')) actor.mp -= sk.mp;
+    if (actor.kind === 'character' && (actor.side === 'ally' || twoSided(state))) actor.mp -= sk.mp;
     if (sk.cooldown) actor.cooldowns[sk.id] = sk.cooldown;
   }
 
@@ -406,7 +460,7 @@ function useSkill(ctx: Ctx, actor: Fighter, sk: Skill, targetId?: string) {
     default: {
       const taunter = foes.find((f) => hasStatus(f, 'taunt'));
       let t = foes.find((f) => f.id === targetId);
-      if (taunter && (actor.side === 'enemy' || state.kind === 'pvp')) t = taunter;
+      if (taunter && (actor.side === 'enemy' || twoSided(state))) t = taunter;
       if (!t) t = foes.length ? ctx.rng.pick(foes) : undefined;
       targets = t ? [t] : [];
     }
@@ -516,7 +570,7 @@ function applyEffects(ctx: Ctx, actor: Fighter, target: Fighter, sk: Skill) {
       if (!alive(r)) continue;
       let p = e.chance;
       const harmful = AILMENTS.includes(e.status) || DEBUFFS.includes(e.status);
-      if (harmful && r.kind === 'character' && (r.side === 'ally' || ctx.state.kind === 'pvp')) p *= 1 - Math.min(0.6, (r.level + 30) / 200);
+      if (harmful && r.kind === 'character' && (r.side === 'ally' || twoSided(ctx.state))) p *= 1 - Math.min(0.6, (r.level + 30) / 200);
       if (p >= 1 || ctx.rng.chance(p)) addStatus(ctx, r, e.status, e.turns);
     }
   }
@@ -579,9 +633,18 @@ function endOfRound(ctx: Ctx) {
   raidScript(ctx);
   // a fainted pet stays down: no one comes in from a bench, the battle goes on with whoever is left
   checkEnd(ctx);
+  worldBossScript(ctx);
   if (state.kind === 'raid' && state.status === 'active' && state.turn >= RAID.turnLimit) {
     ctx.ev.push({ t: 'text', text: 'Time is up! The raid bosses pull back to lick their wounds. Every hit you landed counts.' });
     state.status = 'fled';
+  }
+  if (state.kind === 'worldboss' && state.status === 'active' && state.turn >= WORLD_BOSS.turnLimit) {
+    ctx.ev.push({ t: 'text', text: 'Time is up! The world boss shakes you off. Every hit you landed counts.' });
+    state.status = 'fled';
+  }
+  if (state.kind === 'arena' && state.status === 'active' && state.turn >= ARENA.turnLimit) {
+    ctx.ev.push({ t: 'text', text: `Time is up! ${state.arena?.name ?? 'The defender'} holds the ground, and the defender wins.` });
+    state.status = 'lost';
   }
 }
 
@@ -671,6 +734,64 @@ function raidScript(ctx: Ctx) {
       const strongest = [...state.allies.filter(alive)].sort((x, y) => effective(y, 'atk') - effective(x, 'atk'))[0];
       if (strongest) addStatus(ctx, strongest, 'stun', 1);
     }
+  }
+}
+
+function worldBossScript(ctx: Ctx) {
+  const { state } = ctx;
+  if (state.kind !== 'worldboss' || state.status !== 'active') return;
+  const boss = state.enemies[0];
+  if (!boss || !alive(boss)) return;
+  const say = (text: string) => ctx.ev.push({ t: 'text', text });
+  const round = state.turn;
+  const team = state.allies.filter(alive);
+  if (state.phase === 1 && boss.hp < boss.maxHp * 0.3) {
+    state.phase = 2;
+    say(`${boss.name} is ENRAGED! The whole region trembles.`);
+    addStatus(ctx, boss, 'atk_up', 99);
+  }
+  switch (state.raid?.id) {
+    case 'pyrothrax':
+      if (hasStatus(boss, 'burn')) {
+        removeStatus(ctx, boss, 'burn');
+        addStatus(ctx, boss, 'atk_up', 2);
+        say('Kindling Rage! The flames only feed Pyrothrax.');
+      }
+      if (round % 3 === 0) {
+        say('SCORCHED EARTH! The ground bursts into flame.');
+        raidBlast(ctx, 0.15);
+        for (const f of state.allies.filter(alive)) addStatus(ctx, f, 'burn', 2);
+      }
+      break;
+    case 'nethrys': {
+      const fastest = [...team].sort((x, y) => effective(y, 'spd') - effective(x, 'spd'))[0];
+      if (fastest && !hasStatus(fastest, 'spd_down')) {
+        addStatus(ctx, fastest, 'spd_down', 2);
+        if (round === 1) say(`Undertow: the current drags at ${fastest.name}.`);
+      }
+      if (round % 3 === 0) {
+        say('TIDAL CRUSH! A wall of water slams into your team.');
+        raidBlast(ctx, 0.18);
+      }
+      break;
+    }
+    case 'zephyrax':
+      if (round % 2 === 0) addStatus(ctx, boss, 'spd_up', 3);
+      if (round % 4 === 0) {
+        say('CYCLONE! The storm tears through your team.');
+        raidBlast(ctx, 0.22);
+        for (const f of state.allies.filter(alive)) addStatus(ctx, f, 'atk_down', 2);
+      }
+      break;
+    case 'gravemaul':
+      addShield(ctx, boss, Math.round(pctHp(boss) * 0.07));
+      if (round % 3 === 0) {
+        say('QUAKE! The earth heaves under your feet.');
+        raidBlast(ctx, 0.12);
+        const left = state.allies.filter(alive);
+        if (left.length) addStatus(ctx, ctx.rng.pick(left), 'stun', 1);
+      }
+      break;
   }
 }
 

@@ -49,7 +49,7 @@ export interface Fighter {
   huge?: boolean;
 }
 
-export type BattleKind = 'wild' | 'boss' | 'dungeon' | 'pvp' | 'raid';
+export type BattleKind = 'wild' | 'boss' | 'dungeon' | 'pvp' | 'raid' | 'arena' | 'worldboss' | 'tower';
 export type BattleStatus = 'active' | 'won' | 'lost' | 'fled' | 'captured';
 
 export interface BattleState {
@@ -74,6 +74,18 @@ export interface BattleState {
   duel?: DuelInfo;
   /** guild raids: which raid, each boss's HP when the fight began, and Soul Link countdowns */
   raid?: RaidInfo;
+  /** ranked arena: the defending tamer (a real player, or a wandering rival when `id` is null) */
+  arena?: ArenaInfo;
+  /** the endless tower: which floor */
+  tower?: { floor: number };
+}
+
+export interface ArenaInfo {
+  id: string | null;
+  name: string;
+  rating: number;
+  /** how the defender looks, so they are drawn as themselves */
+  look: { appearance: unknown; classId: string } | null;
 }
 
 export interface RaidInfo {
@@ -83,6 +95,8 @@ export interface RaidInfo {
   /** the guild and raid week this fight counts toward (set by the server) */
   guild?: string;
   week?: number;
+  /** world boss: the appearance (window number) this fight counts toward */
+  window?: number;
 }
 
 export interface DuelInfo {
