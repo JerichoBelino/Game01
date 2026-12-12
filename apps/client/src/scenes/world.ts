@@ -712,6 +712,25 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** Walks into the guild farm: the world sleeps until you leave it. */
+  enterFarm() {
+    if (this.moving || store.battle) return;
+    this.moving = true;
+    this.overlay.show(false);
+    this.overlay.onMoved();
+    this.cameras.main.fadeOut(250, 26, 15, 8);
+    setTimeout(() => {
+      this.scene.sleep();
+      this.scene.run('farm', {
+        onExit: () => {
+          this.scene.stop('farm');
+          this.scene.wake();
+          this.cameras.main.fadeIn(300, 26, 15, 8);
+        },
+      });
+    }, 260);
+  }
+
   startBattle(b: BattleView) {
     this.moving = true;
     store.battle = b;

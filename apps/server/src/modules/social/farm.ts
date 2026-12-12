@@ -58,6 +58,12 @@ async function tick(tx: Tx, guildId: string, now = Date.now()): Promise<FarmRow>
   return row;
 }
 
+/** Adds a line to the farm log (the newest 20 are kept). */
+async function note(tx: Tx, guildId: string, text: string) {
+  const entry = JSON.stringify([{ at: Date.now(), text }]);
+  await tx.update(guildFarms).set({ log: sql`(${entry}::jsonb || ${guildFarms.log}) - 20` }).where(eq(guildFarms.guildId, guildId));
+}
+
 async function keeper(tx: Tx, c: CharacterRow, guildId: string) {
   await tx.insert(guildFarmKeepers).values({ characterId: c.id, guildId }).onConflictDoNothing();
   const [k] = await tx.select().from(guildFarmKeepers).where(eq(guildFarmKeepers.characterId, c.id)).for('update');
@@ -123,7 +129,9 @@ export async function farmPlace(tx: Tx, c: CharacterRow, instanceId: string) {
   const k = await keeper(tx, c, m.guildId);
   await tx.update(guildFarmKeepers).set({ given: k.given + fee }).where(eq(guildFarmKeepers.characterId, c.id));
   const up = await grow(tx, farm, fee * GUILD_FARM.growthPerGold);
-  return `${inst.nickname || getSpecies(inst.speciesId).name} settled into the farm (${fee} gold).${up}`;
+  const name = inst.nickname || getSpecies(inst.speciesId).name;
+  await note(tx, m.guildId, `${c.name} brought ${name} (Lv ${inst.level}) to the farm.${up}`);
+  return `${name} settled into the farm (${fee} gold).${up}`;
 }
 
 /** Collects the stored XP of all your pens. */
@@ -138,6 +146,7 @@ export async function farmCollect(tx: Tx, c: CharacterRow) {
     if (r.line) lines.push(r.line);
   }
   if (!total) throw new HttpError(409, 'Nothing to collect yet');
+  await note(tx, m.guildId, `${c.name} collected ${total.toLocaleString('en-US')} XP.${lines.length ? ' ' + lines.join(' ') : ''}`);
   return [`Collected ${total.toLocaleString('en-US')} XP from the farm.`, ...lines].join(' ');
 }
 
@@ -151,6 +160,7 @@ export async function farmTake(tx: Tx, c: CharacterRow, instanceId: string) {
   await tx.delete(guildFarmPens).where(eq(guildFarmPens.instanceId, instanceId));
   await tx.update(creatureInstances).set({ location: 'den', teamSlot: null, updatedAt: sql`now()` }).where(eq(creatureInstances.id, instanceId));
   const name = p.inst.nickname || getSpecies(p.inst.speciesId).name;
+  if (m) await note(tx, m.guildId, `${c.name} took ${name} home.`);
   return [`${name} came back to your den${r.gain ? ` with ${r.gain.toLocaleString('en-US')} XP` : ''}.`, r.line].filter(Boolean).join(' ');
 }
 
@@ -165,6 +175,7 @@ export async function farmDonate(tx: Tx, c: CharacterRow, gold: number) {
   const k = await keeper(tx, c, m.guildId);
   await tx.update(guildFarmKeepers).set({ given: k.given + gold }).where(eq(guildFarmKeepers.characterId, c.id));
   const up = await grow(tx, farm, gold * GUILD_FARM.growthPerGold);
+  await note(tx, m.guildId, `${c.name} donated ${gold.toLocaleString('en-US')} gold: +${feed} feed.${up}`);
   return `You stocked the pantry with ${feed} feed.${up}`;
 }
 
@@ -178,6 +189,7 @@ export async function farmTend(tx: Tx, c: CharacterRow) {
   await tx.update(guildFarmKeepers).set({ tendDay: day }).where(eq(guildFarmKeepers.characterId, c.id));
   await tx.update(guildFarms).set({ feed: farm.feed + GUILD_FARM.tendFeed }).where(eq(guildFarms.guildId, m.guildId));
   const up = await grow(tx, farm, GUILD_FARM.tendGrowth);
+  await note(tx, m.guildId, `${c.name} tended the farm: +${GUILD_FARM.tendFeed} feed.${up}`);
   return `You tended the farm: +${GUILD_FARM.tendFeed} feed.${up}`;
 }
 
@@ -230,6 +242,7 @@ export async function farmView(tx: Tx, c: CharacterRow) {
     mine: pens.filter((p) => p.pen.characterId === c.id).map(pen),
     others: pens.filter((p) => p.pen.characterId !== c.id).map(pen),
     keepers,
+    log: (await tx.select({ log: guildFarms.log }).from(guildFarms).where(eq(guildFarms.guildId, m.guildId)))[0]?.log ?? [],
     den: den.map((d) => ({
       id: d.id, speciesId: d.speciesId, name: d.nickname || getSpecies(d.speciesId).name, level: d.level, fee: farmFee(d.level),
       blocked: d.level >= capFor(d, c.level) ? (d.level >= maxLevelFor(d.speciesId) ? 'At its highest level' : 'At your level') : null,

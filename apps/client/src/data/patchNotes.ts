@@ -8,7 +8,9 @@ export const PATCH_NOTES: PatchNote[] = [
   {
     id: '2026-12-12-farm', date: 'December 12, 2026', title: 'The Guild Farm',
     items: [
-      'New: the Guild Farm. Open Social (O), go to the Guild tab and tap Guild Farm.',
+      'New: the Guild Farm. Open Social (O), go to the Guild tab and tap Guild Farm to walk out to the farm.',
+      'The farm is a real place: every creature your guild left there wanders the paddock, grazes and naps. Tap one to see its level and stored XP.',
+      'The farm log shows what guild members did: who brought creatures, tended, donated and collected.',
       'Put spare creatures from your den in a pen. They earn XP every hour, even while you are offline, and you collect it when you come back.',
       'Each farm creature eats 1 feed an hour from the guild pantry. Keep it stocked by tending the farm once a day for free, or by donating gold.',
       'Fees, donations and tending grow the farm. Higher levels give every member more pens (up to 4) and faster growth.',

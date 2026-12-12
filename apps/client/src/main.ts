@@ -16,6 +16,8 @@ import { ChatBox } from './ui/chat';
 import { socialHooks } from './ui/social';
 import { dailyReady, openDaily } from './ui/daily';
 import { hallHooks, worldBossHere } from './ui/hall';
+import { farmHooks } from './ui/farm';
+import { FarmScene } from './scenes/farm';
 import { forgetPatchSeen, openPatchNotes, patchNotesOnLogin } from './ui/patchNotes';
 import { EventBanner, watchAchievements } from './ui/live';
 import { refreshDrawer } from './ui/panels';
@@ -146,6 +148,7 @@ async function startGame() {
   socialHooks.whisper = (name) => { closeDrawer(); chat.whisper(name); };
   socialHooks.fight = (b) => { closeDrawer(); (game?.scene.getScene('world') as WorldScene | undefined)?.startBattle(b); };
   hallHooks.fight = socialHooks.fight;
+  farmHooks.enter = () => { closeDrawer(); (game?.scene.getScene('world') as WorldScene | undefined)?.enterFarm(); };
   net.connect();
   new EventBanner(stage);
   watchAchievements(refreshDrawer);
@@ -161,6 +164,7 @@ async function startGame() {
     callbacks: {
       postBoot: (g) => {
         g.scene.add('battle', BattleScene, false);
+        g.scene.add('farm', FarmScene, false);
         g.scene.add('world', WorldScene, true, { overlay });
         g.scene.bringToTop('battle');
         // resume a battle that was in progress (reload, second tab)

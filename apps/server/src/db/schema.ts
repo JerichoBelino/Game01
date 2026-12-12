@@ -320,6 +320,8 @@ export const guildFarms = pgTable('guild_farms', {
   xp: integer('xp').notNull().default(0),
   feed: doublePrecision('feed').notNull().default(48),
   lastTick: timestamp('last_tick', { withTimezone: true }).notNull().defaultNow(),
+  /** the farm log: the latest things members did, newest first */
+  log: jsonb('log').$type<{ at: number; text: string }[]>().notNull().default([]),
   ...ts,
 });
 /** A creature in a guild farm pen (its creature_instances row has location 'farm'), and the XP it has stored up. */

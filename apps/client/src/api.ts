@@ -229,7 +229,7 @@ export interface FarmView {
   pens: number; nextPens: { level: number | null; pens: number } | null; ratePct: number;
   feed: number; growing: number; feedHours: number | null; tended: boolean; tendFeed: number;
   donations: { gold: number; feed: number }[];
-  mine: FarmPen[]; others: FarmPen[]; keepers: { name: string; given: number }[];
+  mine: FarmPen[]; others: FarmPen[]; keepers: { name: string; given: number }[]; log: { at: number; text: string }[];
   den: { id: string; speciesId: string; name: string; level: number; fee: number; blocked: string | null }[];
 }
 export interface SocialResult { message?: string; social: SocialView; character: CharacterView }

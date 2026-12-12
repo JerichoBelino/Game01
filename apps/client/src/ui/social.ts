@@ -5,7 +5,8 @@ import { creatureSvg } from '../art/creatureArt';
 import { h, svg, toast } from '../dom';
 import { net } from '../net';
 import { store } from '../store';
-import { closeModal, modal, openDrawer } from './panels';
+import { closeModal, modal } from './panels';
+import { farmHooks } from './farm';
 
 type Tab = 'friends' | 'guild' | 'trades';
 let tab: Tab = 'friends';
@@ -151,9 +152,9 @@ function guildTab(s: SocialView, c: CharacterView) {
     const leader = g.rank === 'leader';
     const members = [...g.members].sort((a, b) => Number(b.rank === 'leader') - Number(a.rank === 'leader') || Number(b.online) - Number(a.online));
     return h('div', { class: 'sect' },
-      h('button', { class: 'farm-link', onclick: () => openDrawer('farm') },
+      h('button', { class: 'farm-link', onclick: () => farmHooks.enter() },
         h('span', { class: 'farm-link-icon' }, '🌾'),
-        h('span', {}, h('b', {}, 'Guild Farm'), h('small', {}, 'Leave spare creatures to grow, even while you are offline')),
+        h('span', {}, h('b', {}, 'Guild Farm'), h('small', {}, 'Visit the farm: spare creatures grow there, even while you are offline')),
         h('span', { class: 'farm-link-go' }, '›')),
       raidCard(),
       h('h3', {}, g.name), h('p', { class: 'muted', style: 'margin:0 0 8px' }, `${g.members.length} member${g.members.length === 1 ? '' : 's'} · ${g.members.filter((m) => m.online).length} online · use the Guild chat tab to talk`),

@@ -1,0 +1,1 @@
+ALTER TABLE "guild_farms" ADD COLUMN "log" jsonb DEFAULT '[]'::jsonb NOT NULL;
