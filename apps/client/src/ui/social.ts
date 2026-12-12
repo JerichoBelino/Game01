@@ -43,7 +43,7 @@ export function socialPanel(c: CharacterView, redraw: () => void) {
   return [
     h('div', { class: 'tabs', role: 'tablist', style: 'grid-template-columns:repeat(3,1fr)' },
       ...([['friends', 'Friends', incomingFriends], ['guild', 'Guild', 0], ['trades', 'Trades', incomingTrades]] as [Tab, string, number][]).map(([t, l, n]) =>
-        h('button', { role: 'tab', 'aria-selected': String(tab === t), onclick: () => { tab = t; if (t === 'guild') { void loadGuilds(); void loadRaid(); } redraw(); } }, l, badge(n)))),
+        h('button', { role: 'tab', 'aria-selected': String(tab === t), onclick: () => { tab = t; if (t === 'guild') { if (!s?.guild) void loadGuilds(); void loadRaid(); } redraw(); } }, l, badge(n)))),
     !s ? h('p', { class: 'muted' }, net.connected ? 'Loading…' : 'Connecting to the server…')
       : tab === 'friends' ? friendsTab(s) : tab === 'guild' ? guildTab(s, c) : tradesTab(s),
   ];
@@ -85,8 +85,11 @@ async function loadGuilds() {
   try { guildList = (await api.guilds()).guilds; redrawDrawer(); } catch { /* ignore */ }
 }
 
-async function loadRaid() {
-  try { raid = (await api.raid()).raid; redrawDrawer(); } catch { /* ignore */ }
+let raidLoading: Promise<void> | null = null;
+/** One raid request at a time: the tab and the card both ask for it, and each answer redraws. */
+function loadRaid() {
+  raidLoading ??= api.raid().then((r) => { raid = r.raid; redrawDrawer(); }).catch(() => undefined).finally(() => { raidLoading = null; });
+  return raidLoading;
 }
 
 const ELEMENT_ICON: Record<string, string> = { fire: '🔥', water: '💧', earth: '⛰', wind: '🌪', lightning: '⚡', light: '☀', dark: '🌑', nature: '🍃' };

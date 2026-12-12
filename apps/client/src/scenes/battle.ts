@@ -88,13 +88,12 @@ export class BattleScene extends Phaser.Scene {
     ] : [];
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { offs.forEach((f) => f()); clearTimeout(this.nudgeTimer); document.body.classList.remove('in-battle'); this.events.off('cmd-resize'); this.ui.destroy(); this.turnTag.remove(); this.scale.off('resize', this.layout, this); });
     this.scale.on('resize', this.layout, this);
-    let lastH = 0;
     this.events.on('cmd-resize', () => {
-      if (Math.abs(this.ui.height - lastH) > 24 && this.views.size) { lastH = this.ui.height; this.rebuild(); }
+      // re-fit only if the panel grew well past the room kept for it; never for a smaller panel
+      if (this.ui.height > this.hudReserve + 24 && this.views.size) { this.reserveFor(this.ui.height); this.rebuild(); }
     });
     await this.prepareTextures(this.b);
     this.ui.render(this.b);
-    lastH = this.ui.height;
     this.rebuild();
     if (this.b.status !== 'active') this.finish(undefined);
     else if (this.b.duel?.waiting) this.duelWaiting();
@@ -129,7 +128,17 @@ export class BattleScene extends Phaser.Scene {
     return `hero${(h >>> 0).toString(36)}`;
   }
 
-  get fieldH() { return Math.max(200, this.scale.height - this.ui.height - 20); }
+  /**
+   * Room kept for the move panel under the field. It is a steady reserve, not the panel's live
+   * height: the panel changes size as you go from moves to skills to targets, and following it made
+   * the whole field zoom in and out while you chose. It only ever grows (a taller panel on a phone).
+   */
+  private hudReserve = 0;
+  private reserveFor(h: number) {
+    const floor = Math.min(240, this.scale.height * 0.32);
+    this.hudReserve = Math.max(this.hudReserve, floor, h);
+  }
+  get fieldH() { this.reserveFor(this.ui.height); return Math.max(200, this.scale.height - this.hudReserve - 20); }
 
   /** Grid spot on the isometric floor: your side upper-left, enemies lower-right, facing each other. */
   private slot(f: Fighter, i: number, n: number) {
@@ -197,6 +206,7 @@ export class BattleScene extends Phaser.Scene {
 
   private layout() {
     if (!this.views.size) return;
+    this.hudReserve = 0; // a new window size: measure the room for the panel afresh
     this.rebuild();
   }
 

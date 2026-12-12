@@ -17,6 +17,8 @@ export const PATCH_NOTES: PatchNote[] = [
       'Each farm creature eats 1 feed an hour from the guild pantry. Keep it stocked by tending the farm once a day for free, or by donating gold.',
       'Fees, donations and tending grow the farm. Higher levels give every member more pens (up to 4) and faster growth.',
       'A farm creature cannot grow past your own level. Leaving a guild brings your farm creatures home.',
+      'Fixed: the battlefield no longer zooms in and out while you pick a skill or a target.',
+      'Fixed: opening the Guild tab (and other panels that refresh) no longer makes the panel flicker and slide in again.',
     ],
   },
   {

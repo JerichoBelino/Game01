@@ -78,7 +78,14 @@ function renderDrawer() {
   if (current === 'map') body.append(...atlasPanel(c));
   if (current === 'hall') body.append(...hallPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'summon') body.append(...summonPanel(c, () => undefined).filter((n): n is NonNullable<typeof n> => !!n));
-  const el = h('aside', { class: `drawer frame${current === 'formation' || current === 'hall' ? ' wide' : ''}`, 'aria-label': TITLES[current] },
+  // A refresh of the open drawer swaps only its contents: rebuilding the frame replayed the
+  // slide-in animation, so a panel that refreshed a few times as data arrived seemed to glitch.
+  if (drawerEl && drawerEl.dataset.kind === current) {
+    drawerEl.querySelector('.body')?.replaceWith(body);
+    body.scrollTop = scroll;
+    return;
+  }
+  const el = h('aside', { class: `drawer frame${current === 'formation' || current === 'hall' ? ' wide' : ''}`, 'aria-label': TITLES[current], 'data-kind': current },
     h('header', {}, h('h2', {}, TITLES[current]), h('button', { class: 'x', 'aria-label': 'Close', onclick: closeDrawer }, '✕')),
     body);
   if (drawerEl) drawerEl.replaceWith(el); else stageEl.append(el);
