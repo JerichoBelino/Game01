@@ -13,6 +13,7 @@ export const PATCH_NOTES: PatchNote[] = [
       'World Boss: every 8 hours a giant boss rises for one hour (03:00, 11:00 and 19:00 UTC). Everyone on the server fights the same health pool, 3 fights each, and rewards go by damage rank. Four bosses take turns, each with its own powers.',
       'Tower: endless floors that get harder as you climb, a guardian every 5th floor and bigger rewards every 10th. Losing costs nothing.',
       'Rankings: see the top tamers by power, level, Bondex, arena rating and tower floor, with your own place always shown.',
+      'The four world bosses, Pyrothrax, Nethrys, Zephyrax and Gravemaul, each have their own painting.',
       'Fix: computer-controlled tamers no longer try skills they do not have the MP for.',
     ],
   },

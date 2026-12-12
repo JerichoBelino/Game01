@@ -130,7 +130,7 @@ export const WORLD_BOSS = {
 
 export const WORLD_BOSSES: Record<string, WorldBossDef> = {
   pyrothrax: {
-    id: 'pyrothrax', name: 'Pyrothrax', title: 'the Cinder Titan', element: 'fire', art: 'infernox', tint: 0xff7a3a,
+    id: 'pyrothrax', name: 'Pyrothrax', title: 'the Cinder Titan', element: 'fire', art: 'wb_pyrothrax', tint: 0xff7a3a,
     atk: 112, def: 78, spd: 66, baseHp: 900, skills: ['blaze_rush', 'ember_spin', 'cinder_flick'],
     intro: 'The ground glows red. A titan of living cinders tears out of the earth.',
     powers: [
@@ -139,7 +139,7 @@ export const WORLD_BOSSES: Record<string, WorldBossDef> = {
     ],
   },
   nethrys: {
-    id: 'nethrys', name: 'Nethrys', title: 'the Abyss Leviathan', element: 'water', art: 'abyssurge', tint: 0x5ab8ff,
+    id: 'nethrys', name: 'Nethrys', title: 'the Abyss Leviathan', element: 'water', art: 'wb_nethrys', tint: 0x5ab8ff,
     atk: 102, def: 92, spd: 58, baseHp: 1000, skills: ['tide_lash', 'frost_bite', 'splash_shot'],
     intro: 'The sea pulls back from the shore. Something vast rises from the deep.',
     powers: [
@@ -148,7 +148,7 @@ export const WORLD_BOSSES: Record<string, WorldBossDef> = {
     ],
   },
   zephyrax: {
-    id: 'zephyrax', name: 'Zephyrax', title: 'the Storm Sovereign', element: 'wind', art: 'tempestral', tint: 0xb8f0ff,
+    id: 'zephyrax', name: 'Zephyrax', title: 'the Storm Sovereign', element: 'wind', art: 'wb_zephyrax', tint: 0xb8f0ff,
     atk: 108, def: 70, spd: 96, baseHp: 850, skills: ['gust', 'cyclone', 'sky_dive'],
     intro: 'The clouds start to spin. A sovereign of the high winds descends.',
     powers: [
@@ -157,7 +157,7 @@ export const WORLD_BOSSES: Record<string, WorldBossDef> = {
     ],
   },
   gravemaul: {
-    id: 'gravemaul', name: 'Gravemaul', title: 'the Stone Colossus', element: 'earth', art: 'terraclast', tint: 0xd8b07a,
+    id: 'gravemaul', name: 'Gravemaul', title: 'the Stone Colossus', element: 'earth', art: 'wb_gravemaul', tint: 0xd8b07a,
     atk: 96, def: 110, spd: 40, baseHp: 1100, skills: ['rock_slam', 'earthsplitter', 'stone_skin'],
     intro: 'A mountain stands up. Its footsteps shake the whole region.',
     powers: [
