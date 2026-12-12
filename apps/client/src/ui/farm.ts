@@ -96,8 +96,10 @@ export class FarmHud {
       h('div', { class: 'fm-line' }, h('b', {}, `Farm Lv ${f.level}`), h('small', {}, maxed ? 'fully grown' : `${fmt(f.xp)} / ${fmt(f.xpNext)} growth`)),
       maxed ? null : bar((100 * f.xp) / f.xpNext, 'grow'),
       h('div', { class: 'fm-line' }, h('b', {}, `Creatures ${total}`), h('small', {}, `${f.ratePct}% of a level per hour`)),
-      h('div', { class: `fm-line${f.feed <= 0 && f.growing ? ' warn' : ''}` }, h('b', {}, `Feed ${fmt(f.feed)}`), h('small', {}, lasts)),
-      bar(feedPct, 'feed'),
+      h('div', { class: 'fm-pantry' }, silo(feedPct),
+        h('div', {},
+          h('div', { class: `fm-line${f.feed <= 0 && f.growing ? ' warn' : ''}` }, h('b', {}, `Feed ${fmt(f.feed)}`), h('small', {}, lasts)),
+          bar(feedPct, 'feed'))),
       h('p', { class: 'fm-rule' }, 'Each creature eats 1 feed an hour. With no feed, no one grows.'),
       h('div', { class: 'fm-buttons' },
         h('button', { class: 'btn', disabled: f.tended || this.busy, onclick: () => this.act(api.farmTend()) }, f.tended ? '✓ Tended' : `🧺 Tend (+${f.tendFeed})`),
@@ -198,6 +200,18 @@ export class FarmHud {
     this.card.style.top = `${top}px`;
   }
   closeCard() { this.card?.remove(); this.card = null; }
+}
+
+/** A little silo filled to how much feed the pantry holds. */
+function silo(pct: number) {
+  const top = 6, hgt = 30, lvl = top + hgt * (1 - Math.max(0, Math.min(100, pct)) / 100);
+  return svg(`<svg class="fm-silo" viewBox="0 0 28 44" aria-hidden="true">
+    <defs><clipPath id="fmSiloC"><rect x="4" y="${top}" width="20" height="${hgt}" rx="3"/></clipPath></defs>
+    <path d="M2,${top + 1} Q14,-4 26,${top + 1}Z" fill="#5d6770"/>
+    <rect x="4" y="${top}" width="20" height="${hgt}" rx="3" fill="#b9c2c9"/>
+    <rect x="4" y="${lvl}" width="20" height="${top + hgt - lvl}" fill="#f1c24a" clip-path="url(#fmSiloC)"/>
+    <path d="M4,${top + 10}H24M4,${top + 20}H24" stroke="#0004" stroke-width="1.2"/>
+    <rect x="2" y="${top + hgt}" width="24" height="5" rx="2" fill="#6b4a2a"/></svg>`);
 }
 
 const farmPensAt = (level: number) => (level >= 9 ? 4 : level >= 6 ? 3 : level >= 3 ? 2 : 1);

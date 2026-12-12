@@ -921,6 +921,9 @@ body.in-farm .duel-panel, body.in-farm .chat, body.in-farm .chat-open { display:
 .fm-line b { color: var(--ink); }
 .fm-line small { color: var(--mute); font-size: 12px; }
 .fm-line.warn small, .fm-line.warn b { color: #ff9b82; }
+.fm-pantry { display: grid; grid-template-columns: 30px 1fr; align-items: end; gap: 8px; }
+.fm-pantry > div { display: grid; gap: 5px; }
+.fm-silo { width: 30px; height: 46px; filter: drop-shadow(0 2px 3px #0008); }
 .fm-rule { margin: 2px 0 0; color: #9fd3ff; font-size: 12px; }
 .fm-buttons { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
 .fm-buttons .btn { padding: 5px 9px; font-size: 13px; }

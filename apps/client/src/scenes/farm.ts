@@ -6,6 +6,12 @@ import Phaser from 'phaser';
 import type { FarmPen, FarmView } from '../api';
 import { FarmHud } from '../ui/farm';
 import { creatureTexture } from './tex';
+import farmUrl from '../art/backdrops/farm.webp?url';
+
+/** The painted farm (2000×1125) and where its paddock lies, in the painting's pixels. */
+const ART = { w: 2000, h: 1125, pad: { x: 1000, y: 690, rx: 640, ry: 168 } };
+let artImg: HTMLImageElement | null = null;
+const artReady = new Promise<HTMLImageElement | null>((res) => { const im = new Image(); im.onload = () => { artImg = im; res(im); }; im.onerror = () => res(null); im.src = farmUrl; });
 
 interface Roamer { id: string; box: Phaser.GameObjects.Container; img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; chip: Phaser.GameObjects.Text; mine: boolean; busy: boolean; size: number }
 
@@ -36,6 +42,7 @@ export class FarmScene extends Phaser.Scene {
     this.hud.onExit = () => this.leave();
     this.hud.onView = (v) => { void this.sync(v); };
     this.paint();
+    if (!artImg) void artReady.then((im) => { if (im && this.sys.isActive()) { this.paint(); for (const r of this.roamers.values()) this.place(r); } });
     this.cameras.main.fadeIn(350, 26, 15, 8);
     const relayout = () => { this.paint(); for (const r of this.roamers.values()) this.place(r); };
     this.scale.on('resize', relayout);
@@ -56,6 +63,7 @@ export class FarmScene extends Phaser.Scene {
   // ------------------------------------------------------------ the pasture
   private paint() {
     const W = this.scale.width, H = this.scale.height;
+    if (artImg) { this.paintArt(artImg, W, H); return; }
     this.pad = W < 720
       ? { x: W * 0.5, y: H * 0.66, rx: W * 0.42, ry: Math.min(H * 0.17, 170) }
       : { x: W * 0.5, y: H * 0.6, rx: Math.min(W * 0.3, 560), ry: Math.min(H * 0.24, 230) };
@@ -140,6 +148,17 @@ export class FarmScene extends Phaser.Scene {
     this.add.image(0, 0, this.bgKey).setOrigin(0).setDisplaySize(W, H).setDepth(-1e6).setName('farm-bg');
   }
 
+  /** The painted farm, scaled to cover the screen; the paddock follows the painting. */
+  private paintArt(im: HTMLImageElement, W: number, H: number) {
+    const k = Math.max(W / ART.w, H / ART.h);
+    const ox = (W - ART.w * k) / 2, oy = (H - ART.h * k) / 2;
+    this.pad = { x: ox + ART.pad.x * k, y: oy + ART.pad.y * k, rx: ART.pad.rx * k, ry: ART.pad.ry * k };
+    const key = 'farm-art';
+    if (!this.textures.exists(key)) this.textures.addImage(key, im);
+    this.children.getByName('farm-bg')?.destroy();
+    this.add.image(ox, oy, key).setOrigin(0).setDisplaySize(ART.w * k, ART.h * k).setDepth(-1e6).setName('farm-bg');
+  }
+
   private tree(g: CanvasRenderingContext2D, x: number, y: number, s: number, r: () => number) {
     g.fillStyle = '#5a3a22'; g.fillRect(x - 3, y, 6, s * 0.7);
     for (const [dx, dy, k, c] of [[0, -s * 0.2, 1, '#3f7a2c'], [-s * 0.35, s * 0.05, 0.75, '#4a8a33'], [s * 0.35, s * 0.08, 0.7, '#4a8a33'], [0, -s * 0.35, 0.6, '#5fa040']] as [number, number, number, string][]) {
@@ -194,7 +213,7 @@ export class FarmScene extends Phaser.Scene {
   // ------------------------------------------------------------ the creatures
   private async sync(v: FarmView) {
     const fill = Math.max(0, Math.min(1, v.feed / Math.max(48, v.growing * 24)));
-    if (Math.abs(fill - this.fill) > 0.01) { this.fill = fill; this.paint(); }
+    if (Math.abs(fill - this.fill) > 0.01) { this.fill = fill; if (!artImg) this.paint(); }
     const pens: [FarmPen, boolean][] = [...v.mine.map((p) => [p, true] as [FarmPen, boolean]), ...v.others.map((p) => [p, false] as [FarmPen, boolean])];
     const ids = new Set(pens.map(([p]) => p.id));
     for (const [id, r] of this.roamers) if (!ids.has(id)) { r.box.destroy(); this.roamers.delete(id); }
@@ -247,6 +266,7 @@ export class FarmScene extends Phaser.Scene {
     // on wide screens, stay in the open between the side panels
     const W = this.scale.width;
     if (W > 720) x = Phaser.Math.Clamp(x, Math.min(this.pad.x - 60, 330), Math.max(this.pad.x + 60, W - 330));
+    else x = Phaser.Math.Clamp(x, 50, W - 50);
     return { x, y: this.pad.y + Math.sin(a) * this.pad.ry * d };
   }
 
