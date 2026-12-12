@@ -6,12 +6,12 @@ import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { Hub } from '../realtime/hub.js';
 import { sql, eq } from 'drizzle-orm';
 import type { Express } from 'express';
-import { SUNMEADOW, SALTWIND, CINDER_CRAGS, STORMSPIRE, ASTRAL_SANCTUM, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, RAID, DAILY_REWARDS, dailyDay, applyXp, feedXp, ARENA, WORLD_BOSS, towerFloor, towerReward, worldBossWindow, type Action } from '@wildbond/shared';
+import { SUNMEADOW, SALTWIND, CINDER_CRAGS, STORMSPIRE, ASTRAL_SANCTUM, findChar, creatureStats, DUNGEONS, ACHIEVEMENT, RAID, DAILY_REWARDS, dailyDay, applyXp, feedXp, ARENA, WORLD_BOSS, towerFloor, towerReward, worldBossWindow, farmFee, farmXpPerHour, GUILD_FARM, type Action } from '@wildbond/shared';
 import { makeDb, type Db } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
 import { seed } from '../db/seed.js';
 import { createApp } from '../app.js';
-import { achievements, battles, characters, characterStats, creatureInstances, currencies, dungeonProgress, guildRaids, itemInstances, ladder, questProgress, transactions, worldBosses } from '../db/schema.js';
+import { achievements, battles, characters, characterStats, creatureInstances, currencies, dungeonProgress, guildFarms, guildRaids, itemInstances, ladder, questProgress, transactions, worldBosses } from '../db/schema.js';
 import { addItem, changeCurrency } from '../modules/economy/service.js';
 import { giveCreature } from '../modules/creatures/service.js';
 
@@ -1043,5 +1043,57 @@ describe('challenge hall', () => {
     const pw = (await a.agent.get('/api/rankings/power').expect(200)).body;
     expect(pw.rows.some((x: { name: string; me: boolean }) => x.name === 'Ranker' && x.me)).toBe(true);
     await a.agent.get('/api/rankings/nope').expect(404);
+  });
+});
+
+describe('guild farm', () => {
+  it('grows den creatures while away, eats feed, levels the farm and sends pets home on leaving', async () => {
+    const a = await newPlayer('Farmhand');
+    await a.agent.get('/api/guilds/farm').expect(200).then((r) => expect(r.body.farm).toBeNull());
+    await db.update(characters).set({ level: 20 }).where(eq(characters.id, a.character.id));
+    await db.transaction((tx) => changeCurrency(tx, a.character.id, 'gold', 20_000, { kind: 'test' }));
+    await a.agent.post('/api/guilds').send({ name: 'Green Acres' }).expect(200);
+    const v = (await a.agent.get('/api/guilds/farm').expect(200)).body.farm;
+    expect(v).toMatchObject({ level: 1, pens: 1, feed: GUILD_FARM.startFeed, mine: [] });
+    // only den creatures go to the farm
+    const starter = (await a.agent.get('/api/character').expect(200)).body.character.team[0];
+    await a.agent.post('/api/guilds/farm/place').send({ id: starter.id }).expect(409);
+    const [one, two] = await db.transaction(async (tx) => [
+      await giveCreature(tx, a.character.id, { speciesId: 'cindrel', level: 5, ivs: { hp: 5, atk: 5, def: 5, spd: 5 } }),
+      await giveCreature(tx, a.character.id, { speciesId: 'cindrel', level: 6, ivs: { hp: 5, atk: 5, def: 5, spd: 5 } }),
+    ]);
+    await db.update(creatureInstances).set({ location: 'den', teamSlot: null }).where(sql`${creatureInstances.id} in (${one.id}, ${two.id})`);
+    const g0 = await gold(a.character.id);
+    const placed = (await a.agent.post('/api/guilds/farm/place').send({ id: one.id }).expect(200)).body;
+    expect(await gold(a.character.id)).toBe(g0 - farmFee(5));
+    expect(placed.character.den.some((d: { id: string }) => d.id === one.id)).toBe(false); // away from the den
+    await a.agent.post('/api/guilds/farm/place').send({ id: two.id }).expect(409); // one pen at farm level 1
+    await a.agent.post('/api/creatures/' + one.id + '/release').send({}).expect((r) => expect(r.status).toBeGreaterThanOrEqual(400));
+    // twenty hours pass: XP is stored and feed is eaten
+    await db.update(guildFarms).set({ lastTick: new Date(Date.now() - 20 * 3_600_000) });
+    const later = (await a.agent.get('/api/guilds/farm').expect(200)).body.farm;
+    expect(later.mine[0].stored).toBeGreaterThanOrEqual(20 * farmXpPerHour(1, 5) - 1);
+    expect(later.feed).toBeGreaterThanOrEqual(GUILD_FARM.startFeed - 21);
+    expect(later.feed).toBeLessThanOrEqual(GUILD_FARM.startFeed - 20);
+    await a.agent.post('/api/guilds/farm/collect').send({}).expect(200);
+    const [grown] = await db.select().from(creatureInstances).where(eq(creatureInstances.id, one.id));
+    expect(grown.level).toBeGreaterThan(5);
+    await a.agent.post('/api/guilds/farm/collect').send({}).expect(409); // nothing new
+    // an empty pantry stops growth
+    await db.update(guildFarms).set({ feed: 0, lastTick: new Date(Date.now() - 5 * 3_600_000) });
+    expect((await a.agent.get('/api/guilds/farm').expect(200)).body.farm.mine[0].stored).toBe(0);
+    // tending once a day, donating set amounts, and the farm levels up
+    await a.agent.post('/api/guilds/farm/tend').send({}).expect(200);
+    await a.agent.post('/api/guilds/farm/tend').send({}).expect(409);
+    await a.agent.post('/api/guilds/farm/donate').send({ gold: 7 }).expect(400);
+    await a.agent.post('/api/guilds/farm/donate').send({ gold: 2000 }).expect(200);
+    const big = (await a.agent.get('/api/guilds/farm').expect(200)).body.farm;
+    expect(big.feed).toBeGreaterThanOrEqual(GUILD_FARM.tendFeed + 239);
+    expect(big.level).toBeGreaterThan(1);
+    expect(big.keepers[0]).toMatchObject({ name: 'Farmhand' });
+    // leaving the guild brings every farm creature home
+    await a.agent.post('/api/guilds/leave').send({}).expect(200);
+    const [home] = await db.select().from(creatureInstances).where(eq(creatureInstances.id, one.id));
+    expect(home.location).toBe('den');
   });
 });

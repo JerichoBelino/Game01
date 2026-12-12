@@ -170,6 +170,12 @@ export const api = {
   raid: () => call<{ raid: RaidView | null }>('GET', '/guilds/raid'),
   raidFight: () => call<{ battle: BattleView; character: CharacterView }>('POST', '/guilds/raid/fight', {}),
   raidClaim: () => call<SocialResult>('POST', '/guilds/raid/claim', {}),
+  farm: () => call<{ farm: FarmView | null }>('GET', '/guilds/farm'),
+  farmPlace: (id: string) => call<SocialResult>('POST', '/guilds/farm/place', { id }),
+  farmTake: (id: string) => call<SocialResult>('POST', '/guilds/farm/take', { id }),
+  farmCollect: () => call<SocialResult>('POST', '/guilds/farm/collect', {}),
+  farmTend: () => call<SocialResult>('POST', '/guilds/farm/tend', {}),
+  farmDonate: (gold: number) => call<SocialResult>('POST', '/guilds/farm/donate', { gold }),
   challenges: () => call<ChallengesView>('GET', '/challenges'),
   rankings: (board: string) => call<RankingsView>('GET', `/rankings/${board}`),
   arenaFight: (index: number) => call<{ battle: BattleView; character: CharacterView }>('POST', '/arena/fight', { index }),
@@ -213,6 +219,18 @@ export interface SocialView {
   guild: { id: string; name: string; rank: string; members: (Person & { rank: string })[] } | null;
   trades: { id: string; status: string; mine: boolean; from: Person; to: Person; offer: TradeBundle; request: TradeBundle; at: string }[];
   creatures: Record<string, { id: string; speciesId: string; level: number; nickname: string | null }>;
+}
+export interface FarmPen {
+  id: string; speciesId: string; name: string; level: number; xp: number; xpToNext: number; owner: string;
+  stored: number; storeCap: number; perHour: number; earned: number; capped: boolean; capReason: 'max' | 'tamer';
+}
+export interface FarmView {
+  guildName: string; level: number; xp: number; xpNext: number; maxLevel: number;
+  pens: number; nextPens: { level: number | null; pens: number } | null; ratePct: number;
+  feed: number; growing: number; feedHours: number | null; tended: boolean; tendFeed: number;
+  donations: { gold: number; feed: number }[];
+  mine: FarmPen[]; others: FarmPen[]; keepers: { name: string; given: number }[];
+  den: { id: string; speciesId: string; name: string; level: number; fee: number; blocked: string | null }[];
 }
 export interface SocialResult { message?: string; social: SocialView; character: CharacterView }
 

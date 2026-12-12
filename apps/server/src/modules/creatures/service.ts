@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import {
   creatureStats, getSpecies, skillsAtLevel, xpToNext, maxLevelFor, canEvolve, applyXp, feedXp, RARITY_INFO, TEAM_SIZE, DEN_SIZE, MAX_AWAKENING, type Ivs,
 } from '@wildbond/shared';
@@ -34,7 +34,8 @@ export function creatureView(c: CreatureRow) {
 }
 
 export async function listCreatures(tx: Tx, ownerId: string, lock = false) {
-  let q = tx.select().from(creatureInstances).where(eq(creatureInstances.ownerId, ownerId))
+  // creatures in a guild farm pen are away: no moving, trading, feeding or releasing them until they come back
+  let q = tx.select().from(creatureInstances).where(and(eq(creatureInstances.ownerId, ownerId), ne(creatureInstances.location, 'farm')))
     .orderBy(asc(creatureInstances.location), asc(creatureInstances.teamSlot), asc(creatureInstances.createdAt)).$dynamic();
   if (lock) q = q.for('update');
   return q;
@@ -132,6 +133,7 @@ export async function healAllCreatures(tx: Tx, ownerId: string) {
 export async function evolveCreature(tx: Tx, ownerId: string, id: string) {
   const [c] = await tx.select().from(creatureInstances).where(and(eq(creatureInstances.id, id), eq(creatureInstances.ownerId, ownerId))).for('update');
   if (!c) throw new HttpError(404, 'Creature not found');
+  if (c.location === 'farm') throw new HttpError(409, 'Bring it back from the guild farm first');
   const to = canEvolve(c.speciesId, c.level);
   if (!to) throw new HttpError(409, `${getSpecies(c.speciesId).name} is not ready to evolve`);
   const oldMax = creatureStats(c.speciesId, c.level, c.ivs, c.awakening).hp;

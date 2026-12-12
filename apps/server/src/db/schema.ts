@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  pgTable, uuid, text, integer, timestamp, jsonb, boolean, bigint, serial, primaryKey, uniqueIndex, index, check, real,
+  pgTable, uuid, text, integer, timestamp, jsonb, boolean, bigint, serial, primaryKey, uniqueIndex, index, check, real, doublePrecision,
 } from 'drizzle-orm/pg-core';
 
 const ts = {
@@ -177,7 +177,7 @@ export const creatureInstances = pgTable('creature_instances', {
   hp: integer('hp').notNull(),
   ivs: jsonb('ivs').$type<{ hp: number; atk: number; def: number; spd: number }>().notNull(),
   awakening: integer('awakening').notNull().default(0),
-  location: text('location', { enum: ['team', 'den'] }).notNull(),
+  location: text('location', { enum: ['team', 'den', 'farm'] }).notNull(),
   teamSlot: integer('team_slot'),
   caughtAt: text('caught_at'),
   ...ts,
@@ -313,6 +313,31 @@ export const guildRaidHits = pgTable('guild_raid_hits', {
   claimed: boolean('claimed').notNull().default(false),
   ...ts,
 }, (t) => [primaryKey({ columns: [t.guildId, t.week, t.characterId] })]);
+/** A guild's farm: its level, growth toward the next level, and the shared feed pantry. */
+export const guildFarms = pgTable('guild_farms', {
+  guildId: uuid('guild_id').primaryKey().references(() => guilds.id, { onDelete: 'cascade' }),
+  level: integer('level').notNull().default(1),
+  xp: integer('xp').notNull().default(0),
+  feed: doublePrecision('feed').notNull().default(48),
+  lastTick: timestamp('last_tick', { withTimezone: true }).notNull().defaultNow(),
+  ...ts,
+});
+/** A creature in a guild farm pen (its creature_instances row has location 'farm'), and the XP it has stored up. */
+export const guildFarmPens = pgTable('guild_farm_pens', {
+  instanceId: uuid('instance_id').primaryKey().references(() => creatureInstances.id, { onDelete: 'cascade' }),
+  guildId: uuid('guild_id').notNull().references(() => guilds.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  stored: doublePrecision('stored').notNull().default(0),
+  earned: integer('earned').notNull().default(0),
+  placedAt: ts.createdAt,
+}, (t) => [index('farm_pen_guild_idx').on(t.guildId), index('farm_pen_owner_idx').on(t.characterId)]);
+/** What each member has put into their guild's farm, and the day they last tended it. */
+export const guildFarmKeepers = pgTable('guild_farm_keepers', {
+  characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  guildId: uuid('guild_id').notNull().references(() => guilds.id, { onDelete: 'cascade' }),
+  given: integer('given').notNull().default(0),
+  tendDay: integer('tend_day').notNull().default(0),
+});
 /** Each tamer's place in the Challenge Hall: arena rating, team power and highest tower floor. */
 export const ladder = pgTable('ladder', {
   characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),

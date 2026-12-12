@@ -6,6 +6,16 @@ export interface PatchNote { id: string; date: string; title: string; items: str
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-12-farm', date: 'December 12, 2026', title: 'The Guild Farm',
+    items: [
+      'New: the Guild Farm. Open Social (O), go to the Guild tab and tap Guild Farm.',
+      'Put spare creatures from your den in a pen. They earn XP every hour, even while you are offline, and you collect it when you come back.',
+      'Each farm creature eats 1 feed an hour from the guild pantry. Keep it stocked by tending the farm once a day for free, or by donating gold.',
+      'Fees, donations and tending grow the farm. Higher levels give every member more pens (up to 4) and faster growth.',
+      'A farm creature cannot grow past your own level. Leaving a guild brings your farm creatures home.',
+    ],
+  },
+  {
     id: '2026-12-12-hall', date: 'December 12, 2026', title: 'The Challenge Hall',
     items: [
       'New: the Challenge Hall. Press K or tap Challenges in the bottom bar.',

@@ -30,12 +30,13 @@ import { activeBattleGuard } from './modules/world/guards.js';
 import { acceptChallenge, challenge, CHALLENGE_MS, declineChallenge, duelists, duelView, forfeitDuel, nudgeDuel, submitDuel, type DuelRound } from './modules/duels/service.js';
 import { buy, buyStones, craft, enhance, sell, summon } from './modules/economy/market.js';
 import {
-  acceptTrade, closeTrade, createGuild, createTrade, friendAccept, friendRemove, friendRequest, guildMemberIds, joinGuild, kickMember, leaveGuild, socialView,
+  acceptTrade, closeTrade, createGuild, createTrade, friendAccept, friendRemove, friendRequest, guildMemberIds, guildOf, joinGuild, kickMember, leaveGuild, socialView,
 } from './modules/social/service.js';
 import { noRealtime, type Realtime } from './realtime/types.js';
 import { achievementView, checkAchievements } from './modules/live/achievements.js';
 import { dungeonInfo, enterDungeon, leaveRun } from './modules/live/dungeons.js';
 import { claimRaid, raidView, startRaidBattle } from './modules/social/raids.js';
+import { farmCollect, farmDonate, farmPlace, farmReturnAll, farmTake, farmTend, farmView } from './modules/social/farm.js';
 import { claimDaily } from './modules/economy/daily.js';
 import {
   arenaView, claimArenaWeekly, claimWorldBoss, rankings, refreshPower, rerollRivals, startArenaBattle, startTowerBattle, startWorldBossBattle,
@@ -247,6 +248,8 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     return `Welcome to ${g.name}!`;
   }));
   api.post('/guilds/leave', requireUser, needChar, soc(async (tx, c) => {
+    const mine = await guildOf(tx, c.id);
+    if (mine) await farmReturnAll(tx, c.id, mine.guildId);
     const r = await leaveGuild(tx, c);
     tell(r.members, `${c.name} left the guild`);
     setTimeout(() => live().touch(c.id), 50);
@@ -264,6 +267,16 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     live().touch(req.characterId!);
     res.json({ battle: battleView(b), character: await characterState(db, req.characterId!) });
   }));
+  // ---- the guild farm
+  api.get('/guilds/farm', requireUser, needChar, h(async (req, res) => {
+    res.json({ farm: await db.transaction(async (tx) => farmView(tx, await lockCharacter(tx, req.characterId!))) });
+  }));
+  const idOf = (req: Parameters<RequestHandler>[0]) => body(req, idSchema).id;
+  api.post('/guilds/farm/place', requireUser, needChar, limit(60_000, 30), soc(async (tx, c, req) => farmPlace(tx, c, idOf(req))));
+  api.post('/guilds/farm/take', requireUser, needChar, limit(60_000, 30), soc(async (tx, c, req) => farmTake(tx, c, idOf(req))));
+  api.post('/guilds/farm/collect', requireUser, needChar, limit(60_000, 30), soc(async (tx, c) => farmCollect(tx, c)));
+  api.post('/guilds/farm/tend', requireUser, needChar, limit(60_000, 30), soc(async (tx, c) => farmTend(tx, c)));
+  api.post('/guilds/farm/donate', requireUser, needChar, limit(60_000, 30), soc(async (tx, c, req) => farmDonate(tx, c, Number((req.body as { gold?: unknown } | undefined)?.gold))));
   // ---- the Challenge Hall: arena, world boss, tower and rankings
   api.get('/challenges', requireUser, needChar, h(async (req, res) => {
     res.json(await db.transaction(async (tx) => {
@@ -301,6 +314,7 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   api.post('/guilds/kick', requireUser, needChar, soc(async (tx, c, req) => {
     const { id } = body(req, idSchema);
     const g = await kickMember(tx, c, id);
+    await farmReturnAll(tx, id, g.guildId);
     await guildTell(tx, g.guildId);
     tell([id], `You were removed from ${g.name}`);
     setTimeout(() => live().touch(id), 50);
