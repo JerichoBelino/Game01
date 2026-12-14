@@ -6,6 +6,14 @@ export interface PatchNote { id: string; date: string; title: string; items: str
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-14-walk', date: 'December 14, 2026', title: 'Smoother walking and running',
+    items: [
+      'Walking and running in the world now use a smoother 12-frame stride with leg lift, knee bend, arm counter-swing, cape and hair flutter, and a shadow that moves with each step.',
+      'Your hero now has gentle breathing while standing still, elastic bounce and sway while moving, a quick squash when turning around, and a smooth forward lean when running.',
+      'Consecutive steps now flow directly from tile to tile with no pause in between, and other players on the map share the smoother animation.',
+    ],
+  },
+  {
     id: '2026-12-12-farm', date: 'December 12, 2026', title: 'The Guild Farm',
     items: [
       'New: the Guild Farm. Open Social (O), go to the Guild tab and tap Guild Farm to walk out to the farm.',

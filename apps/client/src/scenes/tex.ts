@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { Appearance } from '@wildbond/shared';
-import { CYCLE, strideFrame } from './stride';
+import { CYCLE, strideFrame, strideLift } from './stride';
 import { creatureSvg, svgDataUrl } from '../art/creatureArt';
 import { NPC_LOOKS, paintPerson, playerLook } from '../art/tiles';
 import { chibiSvg, NPC_CHIBI, type ChibiLook, type Facing } from '../art/chibi';
@@ -69,12 +69,16 @@ function paintedFrame(scene: Phaser.Scene, key: string, im: HTMLImageElement, mi
   const cv = document.createElement('canvas');
   cv.width = 160; cv.height = 240;
   const g = cv.getContext('2d')!;
-  // soft ground shadow under the feet
-  const sh = g.createRadialGradient(80, 229, 0, 80, 229, 34);
-  sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = sh; g.beginPath(); g.ellipse(80, 229, 34, 9, 0, 0, Math.PI * 2); g.fill();
+  const f = frame === 1 ? 'w4' : frame;
+  // soft ground shadow under the feet: shrinks and softens slightly as the body lifts mid-stride
+  const lift = typeof f === 'string' ? strideLift(Number(f.slice(1)), f[0] === 'r') : 0;
+  const rx = 34 * (1 - lift * 0.16);
+  const ry = 9 * (1 - lift * 0.14);
+  const alpha = 0.45 * (1 - lift * 0.22);
+  const sh = g.createRadialGradient(80, 229, 0, 80, 229, rx);
+  sh.addColorStop(0, `rgba(0,0,0,${alpha.toFixed(3)})`); sh.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = sh; g.beginPath(); g.ellipse(80, 229, rx, ry, 0, 0, Math.PI * 2); g.fill();
   if (mirror) { g.translate(160, 0); g.scale(-1, 1); }
-  const f = frame === 1 ? 'w3' : frame;
   if (typeof f === 'string') g.drawImage(strideFrame(im, Number(f.slice(1)), f[0] === 'r'), 0, 0);
   else g.drawImage(im, 0, 0);
   scene.textures.addCanvas(key, cv);

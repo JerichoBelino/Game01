@@ -99,6 +99,15 @@ export class WorldScene extends Phaser.Scene {
   private gpu = false;
   /** footfalls taken so far: drives the walk cycle so consecutive steps flow into each other */
   private stridePhase = 0;
+  private visualPhase = 0;
+  private animBlend = 0;
+  private runBlend = 0;
+  private turnSquash = 1;
+  private leanAngle = 0;
+  private idleClock = 0;
+  private stepActive = false;
+  private stepRun = false;
+  private waitingNet = false;
   private idleTimer = 0;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private overlay!: WorldOverlay;
@@ -232,7 +241,7 @@ export class WorldScene extends Phaser.Scene {
     this.makeGuide();
     this.others = new OtherPlayers(this, this.iso, m.id);
     this.cameras.main.setBounds(0, -120, this.iso.width, this.iso.height + 120);
-    this.cameras.main.startFollow(this.player, true, 0.2, 0.2, 0, 20);
+    this.cameras.main.startFollow(this.player, false, 0.16, 0.16, 0, 20);
     this.cameras.main.setBackgroundColor({ coast: '#2f7fae', volcanic: '#2a1410', highland: '#5a7a90', sanctum: '#120c28', meadow: '#2a4a5e' }[m.theme] ?? '#2a4a5e');
     this.dayNight();
     this.overlay.setArea(c.area);
@@ -317,6 +326,8 @@ export class WorldScene extends Phaser.Scene {
     this.overlay.setArea(c.area);
     this.overlay.show(true);
     this.moving = false;
+    this.stepActive = false;
+    this.waitingNet = false;
   }
 
   private plPrefix = 'pl';
@@ -453,10 +464,18 @@ export class WorldScene extends Phaser.Scene {
     return this.moving || this.overlay.talking || !!drawerOpen() || modalOpen() || store.busy || !this.scene.isActive();
   }
 
-  update() {
+  update(_time: number, deltaMs: number) {
+    const dt = Math.min(0.05, deltaMs / 1000);
+    this.animatePlayer(dt);
     this.placeTags();
     this.placeGuide();
-    this.others?.place();
+    this.others?.place(dt);
+    if (!this.player || this.blocked()) return;
+    this.pumpMove();
+  }
+
+  /** Picks the next movement input (keys, held touch/mouse, or click-to-walk route) and starts it immediately. */
+  private pumpMove() {
     if (!this.player || this.blocked()) return;
     const k = this.keys;
     const dir: Dir | null = (k.UP.isDown || k.W.isDown) ? 'up' : (k.DOWN.isDown || k.S.isDown) ? 'down'
@@ -481,13 +500,58 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
+  /** Per-frame elastic body motion: squash-and-stretch on steps, rhythmic sway, run lean, turn squash, and idle breathing. */
+  private animatePlayer(dt: number) {
+    if (!this.player?.active) return;
+    this.idleClock += dt;
+    // if a network step takes slightly longer than the tween, keep the stride flowing softly instead of freezing
+    if (this.waitingNet) {
+      this.visualPhase += dt * (this.stepRun ? 2.6 : 1.7);
+      this.player.setTexture(strideKey(this, this.plPrefix, this.facing, this.visualPhase, this.stepRun));
+    }
+    const targetMove = this.stepActive || this.waitingNet ? 1 : 0;
+    const targetRun = targetMove && this.stepRun ? 1 : 0;
+    this.animBlend += (targetMove - this.animBlend) * Math.min(1, dt * (targetMove ? 14 : 8));
+    this.runBlend += (targetRun - this.runBlend) * Math.min(1, dt * 8);
+
+    const m = this.animBlend;
+    const r = this.runBlend;
+    const idle = 1 - m;
+
+    // gentle breathing while standing still
+    const breathe = Math.sin(this.idleClock * 2.5) * 0.016 * idle;
+    let sx = 1 - breathe * 0.6;
+    let sy = 1 + breathe;
+
+    // squash on footfall, stretch when passing through mid-stride
+    const phi = this.visualPhase * Math.PI;
+    const contact = Math.abs(Math.sin(phi));
+    const squash = (0.042 + 0.038 * r) * (contact * 2 - 1) * m;
+    sy *= 1 - squash;
+    sx *= 1 + squash * 0.75;
+
+    // quick horizontal squash when turning left <-> right
+    if (this.turnSquash < 1) {
+      this.turnSquash = Math.min(1, this.turnSquash + dt * 9);
+      sx *= 0.45 + 0.55 * Math.abs(Math.cos(this.turnSquash * Math.PI));
+    }
+
+    // rhythmic sway + directional lean into the walk/run
+    const sway = Math.sin(phi) * (2.2 + 2.0 * r) * m;
+    const dirSign = this.facing === 'right' ? 1 : this.facing === 'left' ? -1 : 0;
+    const targetAng = sway + dirSign * (1.2 + 3.0 * r) * m;
+    this.leanAngle += (targetAng - this.leanAngle) * Math.min(1, dt * 14);
+
+    this.player.setScale(CHIBI_SCALE * sx, CHIBI_SCALE * sy).setAngle(this.leanAngle);
+  }
+
   /** After a drag, the camera stays where it was left (even while walking) until you click your own hero. */
   private recenter() {
     if (!this.looking || !this.player) return;
     this.looking = false;
     const cam = this.cameras.main;
-    cam.startFollow(this.player, true, 0.08, 0.08, 0, 20); // a slow glide back...
-    this.time.delayedCall(800, () => { if (!this.looking) cam.setLerp(0.2, 0.2); }); // ...then the usual follow
+    cam.startFollow(this.player, false, 0.08, 0.08, 0, 20); // a slow glide back...
+    this.time.delayedCall(800, () => { if (!this.looking) cam.setLerp(0.16, 0.16); }); // ...then the usual follow
   }
 
   /** Held pointer: after a short hold or a drag, walk one tile at a time toward wherever it points. */
@@ -602,36 +666,66 @@ export class WorldScene extends Phaser.Scene {
   private async step(dir: Dir) {
     this.moving = true;
     clearTimeout(this.idleTimer);
-    const turned = dir !== this.facing;
+    const prevFacing = this.facing;
+    const turned = dir !== prevFacing;
+    if ((prevFacing === 'left' && dir === 'right') || (prevFacing === 'right' && dir === 'left')) this.turnSquash = 0;
     this.facing = dir;
     const [dx, dy] = DIRS[dir];
     const nx = this.px + dx, ny = this.py + dy;
     if (this.solid(nx, ny)) {
       // just turn; no server call needed to face a wall
+      this.stepActive = false;
+      this.waitingNet = false;
       this.player.setTexture(this.frameKey(dir, 0));
       setTimeout(() => (this.moving = false), 90);
       return;
     }
-    if (turned) this.player.setTexture(strideKey(this, this.plPrefix, dir, this.stridePhase));
     // run with Shift, or along a long click-to-walk route
     const run = this.keys.SHIFT?.isDown || this.route.length >= 4;
+    this.stepActive = true;
+    this.stepRun = run;
+    this.waitingNet = false;
+    if (turned) this.player.setTexture(strideKey(this, this.plPrefix, dir, this.stridePhase, run));
     const start = this.stridePhase;
     let last = start;
+    let netDone = false;
+    const stepReq = api.step(dir).finally(() => { netDone = true; this.waitingNet = false; });
     const tween = Promise.race([
-      new Promise<void>((res) => { const to = this.iso.center(nx, ny); this.tweens.add({ targets: this.player, x: to.x, y: to.y + 2, duration: run ? 120 : 190,
-        onUpdate: (tw) => {
-          const ph = start + tw.progress;
-          if (isFootfall(last, ph)) { this.dust(run); sfx.step(run); }
-          last = ph;
-          this.player.setDepth(this.player.y - 1).setTexture(strideKey(this, this.plPrefix, dir, ph, run));
-        },
-        onComplete: () => { this.stridePhase = start + 1; res(); } }); }),
-      new Promise<void>((res) => setTimeout(res, 320)),
+      new Promise<void>((res) => {
+        const to = this.iso.center(nx, ny);
+        this.tweens.add({
+          targets: this.player, x: to.x, y: to.y + 2, duration: run ? 140 : 195,
+          onUpdate: (tw) => {
+            const ph = start + tw.progress;
+            this.visualPhase = ph;
+            if (isFootfall(last, ph)) { this.dust(run, dir); sfx.step(run); }
+            last = ph;
+            this.player.setDepth(this.player.y - 1).setTexture(strideKey(this, this.plPrefix, dir, ph, run));
+          },
+          onComplete: () => {
+            this.stridePhase = start + 1;
+            this.visualPhase = this.stridePhase;
+            this.stepActive = false;
+            if (!netDone) this.waitingNet = true;
+            res();
+          },
+        });
+      }),
+      new Promise<void>((res) => setTimeout(() => { this.stepActive = false; res(); }, 340)),
     ]);
     // settle into the standing pose only if no further step follows straight away
-    void tween.then(() => { this.idleTimer = window.setTimeout(() => { if (!this.moving && this.player.active) { this.player.setTexture(this.frameKey(this.facing, 0)); this.stridePhase = 0; } }, 140); });
+    void tween.then(() => {
+      this.idleTimer = window.setTimeout(() => {
+        if (!this.moving && this.player.active) {
+          this.player.setTexture(this.frameKey(this.facing, 0));
+          this.stridePhase = 0;
+          this.visualPhase = 0;
+        }
+      }, 140);
+    });
     try {
-      const [r] = await Promise.all([api.step(dir), tween]);
+      const [r] = await Promise.all([stepReq, tween]);
+      this.waitingNet = false;
       this.px = r.x;
       this.py = r.y;
       if (r.x !== nx || r.y !== ny) { const p = this.iso.center(r.x, r.y); this.player.setPosition(p.x, p.y + 2).setDepth(p.y + 1); }
@@ -645,18 +739,31 @@ export class WorldScene extends Phaser.Scene {
       if (r.dungeon && store.char) { runModal(store.char, (b) => this.startBattle(b)); this.moving = false; return; }
       if (r.lines?.length) { this.overlay.say(r.lines, () => (this.moving = false)); this.moving = false; return; }
     } catch (e) {
+      this.waitingNet = false;
       await tween;
       await this.recover(e);
+      this.moving = false;
+      return;
     }
     this.moving = false;
+    // immediately chain the next step on the same tick so continuous walking/running has zero frame gap
+    this.pumpMove();
   }
 
   /** A small puff of dust where a foot lands (footsteps get small feedback only, no shake). */
-  private dust(run: boolean) {
+  private dust(run: boolean, dir: Dir) {
     const p = this.player;
-    for (let i = 0; i < (run ? 3 : 2); i++) {
-      const d = this.add.ellipse(p.x + (Math.random() - 0.5) * 14, p.y - 1, 7, 3, 0xd9c9a0, run ? 0.5 : 0.35).setDepth(p.depth - 0.5);
-      this.tweens.add({ targets: d, scaleX: 2.4, scaleY: 2, y: d.y - 4, alpha: 0, duration: 320 + i * 60, ease: 'Quad.out', onComplete: () => d.destroy() });
+    const [dx, dy] = DIRS[dir];
+    // kick dust slightly opposite the isometric travel direction
+    const kx = -(dx - dy) * (run ? 10 : 5);
+    const ky = -(dx + dy) * (run ? 4 : 2);
+    for (let i = 0; i < (run ? 4 : 2); i++) {
+      const d = this.add.ellipse(p.x + (Math.random() - 0.5) * 14, p.y - 1, run ? 8 : 6, run ? 3.5 : 2.8, 0xd9c9a0, run ? 0.55 : 0.35).setDepth(p.depth - 0.5);
+      this.tweens.add({
+        targets: d, scaleX: run ? 2.8 : 2.2, scaleY: run ? 2.2 : 1.8,
+        x: d.x + kx + (Math.random() - 0.5) * 6, y: d.y - (run ? 6 : 4) + ky,
+        alpha: 0, duration: (run ? 340 : 300) + i * 55, ease: 'Quad.out', onComplete: () => d.destroy(),
+      });
     }
   }
 

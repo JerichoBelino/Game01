@@ -228,6 +228,10 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **Smoother walking and running**: upgraded the painted hero stride generator to 12 smooth bilinear
+  frames (leg stride, knee lift, arm counter-swing, cape/hair flutter, dynamic shadow) and added
+  per-frame squash-and-stretch, sway, run lean, turn squash, idle breathing and zero-gap tile
+  chaining for both you and other players on the map.
 - **Full documentation**: `npm run docs` generates `docs/REFERENCE.md` (every rule, number, list,
   route and table) and `docs/HISTORY.md` (every commit); `docs/ART.md` has the art pipeline and
   every image prompt; this file now covers code patterns and open work.

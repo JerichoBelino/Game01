@@ -5,7 +5,7 @@ import { playerChibi } from '../art/chibi';
 import { net, type Presence } from '../net';
 import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, strideKey } from './tex';
 
-interface Sprite { p: Presence; img: Phaser.GameObjects.Image; name: Phaser.GameObjects.Text; title: Phaser.GameObjects.Text; fight: Phaser.GameObjects.Text; prefix: string; phase?: number; idle?: number }
+interface Sprite { p: Presence; img: Phaser.GameObjects.Image; name: Phaser.GameObjects.Text; title: Phaser.GameObjects.Text; fight: Phaser.GameObjects.Text; prefix: string; phase?: number; visualPhase: number; walking: boolean; blend: number; lean: number; clock: number; idle?: number }
 const style = (color: string, size = 13): Phaser.Types.GameObjects.Text.TextStyle =>
   ({ fontFamily: 'Nunito', fontSize: `${size}px`, fontStyle: '800', color, stroke: '#140b05', strokeThickness: 4 });
 
@@ -53,7 +53,7 @@ export class OtherPlayers {
     const img = this.scene.add.image(at.x, at.y + 2, `${prefix}-${latest.facing}-0`).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(at.y).setAlpha(0);
     this.scene.tweens.add({ targets: img, alpha: 1, duration: 250 });
     const s: Sprite = {
-      p: latest, img, prefix,
+      p: latest, img, prefix, visualPhase: 0, walking: false, blend: 0, lean: 0, clock: Math.random() * 6,
       name: this.scene.add.text(0, 0, '', style('#9fd7ff')).setOrigin(0.5, 1).setDepth(199_000),
       title: this.scene.add.text(0, 0, '', style('#ffd23f', 11)).setOrigin(0.5, 1).setDepth(199_000),
       fight: this.scene.add.text(0, 0, '⚔', { fontSize: '18px' }).setOrigin(0.5, 1).setDepth(199_001),
@@ -84,13 +84,19 @@ export class OtherPlayers {
     if (far) { s.img.setPosition(to.x, to.y + 2).setDepth(to.y).setTexture(`${s.prefix}-${p.facing}-0`); return; }
     clearTimeout(s.idle);
     const start = s.phase ?? 0;
+    s.walking = true;
     this.scene.tweens.add({
-      targets: s.img, x: to.x, y: to.y + 2, duration: 180,
-      onUpdate: (tw) => s.img.setDepth(s.img.y - 1).setTexture(strideKey(this.scene, s.prefix, p.facing, start + tw.progress)),
+      targets: s.img, x: to.x, y: to.y + 2, duration: 185,
+      onUpdate: (tw) => {
+        s.visualPhase = start + tw.progress;
+        s.img.setDepth(s.img.y - 1).setTexture(strideKey(this.scene, s.prefix, p.facing, s.visualPhase));
+      },
       onComplete: () => {
         s.phase = start + 1;
+        s.visualPhase = s.phase;
+        s.walking = false;
         // stand once they stop: the next step usually arrives within a moment
-        s.idle = window.setTimeout(() => { if (s.img.active) { s.img.setTexture(`${s.prefix}-${s.p.facing}-0`); s.phase = 0; } }, 260);
+        s.idle = window.setTimeout(() => { if (s.img.active) { s.img.setTexture(`${s.prefix}-${s.p.facing}-0`); s.phase = 0; s.visualPhase = 0; } }, 240);
       },
     });
   }
@@ -100,9 +106,22 @@ export class OtherPlayers {
     this.scene.tweens.add({ targets: s.img, alpha: 0, duration: 200, onComplete: () => s.img.destroy() });
   }
 
-  /** Keeps labels over heads; call every frame. */
-  place() {
+  /** Keeps labels over heads and animates other players' walk squash/sway and idle breathing; call every frame. */
+  place(dt = 0.016) {
     for (const s of this.sprites.values()) {
+      s.clock += dt;
+      const target = s.walking ? 1 : 0;
+      s.blend += (target - s.blend) * Math.min(1, dt * (target ? 14 : 8));
+      const m = s.blend;
+      const breathe = Math.sin(s.clock * 2.4) * 0.015 * (1 - m);
+      const phi = s.visualPhase * Math.PI;
+      const squash = 0.04 * (Math.abs(Math.sin(phi)) * 2 - 1) * m;
+      const sx = (1 - breathe * 0.6) * (1 + squash * 0.75);
+      const sy = (1 + breathe) * (1 - squash);
+      const dirSign = s.p.facing === 'right' ? 1 : s.p.facing === 'left' ? -1 : 0;
+      const targetAng = (Math.sin(phi) * 2.1 + dirSign * 1.1) * m;
+      s.lean += (targetAng - s.lean) * Math.min(1, dt * 12);
+      s.img.setScale(CHIBI_SCALE * sx, CHIBI_SCALE * sy).setAngle(s.lean);
       s.name.setPosition(s.img.x, s.img.y - 90);
       s.title.setPosition(s.img.x, s.img.y - 106);
       s.fight.setPosition(s.img.x, s.img.y - (s.title.text ? 122 : 106));
