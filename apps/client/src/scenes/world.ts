@@ -2,7 +2,7 @@ import { currentGoal, publishGoal } from '../ui/guide';
 import { sfx } from '../audio/sfx';
 import Phaser from 'phaser';
 import { api, ApiError, type BattleView, type Dir, type MapView } from '../api';
-import { buildIsoWorld, houseProp, palmProp, signProp, treeProp, TW, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type IsoWorld, type Prop } from '../art/isoWorld';
+import { buildIsoWorld, cratesProp, flowerBedProp, houseProp, lampProp, noticeboardProp, palmProp, signProp, treeProp, TW, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type IsoWorld, type Prop } from '../art/isoWorld';
 import { h, toast } from '../dom';
 import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen } from '../ui/panels';
@@ -26,8 +26,12 @@ export class WorldOverlay {
   private done: (() => void) | null = null;
   held: Dir | null = null;
   onAction: () => void = () => {};
-  /** called after every step and map load (the duel panel listens) */
+  /** called after every step and map load (the duel panel and live minimap listen) */
   onMoved: () => void = () => {};
+  /** called when a map finishes painting so the live isometric minimap can mirror it */
+  onMapReady: (iso: IsoWorld, map: MapView) => void = () => {};
+  /** called every frame with the hero's smooth world coordinates for the live minimap dot */
+  onHeroPos: (wx: number, wy: number) => void = () => {};
   tracker: QuestTracker;
 
   constructor(private stage: HTMLElement) {
@@ -107,8 +111,10 @@ export class WorldScene extends Phaser.Scene {
   private idleClock = 0;
   private stepActive = false;
   private stepRun = false;
+  private stepStreak = 0;
   private waitingNet = false;
   private idleTimer = 0;
+  private npcSprites: { img: Phaser.GameObjects.Image; phase: number }[] = [];
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private overlay!: WorldOverlay;
   private lookKey = '';
@@ -126,7 +132,9 @@ export class WorldScene extends Phaser.Scene {
     this.nameTag = this.titleTag = undefined;
     this.moving = true;
     this.npcLabels = [];
+    this.npcSprites = [];
     this.marks = [];
+    this.ensureQuestBubbles();
     const m = this.map();
     this.mapId = m.id;
     // ground: the whole isometric island painted once into one canvas texture
@@ -211,19 +219,67 @@ export class WorldScene extends Phaser.Scene {
     }
     for (const hs of this.iso.houses) {
       const foot = this.iso.center(hs.x + hs.w - 0.5, hs.y + hs.h - 0.5); // bottom corner of the footprint
-      place(`house-${hs.w}x${hs.h}`, houseProp(hs.w, hs.h), foot.x, foot.y, foot.y - 2);
+      const v = (hs.x + hs.y) % 2;
+      place(`house-${hs.w}x${hs.h}-v${v}`, houseProp(hs.w, hs.h, v), foot.x, foot.y, foot.y - 2);
     }
+    // town & harbor scenery: glowing streetlamps, cargo crates, flower beds, noticeboards
+    for (const d of this.iso.decor) {
+      if (d.kind === 'lamp') {
+        place('decor-lamp', lampProp(), d.x, d.y, d.depthY);
+        const glow = this.add.circle(d.x + 15, d.y - 50, 22, 0xffd27a, 0.14).setBlendMode(Phaser.BlendModes.ADD).setDepth(d.depthY + 1);
+        this.tweens.add({ targets: glow, alpha: { from: 0.09, to: 0.2 }, scale: { from: 0.92, to: 1.08 }, duration: 1800 + Math.random() * 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      } else if (d.kind === 'crates') place('decor-crates', cratesProp(), d.x, d.y, d.depthY);
+      else if (d.kind === 'flowers') place('decor-flowers', flowerBedProp(), d.x, d.y, d.depthY);
+      else if (d.kind === 'board') place('decor-board', noticeboardProp(), d.x, d.y, d.depthY);
+    }
+    // gentle rising chimney smoke wisps on cottages
+    for (const ch of this.iso.chimneys) {
+      for (let i = 0; i < 3; i++) {
+        const puff = this.add.circle(ch.x, ch.y, 4.5, 0xf2eee6, 0).setDepth(190000);
+        const rise = () => {
+          if (!puff.active) return;
+          puff.setPosition(ch.x + (Math.random() - 0.5) * 3, ch.y).setScale(0.6).setAlpha(0.32);
+          this.tweens.add({
+            targets: puff, x: ch.x + 14 + Math.random() * 10, y: ch.y - 34 - Math.random() * 14,
+            scale: 2.1, alpha: 0, duration: 2800 + Math.random() * 900, ease: 'Sine.out',
+            onComplete: () => rise(),
+          });
+        };
+        this.time.delayedCall(i * 950 + Math.random() * 400, rise);
+      }
+    }
+    // sunlit floating pollen / sea-breeze motes drifting over the world
+    const moteCol = { coast: 0xe6f8ff, volcanic: 0xff9848, highland: 0xd0f4ff, sanctum: 0xd8c4ff, meadow: 0xfff4bc }[m.theme] ?? 0xfff4bc;
+    for (let i = 0; i < 18; i++) {
+      const mx = Math.random() * this.scale.width, my = Math.random() * this.scale.height;
+      const mote = this.add.circle(mx, my, 1.4 + Math.random() * 1.4, moteCol, 0.42).setScrollFactor(0).setBlendMode(Phaser.BlendModes.ADD).setDepth(149000);
+      const drift = () => {
+        if (!mote.active) return;
+        this.tweens.add({
+          targets: mote, x: mote.x + (Math.random() - 0.3) * 70, y: mote.y - 18 - Math.random() * 30,
+          alpha: { from: 0.45, to: 0.08 }, duration: 3200 + Math.random() * 2400, ease: 'Sine.inOut',
+          onComplete: () => {
+            if (!mote.active) return;
+            if (mote.x < -10 || mote.x > this.scale.width + 10 || mote.y < -10) mote.setPosition(Math.random() * this.scale.width, this.scale.height + 6);
+            drift();
+          },
+        });
+      };
+      this.time.delayedCall(Math.random() * 1800, drift);
+    }
+    this.overlay.onMapReady(this.iso, m);
     await Promise.all(m.npcs.filter((n) => !(n.bossId && BOSS_CORE[n.bossId]) && n.role !== 'dungeon').map(async (n) => {
       const key = await npcChibi(this, n.char);
       const c = this.iso.center(n.x, n.y);
-      this.add.image(c.x, c.y + 2, key).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(c.y);
+      const img = this.add.image(c.x, c.y + 2, key).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(c.y);
+      this.npcSprites.push({ img, phase: (n.x * 1.7 + n.y * 2.3) % 6.28 });
       const info = NPC_CHIBI[n.char];
-      const labels = [this.add.text(c.x, c.y - 88, n.name, nameStyle('#8dff6a')).setOrigin(0.5, 1).setDepth(200000)];
+      const labels = [this.add.text(c.x, c.y - 88, n.name, nameStyle('#e6f5b8')).setOrigin(0.5, 1).setDepth(200000)];
       if (info) labels.push(this.add.text(c.x, c.y - 104, `« ${info.title} »`, nameStyle('#ffd86a', 11)).setOrigin(0.5, 1).setDepth(200000));
       this.npcLabels.push({ x: c.x, y: c.y, labels });
-      const mark = this.add.text(c.x, c.y - (info ? 120 : 104), '', { fontFamily: 'Cinzel', fontSize: '26px', fontStyle: '900', color: '#ffd23f', stroke: '#2a1a10', strokeThickness: 5 }).setOrigin(0.5, 1).setDepth(200002);
-      this.tweens.add({ targets: mark, y: mark.y - 5, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-      this.marks.push({ id: n.id, text: mark });
+      const mark = this.add.image(c.x, c.y - (info ? 124 : 108), 'quest-bubble-offer').setOrigin(0.5, 1).setDepth(200002).setVisible(false);
+      this.tweens.add({ targets: mark, y: mark.y - 5, duration: 680, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      this.marks.push({ id: n.id, img: mark });
     }));
     this.refreshMarks();
 
@@ -333,17 +389,53 @@ export class WorldScene extends Phaser.Scene {
   private plPrefix = 'pl';
   private wired = false;
   private mapId = '';
-  private marks: { id: string; text: Phaser.GameObjects.Text }[] = [];
+  private marks: { id: string; img: Phaser.GameObjects.Image }[] = [];
   private map(): MapView { return store.data.maps[store.char!.mapId]; }
 
-  /** ❗ over NPCs with a quest to offer, ❓ over those waiting for a hand-in. */
+  /** Parchment-and-gold speech bubbles for quest offers (!) and turn-ins (?). */
+  private ensureQuestBubbles() {
+    for (const [key, sym, fill, accent] of [
+      ['quest-bubble-offer', '!', '#f7ebd0', '#c87e14'],
+      ['quest-bubble-turnin', '?', '#e6f7ff', '#1a88b8'],
+    ] as const) {
+      if (this.textures.exists(key)) continue;
+      const cv = document.createElement('canvas');
+      cv.width = 40; cv.height = 44;
+      const g = cv.getContext('2d')!;
+      // drop shadow
+      g.fillStyle = 'rgba(0,0,0,.35)';
+      g.beginPath(); g.ellipse(20, 40, 11, 3.5, 0, 0, Math.PI * 2); g.fill();
+      // rounded speech bubble with gold trim + bottom pointer
+      g.fillStyle = fill;
+      g.strokeStyle = '#9a6b24';
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.roundRect(4, 3, 32, 28, 9);
+      g.fill(); g.stroke();
+      g.beginPath();
+      g.moveTo(15, 30); g.lineTo(20, 38); g.lineTo(25, 30); g.closePath();
+      g.fill(); g.stroke();
+      g.fillStyle = fill; g.fillRect(14, 27, 12, 4);
+      // inner parchment glow + crisp symbol
+      g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1;
+      g.beginPath(); g.roundRect(6.5, 5.5, 27, 23, 7); g.stroke();
+      g.fillStyle = accent;
+      g.font = '900 20px Cinzel, Georgia, serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(sym, 20, 18);
+      this.textures.addCanvas(key, cv);
+    }
+  }
+
+  /** Parchment quest bubble over NPCs with a quest to offer (!) or ready to hand in (?). */
   private refreshMarks() {
     const c = store.char;
     if (!c) return;
     for (const mk of this.marks) {
-      if (!mk.text.active) continue;
+      if (!mk.img.active) continue;
       const m = npcQuestMark(mk.id, c.level, c.questStates);
-      mk.text.setText(m ?? '').setColor(m === '?' ? '#7fe0ff' : '#ffd23f');
+      if (!m) { mk.img.setVisible(false); continue; }
+      mk.img.setTexture(m === '?' ? 'quest-bubble-turnin' : 'quest-bubble-offer').setVisible(true);
     }
   }
 
@@ -470,6 +562,7 @@ export class WorldScene extends Phaser.Scene {
     this.placeTags();
     this.placeGuide();
     this.others?.place(dt);
+    if (this.player) this.overlay.onHeroPos(this.player.x, this.player.y);
     if (!this.player || this.blocked()) return;
     this.pumpMove();
   }
@@ -543,6 +636,12 @@ export class WorldScene extends Phaser.Scene {
     this.leanAngle += (targetAng - this.leanAngle) * Math.min(1, dt * 14);
 
     this.player.setScale(CHIBI_SCALE * sx, CHIBI_SCALE * sy).setAngle(this.leanAngle);
+    // subtle idle breathing on nearby town NPCs so villagers feel alive
+    for (const n of this.npcSprites) {
+      if (!n.img.active) continue;
+      const nb = Math.sin(this.idleClock * 2.1 + n.phase) * 0.014;
+      n.img.setScale(CHIBI_SCALE * (1 - nb * 0.5), CHIBI_SCALE * (1 + nb));
+    }
   }
 
   /** After a drag, the camera stays where it was left (even while walking) until you click your own hero. */
@@ -675,13 +774,15 @@ export class WorldScene extends Phaser.Scene {
     if (this.solid(nx, ny)) {
       // just turn; no server call needed to face a wall
       this.stepActive = false;
+      this.stepStreak = 0;
       this.waitingNet = false;
       this.player.setTexture(this.frameKey(dir, 0));
       setTimeout(() => (this.moving = false), 90);
       return;
     }
-    // run with Shift, or along a long click-to-walk route
-    const run = this.keys.SHIFT?.isDown || this.route.length >= 4;
+    // natural walk -> run flow: first 2 steps walk calmly, 3rd+ continuous step accelerates smoothly into a run (or hold Shift / long click)
+    const run = this.keys.SHIFT?.isDown || this.route.length >= 4 || this.stepStreak >= 2;
+    this.stepStreak++;
     this.stepActive = true;
     this.stepRun = run;
     this.waitingNet = false;
@@ -694,7 +795,7 @@ export class WorldScene extends Phaser.Scene {
       new Promise<void>((res) => {
         const to = this.iso.center(nx, ny);
         this.tweens.add({
-          targets: this.player, x: to.x, y: to.y + 2, duration: run ? 140 : 195,
+          targets: this.player, x: to.x, y: to.y + 2, duration: run ? 142 : 200,
           onUpdate: (tw) => {
             const ph = start + tw.progress;
             this.visualPhase = ph;
@@ -720,8 +821,9 @@ export class WorldScene extends Phaser.Scene {
           this.player.setTexture(this.frameKey(this.facing, 0));
           this.stridePhase = 0;
           this.visualPhase = 0;
+          this.stepStreak = 0;
         }
-      }, 140);
+      }, 150);
     });
     try {
       const [r] = await Promise.all([stepReq, tween]);

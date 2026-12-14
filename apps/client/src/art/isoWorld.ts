@@ -9,6 +9,8 @@ const CLIFF = 44;
 type G = CanvasRenderingContext2D;
 interface MapLike { width: number; height: number; tiles: string[]; theme?: string }
 
+export interface DecorSpot { kind: 'lamp' | 'crates' | 'flowers' | 'board'; x: number; y: number; depthY: number }
+
 export interface IsoWorld {
   ground: HTMLCanvasElement;
   ox: number;
@@ -18,6 +20,10 @@ export interface IsoWorld {
   /** screen point at the middle of a tile's diamond (where feet stand) */
   center(x: number, y: number): { x: number; y: number };
   houses: { x: number; y: number; w: number; h: number }[];
+  /** automatic town & harbor scenery props (streetlamps, crates, flower beds, noticeboards) */
+  decor: DecorSpot[];
+  /** world coordinates of cottage chimney tops for animated smoke wisps */
+  chimneys: { x: number; y: number }[];
   /** water shape for the water shader: alpha = water, red = depth (0 shallow … 255 deep); null if dry */
   water: HTMLCanvasElement | null;
 }
@@ -189,7 +195,7 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
     }
   }
 
-  // grass creeping over the edges of cobbled paths
+  // carved stone curbs + grass creeping over the edges of cobbled paths
   const isPath = (x: number, y: number) => m.tiles[y]?.[x] === ',';
   g.lineCap = 'round';
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -200,13 +206,42 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
     for (const [i, j, nx, ny] of sides) {
       if (nx < 0 || ny < 0 || nx >= W || ny >= H || isPath(nx, ny)) continue;
       const A = corners[i], B = corners[j];
-      for (let k = 0; k < 9; k++) {
+      // subtle beveled stone curb edging the cobblestone road
+      g.strokeStyle = 'rgba(42,38,34,.75)'; g.lineWidth = 4.2;
+      g.beginPath(); g.moveTo(A.x, A.y + 1); g.lineTo(B.x, B.y + 1); g.stroke();
+      g.strokeStyle = 'rgba(176,170,158,.78)'; g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.stroke();
+      for (let k = 0; k < 6; k++) {
         const u = rnd(), px = A.x + (B.x - A.x) * u, py = A.y + (B.y - A.y) * u;
         const ix = (t.x - px) * 0.12, iy = (t.y + TH / 2 - py) * 0.12;
         g.strokeStyle = ['#4e7a2c', '#5f8c38', '#3f6a22'][k % 3]; g.lineWidth = 1.3;
         g.beginPath(); g.moveTo(px - ix, py - iy); g.lineTo(px + ix * (1 + rnd()), py + iy * (1 + rnd()) - 3); g.stroke();
       }
     }
+  }
+  // 3D wooden harbor pier pilings, waterline foam rings & mooring bollards on '=' tiles
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (m.tiles[y][x] !== '=') continue;
+    const c = center(x, y);
+    const waterEdge = isWater(x, y + 1) || isWater(x + 1, y) || isWater(x - 1, y) || isWater(x, y - 1);
+    if (!waterEdge) continue;
+    for (const [oxp, oyp] of [[-TW * 0.32, TH * 0.12], [TW * 0.32, TH * 0.12]] as const) {
+      const px = c.x + oxp, py = c.y + oyp;
+      // waterline foam ring + timber piling
+      g.strokeStyle = 'rgba(220,246,255,.65)'; g.lineWidth = 1.4;
+      g.beginPath(); g.ellipse(px, py + 14, 7, 2.8, 0, 0, 7); g.stroke();
+      g.fillStyle = '#3a2414'; g.fillRect(px - 3, py, 6, 15);
+      g.fillStyle = '#5c3c22'; g.fillRect(px - 2.5, py, 3, 14);
+      // mooring post rising above deck edge
+      g.fillStyle = '#4a2e18'; g.fillRect(px - 3, py - 14, 6, 14);
+      g.fillStyle = '#7c5230'; g.fillRect(px - 2, py - 14, 3, 13);
+      ell(g, px, py - 14, 3.4, 1.5, '#a07044');
+    }
+    // sagging hemp rope between the two bollards
+    g.strokeStyle = 'rgba(186,158,112,.85)'; g.lineWidth = 1.4;
+    g.beginPath(); g.moveTo(c.x - TW * 0.32, c.y + TH * 0.12 - 11);
+    g.quadraticCurveTo(c.x, c.y + TH * 0.12 - 4, c.x + TW * 0.32, c.y + TH * 0.12 - 11);
+    g.stroke();
   }
   // soft light and shade blotches across the whole island, so tiles never read as a grid
   g.save();
@@ -227,14 +262,42 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
 
   // cottages: each block of 'B' tiles becomes one building
   const houses: IsoWorld['houses'] = [];
+  const chimneys: IsoWorld['chimneys'] = [];
+  const decor: DecorSpot[] = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (m.tiles[y][x] !== 'B' || m.tiles[y - 1]?.[x] === 'B' || m.tiles[y][x - 1] === 'B') continue;
     let w = 1, h = 1;
     while (m.tiles[y][x + w] === 'B') w++;
     while (m.tiles[y + h]?.[x] === 'B') h++;
     houses.push({ x, y, w, h });
+    const foot = center(x + w - 0.5, y + h - 0.5);
+    chimneys.push({ x: foot.x + (w * TW) * 0.18, y: foot.y - 122 });
+    // tuck decorative flower bed or cargo crates right beside the house wall (never blocking roads)
+    if (m.tiles[y + h]?.[x] === '.' || m.tiles[y + h]?.[x] === 'd') {
+      const sp = center(x, y + h);
+      decor.push({ kind: (x + y) % 2 === 0 ? 'flowers' : 'crates', x: sp.x + 8, y: sp.y - 4, depthY: sp.y - 6 });
+    }
+    if (m.tiles[y]?.[x + w] === '.' || m.tiles[y]?.[x + w] === 'd') {
+      const sp = center(x + w, y);
+      decor.push({ kind: 'crates', x: sp.x - 10, y: sp.y + 2, depthY: sp.y - 2 });
+    }
   }
-  return { ground: cv, ox, oy, width, height, center, houses, water };
+  // warm glowing streetlamps spaced neatly along the outer edge of cobblestone town roads
+  if (theme === 'meadow' || theme === 'coast' || theme === 'highland') {
+    const usedLamp: [number, number][] = [];
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+      if (m.tiles[y][x] !== ',') continue;
+      // place on an open grass/sand margin directly north-west of a road tile, spaced >= 5 tiles apart
+      const mx = x, my = y - 1;
+      const mt = m.tiles[my]?.[mx];
+      if (mt !== '.' && mt !== 'd') continue;
+      if (usedLamp.some(([lx, ly]) => Math.hypot(lx - mx, ly - my) < 5.5)) continue;
+      usedLamp.push([mx, my]);
+      const p = center(mx, my);
+      decor.push({ kind: 'lamp', x: p.x + 10, y: p.y + 6, depthY: p.y + 5 });
+    }
+  }
+  return { ground: cv, ox, oy, width, height, center, houses, decor, chimneys, water };
 }
 
 function quad(g: G, a: { x: number; y: number }, b: { x: number; y: number }, d: number, c1: string, c2: string, lip = '#3d6424') {
@@ -419,8 +482,8 @@ export function treeProp(dark: boolean, variant: number): Prop {
   return { canvas: cv, ax, ay };
 }
 
-/** A timber-framed cottage covering w×h tiles: stone footing, plaster walls, shingled roof. Anchor = footprint bottom corner. */
-export function houseProp(w: number, h: number): Prop {
+/** A timber-framed cottage covering w×h tiles: stone footing, plaster walls, flower boxes, dormer, striped awning, shingled roof. */
+export function houseProp(w: number, h: number, variant = 0): Prop {
   const wallH = 50, roofH = 52, over = 10, foot = 8;
   const cw = ((w + h) * TW) / 2 + over * 2 + 10, ch = ((w + h) * TH) / 2 + wallH + roofH + over + 20;
   const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
@@ -464,6 +527,21 @@ export function houseProp(w: number, h: number): Prop {
     line('#3a2414', 1.4, up(lerp(p1, p2, 0.1), 28), up(lerp(p1, p2, 0.9), 28));
     poly('#6a3a22', up(lerp(p1, p2, -0.35), 17), up(lerp(p1, p2, -0.02), 17), up(lerp(p1, p2, -0.02), 39), up(lerp(p1, p2, -0.35), 39));
     poly('#6a3a22', up(lerp(p1, p2, 1.02), 17), up(lerp(p1, p2, 1.35), 17), up(lerp(p1, p2, 1.35), 39), up(lerp(p1, p2, 1.02), 39));
+    // wooden flower box with bright blooms beneath each window
+    poly('#5a351c', up(lerp(p1, p2, -0.15), 13), up(lerp(p1, p2, 1.15), 13), up(lerp(p1, p2, 1.15), 18), up(lerp(p1, p2, -0.15), 18));
+    for (let fi = 0; fi < 4; fi++) {
+      const fp = up(lerp(p1, p2, 0.08 + fi * 0.28), 19.5);
+      ell(g, fp.x, fp.y, 2.3, 1.8, ['#e8545c', '#ffd052', '#f28cb4', '#94b8ff'][(fi + variant) % 4]);
+    }
+  }
+  // striped red-and-cream market awning on alternate cottages
+  if (variant % 2 === 1) {
+    const a1 = up(lerp(L, B, 0.06), 40), a2 = up(lerp(L, B, 0.42), 40);
+    for (let si = 0; si < 5; si++) {
+      const s0 = lerp(a1, a2, si / 5), s1 = lerp(a1, a2, (si + 1) / 5);
+      const col = si % 2 === 0 ? '#c4422c' : '#f4e6c6';
+      poly(col, s0, s1, { x: s1.x - 7, y: s1.y + 10 }, { x: s0.x - 7, y: s0.y + 10 });
+    }
   }
   // arched door with iron studs and a lantern
   const d1 = lerp(L, B, 0.44), d2 = lerp(L, B, 0.66);
@@ -503,6 +581,15 @@ export function houseProp(w: number, h: number): Prop {
   g.lineCap = 'round';
   for (const c of [rL, rT, rR, rB]) line('#3a1608', 2.4, c, apex);
   line('#2a1208', 3, rL, rB); line('#2a1208', 3, rB, rR);
+  // cozy attic dormer window on the sunlit front-left roof slope
+  const dm0 = lerp(lerp(rL, rB, 0.5), apex, 0.48);
+  poly('#4a2c16', { x: dm0.x - 10, y: dm0.y + 6 }, { x: dm0.x + 10, y: dm0.y + 6 }, { x: dm0.x + 10, y: dm0.y - 10 }, { x: dm0.x - 10, y: dm0.y - 10 });
+  poly('#efe0bf', { x: dm0.x - 8, y: dm0.y + 5 }, { x: dm0.x + 8, y: dm0.y + 5 }, { x: dm0.x + 8, y: dm0.y - 9 }, { x: dm0.x - 8, y: dm0.y - 9 });
+  poly('#ffdc82', { x: dm0.x - 5, y: dm0.y + 3 }, { x: dm0.x + 5, y: dm0.y + 3 }, { x: dm0.x + 5, y: dm0.y - 6 }, { x: dm0.x - 5, y: dm0.y - 6 });
+  line('#3a2414', 1.2, { x: dm0.x, y: dm0.y - 6 }, { x: dm0.x, y: dm0.y + 3 });
+  poly('#9a3e1c', { x: dm0.x - 13, y: dm0.y - 8 }, { x: dm0.x, y: dm0.y - 21 }, { x: dm0.x + 13, y: dm0.y - 8 });
+  line('#3a1608', 1.8, { x: dm0.x - 13, y: dm0.y - 8 }, { x: dm0.x, y: dm0.y - 21 });
+  line('#3a1608', 1.8, { x: dm0.x, y: dm0.y - 21 }, { x: dm0.x + 13, y: dm0.y - 8 });
   // stone chimney with a wisp of smoke
   const cp = lerp(rT, rR, 0.42);
   const cx = cp.x, cy = cp.y - 6;
@@ -755,5 +842,93 @@ export function warpMarkerProp(locked: boolean): Prop {
   g.fillStyle = locked ? '#7a4a3a' : '#7ae8ff';
   g.beginPath(); g.moveTo(ax, ay - 30); g.lineTo(ax + 10, ay - 16); g.lineTo(ax, ay - 4); g.lineTo(ax - 10, ay - 16); g.closePath(); g.fill();
   g.strokeStyle = '#1c120b'; g.lineWidth = 1.5; g.stroke();
+  return { canvas: cv, ax, ay };
+}
+
+/** Carved timber-and-iron town streetlamp with a glowing golden lantern. */
+export function lampProp(): Prop {
+  const w = 64, h = 92, ax = 28, ay = 82;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  // soft ground shadow + warm light pool
+  const sh = g.createRadialGradient(ax, ay, 0, ax, ay, 16);
+  sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = sh; g.beginPath(); g.ellipse(ax, ay, 16, 6, 0, 0, 7); g.fill();
+  const pool = g.createRadialGradient(ax + 12, ay - 2, 0, ax + 12, ay - 2, 26);
+  pool.addColorStop(0, 'rgba(255,210,110,.32)'); pool.addColorStop(1, 'rgba(255,210,110,0)');
+  g.fillStyle = pool; g.beginPath(); g.ellipse(ax + 12, ay - 2, 26, 10, 0, 0, 7); g.fill();
+  // stone base & timber post
+  ell(g, ax, ay - 1, 7, 3.2, '#5a564e');
+  const pg = g.createLinearGradient(ax - 3, 0, ax + 3, 0); pg.addColorStop(0, '#785230'); pg.addColorStop(1, '#342010');
+  g.fillStyle = pg; g.fillRect(ax - 3, ay - 62, 6, 61);
+  // iron cross-arm + brace
+  g.fillStyle = '#3a2414'; g.fillRect(ax - 3, ay - 62, 21, 4.5);
+  g.strokeStyle = '#3a2414'; g.lineWidth = 2; g.beginPath(); g.moveTo(ax + 2, ay - 48); g.lineTo(ax + 12, ay - 58); g.stroke();
+  // hanging lantern + halo
+  const lx = ax + 15, ly = ay - 50;
+  const halo = g.createRadialGradient(lx, ly, 1, lx, ly, 18);
+  halo.addColorStop(0, 'rgba(255,224,126,.85)'); halo.addColorStop(1, 'rgba(255,190,80,0)');
+  g.fillStyle = halo; g.fillRect(lx - 18, ly - 18, 36, 36);
+  g.fillStyle = '#2a1a0e'; g.fillRect(lx - 4, ly - 7, 8, 13);
+  g.fillStyle = '#ffe082'; g.fillRect(lx - 2.6, ly - 5, 5.2, 9);
+  g.fillStyle = '#fff9d6'; g.fillRect(lx - 1.2, ly - 3, 2.4, 5);
+  return { canvas: cv, ax, ay };
+}
+
+/** Stacked wooden cargo crates and an oak barrel for cottages and harbor docks. */
+export function cratesProp(): Prop {
+  const w = 64, h = 52, ax = 32, ay = 42;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax, ay + 1, 22, 7, 'rgba(0,0,0,.35)');
+  const crate = (x: number, y: number, sz: number) => {
+    g.fillStyle = '#4a2e16'; g.fillRect(x - sz / 2 - 1, y - sz - 1, sz + 2, sz + 2);
+    const cg = g.createLinearGradient(x - sz / 2, y - sz, x + sz / 2, y);
+    cg.addColorStop(0, '#b07b46'); cg.addColorStop(1, '#6e4724');
+    g.fillStyle = cg; g.fillRect(x - sz / 2, y - sz, sz, sz);
+    g.strokeStyle = '#4a2e16'; g.lineWidth = 1.4;
+    g.strokeRect(x - sz / 2 + 1.5, y - sz + 1.5, sz - 3, sz - 3);
+    g.beginPath(); g.moveTo(x - sz / 2 + 2, y - sz + 2); g.lineTo(x + sz / 2 - 2, y - 2); g.stroke();
+  };
+  crate(ax - 7, ay, 16);
+  crate(ax + 9, ay + 2, 14);
+  crate(ax - 2, ay - 15, 13);
+  return { canvas: cv, ax, ay };
+}
+
+/** Raised stone-bordered flower bed bursting with colorful blossoms. */
+export function flowerBedProp(): Prop {
+  const w = 68, h = 36, ax = 34, ay = 26;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax, ay + 2, 26, 8, 'rgba(0,0,0,.3)');
+  g.fillStyle = '#6c685e'; g.beginPath(); g.roundRect(ax - 24, ay - 8, 48, 14, 5); g.fill();
+  g.strokeStyle = '#3a3832'; g.lineWidth = 1.5; g.stroke();
+  g.fillStyle = '#48742c'; g.beginPath(); g.roundRect(ax - 20, ay - 6, 40, 9, 3); g.fill();
+  const cols = ['#ec545c', '#ffd44e', '#f28cb8', '#8ab4ff', '#fff0b8'];
+  for (let i = 0; i < 12; i++) {
+    const fx = ax - 16 + (i % 6) * 6.4 + (i >= 6 ? 2 : 0);
+    const fy = ay - 4 + (i >= 6 ? 3 : -2);
+    ell(g, fx, fy, 2.6, 2.2, cols[i % cols.length]);
+    ell(g, fx, fy - 0.3, 1, 0.8, '#fff7cc');
+  }
+  return { canvas: cv, ax, ay };
+}
+
+/** Roofed wooden town noticeboard with pinned parchment notices. */
+export function noticeboardProp(): Prop {
+  const w = 64, h = 76, ax = 32, ay = 66;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax, ay + 1, 20, 6, 'rgba(0,0,0,.38)');
+  g.fillStyle = '#4a2e16'; g.fillRect(ax - 15, ay - 42, 5, 42); g.fillRect(ax + 10, ay - 42, 5, 42);
+  g.fillStyle = '#7c522c'; g.fillRect(ax - 18, ay - 44, 36, 24);
+  g.strokeStyle = '#3a2210'; g.lineWidth = 2; g.strokeRect(ax - 18, ay - 44, 36, 24);
+  // pinned parchment notes
+  g.fillStyle = '#f2e2bc'; g.fillRect(ax - 13, ay - 40, 10, 12); g.fillRect(ax + 1, ay - 38, 12, 14);
+  g.fillStyle = '#c4422c'; g.beginPath(); g.arc(ax - 8, ay - 39, 1.4, 0, 7); g.arc(ax + 7, ay - 37, 1.4, 0, 7); g.fill();
+  // shingled little roof
+  g.fillStyle = '#9a3e1c'; g.beginPath(); g.moveTo(ax - 23, ay - 43); g.lineTo(ax, ay - 56); g.lineTo(ax + 23, ay - 43); g.closePath(); g.fill();
+  g.strokeStyle = '#3a1608'; g.lineWidth = 1.8; g.stroke();
   return { canvas: cv, ax, ay };
 }

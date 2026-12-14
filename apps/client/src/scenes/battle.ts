@@ -101,9 +101,9 @@ export class BattleScene extends Phaser.Scene {
 
   private async prepareTextures(b: BattleView) {
     const c = store.char!;
-    await chibiTextures(this, this.heroPrefix(), playerChibi(c.appearance, c.classId), ['right'], [0]);
+    await chibiTextures(this, this.heroPrefix(), playerChibi(c.appearance, c.classId), ['right'], [0, 1]);
     const look = b.duel?.look ?? b.arena?.look;
-    if (look) await chibiTextures(this, this.rivalPrefix(), playerChibi(look.appearance, look.classId), ['left'], [0]);
+    if (look) await chibiTextures(this, this.rivalPrefix(), playerChibi(look.appearance, look.classId), ['left'], [0, 1]);
     else if (b.enemies.some((f) => !f.speciesId)) await npcChibi(this, 'W', 'left');
     const all = [...b.allies, ...b.bench, ...b.enemies];
     await Promise.all([...all.filter((f) => f.speciesId).map((f) => creatureTexture(this, f.speciesId!, f.side === 'enemy')), loadBackdrop(this.theme(b))]);
@@ -363,9 +363,13 @@ export class BattleScene extends Phaser.Scene {
           this.cur = { actor: e.actor, skill };
           this.ui.log(`${e.name} used ${e.skill}.`, true);
           if (v) {
-            // lunge along the iso diagonal toward the other team
+            // lunge along the iso diagonal toward the other team; tamers briefly dash in their run-stride frame
             const dx = v.f.side === 'ally' ? 30 : -30, dy = v.f.side === 'ally' ? 15 : -15;
-            this.tweens.add({ targets: v.box, x: v.box.x + dx, y: v.box.y + dy, duration: 120, yoyo: true, ease: 'Quad.easeOut' });
+            const dashKey = !v.f.speciesId ? `${v.f.side === 'ally' ? this.heroPrefix() : this.rivalPrefix()}-${v.f.side === 'ally' ? 'right' : 'left'}-r5` : '';
+            const restKey = v.sprite.texture.key;
+            if (dashKey && this.textures.exists(dashKey)) v.sprite.setTexture(dashKey);
+            this.tweens.add({ targets: v.box, x: v.box.x + dx, y: v.box.y + dy, duration: 130, yoyo: true, ease: 'Quad.easeOut',
+              onComplete: () => { if (dashKey && v.sprite.active) v.sprite.setTexture(restKey); } });
             if (skill) this.glow(v, skill.element === 'neutral' ? 0xfff1c0 : hex(ELEMENT_INFO[skill.element].color));
             if (skill && skill.kind !== 'damage') auraFx(this, v.box.x, v.box.y, v.size, hex(ELEMENT_INFO[skill.element].color));
             else if (skill && skill.element !== 'neutral') auraFx(this, v.box.x, v.box.y, v.size * 0.6, hex(ELEMENT_INFO[skill.element].color));

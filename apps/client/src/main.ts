@@ -20,6 +20,7 @@ import { farmHooks } from './ui/farm';
 import { FarmScene } from './scenes/farm';
 import { forgetPatchSeen, openPatchNotes, patchNotesOnLogin } from './ui/patchNotes';
 import { EventBanner, watchAchievements } from './ui/live';
+import { MiniMap } from './ui/minimap';
 import { refreshDrawer } from './ui/panels';
 import { icon } from './ui/icons';
 
@@ -154,7 +155,10 @@ async function startGame() {
   watchAchievements(refreshDrawer);
   // duels: the Duel Grounds panel and challenge pop-ups; a started duel opens the battle scene
   const duels = new DuelPanel(stage, (b) => (game?.scene.getScene('world') as WorldScene | undefined)?.startBattle(b));
-  overlay.onMoved = () => duels.refresh();
+  const mini = new MiniMap(stage, () => toggleDrawer('map'));
+  overlay.onMapReady = (iso, map) => mini.setMap(iso, map);
+  overlay.onHeroPos = (wx, wy) => mini.setHero(wx, wy);
+  overlay.onMoved = () => { duels.refresh(); if (store.char) mini.setArea(store.char.area); };
   game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: stage,

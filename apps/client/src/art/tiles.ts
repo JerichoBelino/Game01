@@ -45,20 +45,22 @@ export const TILE_PAINTERS: Record<string, (g: G, s: number) => void> = {
     if (sr() < 0.15) { g.fillStyle = '#9a9080'; el(g, sr() * s, sr() * s, s * 0.04, s * 0.03); }
   },
   ','(g, s) {
-    // cobblestones: jittered rows of rounded stones with lit tops and dark grout
-    base(g, s, '#5e5444', '#4a4236');
+    // beveled 3D flagstones: multi-toned slate & warm stone with dark mortar, lit bevels, and crevice moss
+    base(g, s, '#4c4840', '#3a3630');
     const rows = 4, cols = 4;
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const w = s / cols, h = s / rows;
-      const x = c * w + (r % 2 ? w / 2 : 0) - w * 0.5 + (sr() - 0.5) * w * 0.15, y = r * h + (sr() - 0.5) * h * 0.15;
-      const tone = ['#a3967c', '#968a72', '#b0a386', '#8a7e68', '#9c8f75'][Math.floor(sr() * 5)];
+      const x = c * w + (r % 2 ? w * 0.5 : 0) - w * 0.5 + (sr() - 0.5) * w * 0.14;
+      const y = r * h + (sr() - 0.5) * h * 0.14;
+      const tone = ['#9e998c', '#8e8a7e', '#aba596', '#837f74', '#969286'][Math.floor(sr() * 5)];
       const gr = g.createLinearGradient(x, y, x + w, y + h);
-      gr.addColorStop(0, tone); gr.addColorStop(1, '#5a5040');
-      g.fillStyle = 'rgba(20,14,8,.5)'; rr(g, x + 1.5, y + 1.5, w * 0.9, h * 0.86, w * 0.3);
-      g.fillStyle = gr; rr(g, x, y, w * 0.9, h * 0.86, w * 0.3);
-      g.fillStyle = 'rgba(255,245,220,.18)'; rr(g, x + w * 0.12, y + h * 0.1, w * 0.4, h * 0.18, w * 0.1);
+      gr.addColorStop(0, tone); gr.addColorStop(1, '#58544b');
+      g.fillStyle = 'rgba(18,15,10,.58)'; rr(g, x + 1.4, y + 1.4, w * 0.9, h * 0.86, w * 0.22);
+      g.fillStyle = gr; rr(g, x, y, w * 0.9, h * 0.86, w * 0.22);
+      g.fillStyle = 'rgba(255,250,235,.24)'; rr(g, x + w * 0.1, y + h * 0.08, w * 0.55, h * 0.16, w * 0.08);
+      if (sr() < 0.16) { g.fillStyle = 'rgba(84,122,52,.42)'; ci(g, x + w * 0.82, y + h * 0.78, w * 0.12); }
     }
-    for (let i = 0; i < 18; i++) { g.fillStyle = sr() < 0.5 ? 'rgba(0,0,0,.18)' : 'rgba(255,240,210,.1)'; g.fillRect(sr() * s, sr() * s, 1.2, 1.2); }
+    for (let i = 0; i < 20; i++) { g.fillStyle = sr() < 0.5 ? 'rgba(0,0,0,.16)' : 'rgba(255,245,220,.11)'; g.fillRect(sr() * s, sr() * s, 1.2, 1.2); }
   },
   g(g, s) { base(g, s, '#557f30', '#446a24'); mottle(g, s, 5, 'rgba(30,60,15,.35)', 'rgba(140,180,80,.15)'); blades(g, s, 40, ['#3f6a22', '#5f9036', '#7aa848'], 0.18); },
   h(g, s) { base(g, s, '#5a7f2c', '#486a22'); mottle(g, s, 5, 'rgba(30,60,15,.35)', 'rgba(170,180,80,.18)'); blades(g, s, 44, ['#3d6420', '#6a9434', '#8aac48', '#a8a850'], 0.2); },
@@ -86,13 +88,18 @@ export const TILE_PAINTERS: Record<string, (g: G, s: number) => void> = {
   k(g, s) { base(g, s, '#a8a060', '#8c8448'); blades(g, s, 30, ['#7a7a3a', '#b8b06a', '#9a9450'], 0.14); },
   p(g, s) { base(g, s, '#3c8c9a', '#2a7080'); mottle(g, s, 5, 'rgba(20,60,70,.3)', 'rgba(180,240,240,.2)'); g.fillStyle = '#b8a670'; for (let i = 0; i < 3; i++) ci(g, sr() * s, sr() * s, s * 0.04); },
   '='(g, s) {
-    base(g, s, '#5c3e24', '#3f2816');
+    base(g, s, '#4a311c', '#2e1d0f');
     for (let i = 0; i < 5; i++) {
       const y = i * (s / 5);
-      g.fillStyle = i % 2 ? '#8a5d38' : '#7a5030'; rr(g, 1, y + 1, s - 2, s / 5 - 2, 2);
-      g.fillStyle = 'rgba(255,230,190,.15)'; g.fillRect(2, y + 1.5, s - 4, 1.5);
+      const gr = g.createLinearGradient(0, y, s, y + s / 5);
+      gr.addColorStop(0, i % 2 ? '#986a40' : '#845934');
+      gr.addColorStop(1, i % 2 ? '#6e4928' : '#5e3d20');
+      g.fillStyle = gr; rr(g, 1, y + 1, s - 2, s / 5 - 2, 1.8);
+      g.fillStyle = 'rgba(255,236,200,.18)'; g.fillRect(2, y + 1.4, s - 4, 1.4);
+      g.fillStyle = 'rgba(30,16,8,.55)';
+      ci(g, 4, y + s / 10, 1.1); ci(g, s - 4, y + s / 10, 1.1);
     }
-    g.fillStyle = '#3a2210'; g.fillRect(0, 0, s, 2.2); g.fillRect(0, s - 2.2, s, 2.2);
+    g.fillStyle = '#321e0e'; g.fillRect(0, 0, s, 2.4); g.fillRect(0, s - 2.4, s, 2.4);
   },
   r(g, s) { base(g, s, '#6c6258', '#4f463e'); mottle(g, s, 6, 'rgba(20,16,12,.35)', 'rgba(190,170,150,.18)'); blades(g, s, 32, ['#7c725a', '#948a6a', '#5a5248'], 0.15); },
   v(g, s) {

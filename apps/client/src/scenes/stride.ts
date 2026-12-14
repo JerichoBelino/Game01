@@ -1,61 +1,165 @@
 /**
- * Walk and run cycles for painted figures, made from a single painting by smoothly warping its body.
+ * Walk and run cycles for painted figures, built from a single painting via a 2.5D articulated rig.
  *
- * A painting has no separate limbs, so each frame applies smooth bilinear pixel displacement:
- *  - stride & knee bend: the legs swing apart cleanly below the hips with a natural knee arc;
- *  - lift: the swinging leg's foot rises as it passes the planted one (alternating sides);
- *  - arm & cape follow-through: outer arms/weapons counter-swing opposite the legs, and hair/cloaks
- *    trail slightly behind with a delayed wave;
- *  - bob & lean: the whole body is lowest at contact and highest when the legs pass, leaning into
- *    the run for clear forward momentum.
+ * Each hero painting (160×240, feet at y=228) is split once into soft-feathered parts:
+ *  - Upper body (torso, head, arms, weapon) pivoted at the hips;
+ *  - Two independent 2-bone legs (thigh + shin/boot) normalized toward the hip center so wide
+ *    combat stances step naturally.
  *
- * Frames are numbered 1..CYCLE; one tile of movement is half a cycle (one footfall).
+ * On every frame (1..CYCLE):
+ *  - The two legs swing with opposite phase (θ and θ+π) and genuine knee bend + back heel kick;
+ *  - The trailing leg is drawn behind (shaded 0.78×) and the leading leg in front (1.0×), so the
+ *    legs visibly cross past each other instead of squishing side-to-side;
+ *  - The upper body bounces smoothly, rocks against the stride, and leans forward into a run.
  */
-export const CYCLE = 12;
+export const CYCLE = 16;
 /** Frames on which a foot lands (for dust). */
-export const CONTACT_FRAMES = [4, 10];
+export const CONTACT_FRAMES = [5, 13];
 
 const FW = 160, FH = 240, FEET = 228;
+const DEG = Math.PI / 180;
 
-interface Metrics { top: number; hip: number; legX: number; soft: number; torsoX: number; torsoHalfW: number }
-
-function metrics(src: ImageData): Metrics {
-  const a = src.data;
-  let top = FEET;
-  for (let y = 0; y < FH && top === FEET; y++) for (let x = 0; x < FW; x++) if (a[(y * FW + x) * 4 + 3] > 60) { top = y; break; }
-  const height = Math.max(40, FEET - top);
-  const hip = FEET - height * 0.43;
-  // the legs' centre and width, from the lowest quarter of the figure (feet and shins)
-  let sx = 0, n = 0, minX = FW, maxX = 0;
-  for (let y = Math.round(FEET - height * 0.24); y < FEET; y++) for (let x = 0; x < FW; x++) {
-    if (a[(y * FW + x) * 4 + 3] > 120) { sx += x; n++; if (x < minX) minX = x; if (x > maxX) maxX = x; }
-  }
-  const legX = n ? sx / n : FW / 2;
-  // the torso's centre and width, between shoulders and hips (for arm counter-swing & cape trail)
-  let tsx = 0, tn = 0, tMin = FW, tMax = 0;
-  const shY = Math.round(top + height * 0.30);
-  const hpY = Math.round(hip);
-  for (let y = shY; y < hpY; y++) for (let x = 0; x < FW; x++) {
-    if (a[(y * FW + x) * 4 + 3] > 120) { tsx += x; tn++; if (x < tMin) tMin = x; if (x > tMax) tMax = x; }
-  }
-  const torsoX = tn ? tsx / tn : legX;
-  const torsoHalfW = tn ? Math.max(16, (tMax - tMin) * 0.5) : 24;
-  return { top, hip, legX, soft: Math.max(6, (maxX - minX) * 0.19), torsoX, torsoHalfW };
+interface LegParts {
+  thigh: HTMLCanvasElement;
+  shin: HTMLCanvasElement;
+  thighDark: HTMLCanvasElement;
+  shinDark: HTMLCanvasElement;
+  hipX: number;
 }
 
-const cache = new WeakMap<HTMLImageElement, { data: ImageData; m: Metrics }>();
-function source(im: HTMLImageElement) {
-  let s = cache.get(im);
-  if (!s) {
-    const cv = document.createElement('canvas');
-    cv.width = FW; cv.height = FH;
-    const g = cv.getContext('2d', { willReadFrequently: true })!;
-    g.drawImage(im, 0, 0);
-    const data = g.getImageData(0, 0, FW, FH);
-    s = { data, m: metrics(data) };
-    cache.set(im, s);
+interface Rig {
+  upper: HTMLCanvasElement;
+  legL: LegParts;
+  legR: LegParts;
+  cx: number;
+  hip: number;
+  knee: number;
+}
+
+function makeCanvas(data: ImageData, shiftX = 0): HTMLCanvasElement {
+  const cv = document.createElement('canvas');
+  cv.width = FW; cv.height = FH;
+  const g = cv.getContext('2d')!;
+  if (shiftX) {
+    const tmp = document.createElement('canvas');
+    tmp.width = FW; tmp.height = FH;
+    tmp.getContext('2d')!.putImageData(data, 0, 0);
+    g.drawImage(tmp, Math.round(shiftX), 0);
+  } else g.putImageData(data, 0, 0);
+  return cv;
+}
+
+function splitLeg(legData: ImageData, knee: number, shiftX: number): { thigh: HTMLCanvasElement; shin: HTMLCanvasElement; thighDark: HTMLCanvasElement; shinDark: HTMLCanvasElement } {
+  const s = legData.data;
+  const tOut = new ImageData(FW, FH), sOut = new ImageData(FW, FH);
+  const tDark = new ImageData(FW, FH), sDark = new ImageData(FW, FH);
+  const td = tOut.data, sd = sOut.data, tdd = tDark.data, sdd = sDark.data;
+  for (let y = 0; y < FH; y++) {
+    const wt = y <= knee - 5 ? 1 : y >= knee + 5 ? 0 : 1 - (y - (knee - 5)) / 10;
+    const ws = 1 - wt;
+    for (let x = 0; x < FW; x++) {
+      const i = (y * FW + x) * 4;
+      const a = s[i + 3];
+      if (!a) continue;
+      const r = s[i], g = s[i + 1], b = s[i + 2];
+      if (wt > 0) {
+        const at = Math.round(a * wt);
+        td[i] = r; td[i + 1] = g; td[i + 2] = b; td[i + 3] = at;
+        tdd[i] = Math.round(r * 0.78); tdd[i + 1] = Math.round(g * 0.78); tdd[i + 2] = Math.round(b * 0.78); tdd[i + 3] = at;
+      }
+      if (ws > 0) {
+        const as = Math.round(a * ws);
+        sd[i] = r; sd[i + 1] = g; sd[i + 2] = b; sd[i + 3] = as;
+        sdd[i] = Math.round(r * 0.78); sdd[i + 1] = Math.round(g * 0.78); sdd[i + 2] = Math.round(b * 0.78); sdd[i + 3] = as;
+      }
+    }
   }
-  return s;
+  return {
+    thigh: makeCanvas(tOut, shiftX),
+    shin: makeCanvas(sOut, shiftX),
+    thighDark: makeCanvas(tDark, shiftX),
+    shinDark: makeCanvas(sDark, shiftX),
+  };
+}
+
+function buildRig(im: HTMLImageElement): Rig {
+  const cv = document.createElement('canvas');
+  cv.width = FW; cv.height = FH;
+  const g = cv.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(im, 0, 0);
+  const src = g.getImageData(0, 0, FW, FH);
+  const s = src.data;
+
+  // Vertical bounds of the painted figure
+  let top = FEET;
+  for (let y = 0; y < FH && top === FEET; y++) {
+    for (let x = 0; x < FW; x++) if (s[(y * FW + x) * 4 + 3] > 60) { top = y; break; }
+  }
+  const height = Math.max(44, FEET - top);
+  const hip = Math.round(FEET - height * 0.43);
+  const knee = Math.round(hip + (FEET - hip) * 0.48);
+
+  // Horizontal center of the lower body, and each leg's center
+  let sx = 0, n = 0;
+  for (let y = hip; y < FEET; y++) for (let x = 0; x < FW; x++) {
+    if (s[(y * FW + x) * 4 + 3] > 100) { sx += x; n++; }
+  }
+  const cx = Math.round(n ? sx / n : FW / 2);
+
+  let lsx = 0, ln = 0, rsx = 0, rn = 0;
+  for (let y = hip; y < FEET; y++) for (let x = 0; x < FW; x++) {
+    if (s[(y * FW + x) * 4 + 3] > 100) {
+      if (x < cx) { lsx += x; ln++; } else { rsx += x; rn++; }
+    }
+  }
+  const lxC = ln ? lsx / ln : cx - 14;
+  const rxC = rn ? rsx / rn : cx + 14;
+
+  // Soft-feathered split into upper body + left/right legs
+  const upData = new ImageData(FW, FH);
+  const lData = new ImageData(FW, FH);
+  const rData = new ImageData(FW, FH);
+  const ud = upData.data, ld = lData.data, rd = rData.data;
+
+  for (let y = 0; y < FH; y++) {
+    const legT = y < hip - 7 ? 0 : y > hip + 11 ? 1 : (y - (hip - 7)) / 18;
+    const upT = 1 - legT;
+    for (let x = 0; x < FW; x++) {
+      const i = (y * FW + x) * 4;
+      const a = s[i + 3];
+      if (!a) continue;
+      if (upT > 0) {
+        ud[i] = s[i]; ud[i + 1] = s[i + 1]; ud[i + 2] = s[i + 2]; ud[i + 3] = Math.round(a * upT);
+      }
+      if (legT > 0) {
+        const wR = x <= cx - 4 ? 0 : x >= cx + 4 ? 1 : (x - (cx - 4)) / 8;
+        const wL = 1 - wR;
+        if (wL > 0) { ld[i] = s[i]; ld[i + 1] = s[i + 1]; ld[i + 2] = s[i + 2]; ld[i + 3] = Math.round(a * legT * wL); }
+        if (wR > 0) { rd[i] = s[i]; rd[i + 1] = s[i + 1]; rd[i + 2] = s[i + 2]; rd[i + 3] = Math.round(a * legT * wR); }
+      }
+    }
+  }
+
+  // Pull wide combat stances gently inward toward the hip center so both legs step cleanly
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const lShift = clamp(((cx - 10) - lxC) * 0.6, -20, 20);
+  const rShift = clamp(((cx + 10) - rxC) * 0.6, -20, 20);
+
+  return {
+    upper: makeCanvas(upData),
+    legL: { ...splitLeg(lData, knee, lShift), hipX: lxC + lShift },
+    legR: { ...splitLeg(rData, knee, rShift), hipX: rxC + rShift },
+    cx,
+    hip,
+    knee,
+  };
+}
+
+const rigCache = new WeakMap<HTMLImageElement, Rig>();
+function getRig(im: HTMLImageElement): Rig {
+  let r = rigCache.get(im);
+  if (!r) { r = buildRig(im); rigCache.set(im, r); }
+  return r;
 }
 
 /** Normalized lift (0 at footfall, 1 at passing peak) for syncing ground shadow size. */
@@ -64,102 +168,75 @@ export function strideLift(frame: number, run: boolean): number {
   return (1 - Math.abs(Math.sin(phi))) * (run ? 1 : 0.6);
 }
 
-/** Alpha-premultiplied bilinear sample so warped frames stay crisp with no dark edge halos. */
-function sampleBilinear(s: Uint8ClampedArray, fx: number, fy: number, d: Uint8ClampedArray, di: number) {
-  const x0 = Math.floor(fx), y0 = Math.floor(fy);
-  const x1 = x0 + 1, y1 = y0 + 1;
-  if (x1 < 0 || x0 >= FW || y1 < 0 || y0 >= FH) return;
-  const tx = fx - x0, ty = fy - y0;
-  let r = 0, g = 0, b = 0, a = 0;
-  const add = (px: number, py: number, w: number) => {
-    if (px < 0 || px >= FW || py < 0 || py >= FH || w <= 0) return;
-    const si = (py * FW + px) * 4;
-    const sa = s[si + 3];
-    if (sa === 0) return;
-    const wa = w * sa;
-    r += s[si] * wa;
-    g += s[si + 1] * wa;
-    b += s[si + 2] * wa;
-    a += wa;
-  };
-  add(x0, y0, (1 - tx) * (1 - ty));
-  add(x1, y0, tx * (1 - ty));
-  add(x0, y1, (1 - tx) * ty);
-  add(x1, y1, tx * ty);
-  if (a < 1) return;
-  d[di] = Math.min(255, Math.round(r / a));
-  d[di + 1] = Math.min(255, Math.round(g / a));
-  d[di + 2] = Math.min(255, Math.round(b / a));
-  d[di + 3] = Math.min(255, Math.round(a));
+function drawLeg(g: CanvasRenderingContext2D, leg: LegParts, hipY: number, kneeY: number, bobY: number, thighDeg: number, kneeBendDeg: number, dark: boolean) {
+  const hx = leg.hipX;
+  const hy = hipY - bobY;
+  const tRad = thighDeg * DEG;
+  const kRad = (thighDeg + kneeBendDeg) * DEG;
+  const kLen = kneeY - hipY;
+  // Exact rotated knee world position (Canvas2D rotate(+a) maps (0, kLen) -> (-sin(a)*kLen, cos(a)*kLen))
+  const nkx = hx - Math.sin(tRad) * kLen;
+  const nky = hy + Math.cos(tRad) * kLen;
+
+  // Shin / boot hinged at the rotated knee
+  g.save();
+  g.translate(nkx, nky);
+  g.rotate(kRad);
+  g.drawImage(dark ? leg.shinDark : leg.shin, -hx, -kneeY);
+  g.restore();
+
+  // Thigh hinged at the hip
+  g.save();
+  g.translate(hx, hy);
+  g.rotate(tRad);
+  g.drawImage(dark ? leg.thighDark : leg.thigh, -hx, -hipY);
+  g.restore();
 }
 
-/** One frame (1..CYCLE) of the walk (or run) cycle, facing right, on a 160×240 canvas. */
+/** One frame (1..CYCLE) of the articulated walk (or run) cycle, facing right, on a 160×240 canvas. */
 export function strideFrame(im: HTMLImageElement, frame: number, run: boolean): HTMLCanvasElement {
-  const { data: src, m } = source(im);
+  const rig = getRig(im);
   const phi = ((frame - 1) / CYCLE) * Math.PI * 2;
-  const spread = Math.sin(phi);           // +: right-hand leg forward, -: left-hand leg forward
-  const pass = Math.cos(phi);             // ±1 when the legs pass each other
-  const trailWave = Math.sin(phi - 0.85); // delayed phase for cape/hair follow-through
-  const strideAmt = run ? 32 : 20;        // px the feet move at contact
-  const liftAmt = run ? 22 : 13;          // px the swinging foot rises
-  const bob = (run ? 9.5 : 5.5) * (1 - Math.abs(spread)); // up when the legs pass
-  const sway = (run ? 0.07 : 0.042) * spread;             // shoulders turn against the stride
-  const legLen = Math.max(20, FEET - m.hip);
-  const upperLen = Math.max(30, m.hip - m.top);
+  const hipAmp = run ? 41 : 23;
+  const kneeMax = run ? 64 : 33;
+  const backKick = run ? 34 : 11;
+  const leanDeg = run ? 13 : 3.2;
+  const bob = (run ? 10 : 4.8) * (1 - Math.abs(Math.sin(phi)));
 
-  const out = new ImageData(FW, FH);
-  const s = src.data, d = out.data;
-  for (let y = 0; y < FH; y++) {
-    const below = y - m.hip;
-    for (let x = 0; x < FW; x++) {
-      let fx = x, fy = y + bob; // sample position in the source (bob lifts the drawing)
-      if (below <= 0) {
-        const u = Math.min(1, -below / upperLen);
-        fx += sway * below; // upper body: counter-rotation about the hips
-        // outer arms & weapons counter-swing opposite the legs
-        const armBand = Math.exp(-Math.pow((u - 0.42) / 0.28, 2));
-        const sideX = x - m.torsoX;
-        const armMask = Math.max(0, Math.min(1, (Math.abs(sideX) - m.torsoHalfW * 0.48) / Math.max(8, m.torsoHalfW * 0.55)));
-        if (armMask > 0.01 && armBand > 0.01) {
-          const armDir = sideX >= 0 ? 1 : -1;
-          fx += armDir * spread * (run ? 10 : 6) * armBand * armMask;
-          fy += armDir * spread * (run ? 4 : 2.2) * armBand * armMask;
-        }
-        // trailing hair / cloak flutters behind the direction of motion
-        const backMask = Math.max(0, Math.min(1, (m.torsoX - x - m.torsoHalfW * 0.22) / Math.max(10, m.torsoHalfW * 0.75)));
-        if (backMask > 0.01) {
-          fx += (run ? 5.5 : 2.2) * backMask * (0.55 + 0.45 * trailWave) * (1 - u * 0.45);
-          fy += (run ? 3.5 : 1.5) * backMask * trailWave * (1 - u * 0.35);
-        }
-      } else {
-        const t = Math.min(1, below / legLen);
-        const softT = m.soft * (1 - 0.42 * t);                  // tighter separation near the boots
-        const w = Math.tanh((x - m.legX) / softT);              // -1 left-hand leg … +1 right-hand leg
-        const ease = t * t * (3 - 2 * t);                       // hips still, feet move most
-        const knee = Math.sin(t * Math.PI);                     // peaks at the knee
-        const swing = w * spread;                               // >0 front leg, <0 back leg
-        const swingSide = pass > 0 ? (1 + w) * 0.5 : (1 - w) * 0.5;
-        fy -= bob * ease * (1 - Math.abs(pass) * swingSide * 0.55); // planted foot stays grounded
-        fx -= swing * strideAmt * ease * (swing > 0 ? 1.05 : 0.85);
-        // knee pushes forward and foot lifts smoothly on the passing leg
-        fx -= Math.abs(pass) * swingSide * (run ? 7.5 : 4) * knee;
-        fy += Math.abs(pass) * swingSide * liftAmt * ease;
-        // trailing heel lifts slightly on push-off
-        if (swing < 0) fy += -swing * (run ? 6.5 : 2.8) * ease;
-      }
-      sampleBilinear(s, fx, fy, d, (y * FW + x) * 4);
-    }
-  }
+  const legPose = (theta: number) => {
+    const s = Math.sin(theta);
+    const c = Math.cos(theta);
+    const thigh = -s * hipAmp; // +s -> swings forward (right)
+    const knee = Math.max(0, c) * kneeMax + Math.max(0, -s) * backKick;
+    return { thigh, knee, s };
+  };
+
+  const pL = legPose(phi);
+  const pR = legPose(phi + Math.PI);
+
   const cv = document.createElement('canvas');
   cv.width = FW; cv.height = FH;
   const g = cv.getContext('2d')!;
-  const lean = run ? 0.105 : 0.024;
-  const tmp = document.createElement('canvas');
-  tmp.width = FW; tmp.height = FH;
-  tmp.getContext('2d')!.putImageData(out, 0, 0);
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = 'high';
-  g.translate(m.legX, FEET); g.rotate(lean); g.translate(-m.legX, -FEET);
-  g.drawImage(tmp, 0, 0);
+
+  // Far/trailing leg first (shaded 0.78×), then near/leading leg (full brightness)
+  const legBob = bob * 0.45;
+  if (pL.s < pR.s) {
+    drawLeg(g, rig.legL, rig.hip, rig.knee, legBob, pL.thigh, pL.knee, true);
+    drawLeg(g, rig.legR, rig.hip, rig.knee, legBob, pR.thigh, pR.knee, false);
+  } else {
+    drawLeg(g, rig.legR, rig.hip, rig.knee, legBob, pR.thigh, pR.knee, true);
+    drawLeg(g, rig.legL, rig.hip, rig.knee, legBob, pL.thigh, pL.knee, false);
+  }
+
+  // Upper body pivoted at the hips: forward sprint lean + subtle counter-sway
+  const swayDeg = Math.sin(phi) * (run ? 4.2 : 2.2);
+  g.save();
+  g.translate(rig.cx + (run ? 4 : 0), rig.hip - bob);
+  g.rotate((leanDeg + swayDeg) * DEG);
+  g.drawImage(rig.upper, -rig.cx, -rig.hip);
+  g.restore();
+
   return cv;
 }

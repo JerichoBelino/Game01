@@ -228,6 +228,12 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **Living world & 2-leg articulated walk/run**: upgraded `stride.ts` to a 16-frame 2-bone leg rig
+  (crossing legs with knee bend, shaded far leg, hip bounce, sprint lean) with automatic
+  walk-to-run acceleration and battle dashes; upgraded isometric world art (beveled flagstones with
+  curbs, cottages with dormers/awnings/flower boxes/chimney smoke, glowing streetlamps, crates,
+  flower beds, 3D roped piers, sunlit motes, NPC breathing and parchment quest bubbles); added a
+  top-right live isometric minimap HUD and fixed desktop/phone HUD overlaps.
 - **Smoother walking and running**: upgraded the painted hero stride generator to 12 smooth bilinear
   frames (leg stride, knee lift, arm counter-swing, cape/hair flutter, dynamic shadow) and added
   per-frame squash-and-stretch, sway, run lean, turn squash, idle breathing and zero-gap tile

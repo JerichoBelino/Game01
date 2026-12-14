@@ -146,7 +146,8 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; color: var(-
   clip-path: polygon(0 50%, 16px 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 16px 100%); }
 .area-tag::before, .area-tag::after { content: "◆"; position: absolute; top: 50%; translate: 0 -50%; font-size: 9px; color: #e2b85c; }
 .area-tag::before { left: 20px; } .area-tag::after { right: 20px; }
-@media (max-width: 700px) { .area-tag { top: 82px; left: 10px; translate: none; font-size: 13px; } }
+@media (max-width: 1050px) and (min-width: 701px) { .area-tag { font-size: 14px; padding: 4px 26px 5px; } .hud .res { padding: 3px 6px; } .hud .res span { padding: 2px 5px; font-size: 12.5px; } }
+@media (max-width: 700px) { .area-tag { top: 82px; left: 10px; translate: none; font-size: 13px; max-width: calc(100% - 74px); } }
 .dialog { position: absolute; left: 50%; translate: -50% 0; bottom: 16px; z-index: 8; width: min(720px, calc(100% - 24px)); padding: 14px 44px 14px 18px; font-weight: 700; font-size: 17px; min-height: 76px; cursor: pointer; }
 .dialog .speaker { display: block; font: 700 14px Cinzel, serif; color: var(--gold2); margin-bottom: 2px; }
 .dialog::after { content: "▸"; position: absolute; right: 16px; bottom: 10px; color: var(--gold); animation: nudge .8s infinite alternate; }
@@ -276,8 +277,18 @@ button.pill:hover { color: var(--ink); border-color: var(--gold); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::after { animation-duration: .01s !important; transition-duration: .01s !important; } }
 
-/* ---------------------------------------------------------------- quests */
-.qtrack { position: absolute; right: 12px; top: 62px; z-index: 3; width: min(250px, 46vw); background: linear-gradient(90deg, rgba(26, 15, 8, 0), rgba(26, 15, 8, .82) 18%); border-right: 2px solid #b8893a; padding: 8px 12px 8px 28px; display: grid; gap: 6px; pointer-events: none; text-align: right; }
+/* ---------------------------------------------------------------- quests & live isometric minimap */
+.minimap { position: absolute; right: 12px; top: 54px; z-index: 4; width: 184px; padding: 4px 4px 5px; display: grid; gap: 3px; cursor: pointer;
+  background: linear-gradient(180deg, rgba(52, 32, 18, .95), rgba(22, 13, 7, .96)); border: 1.5px solid #b8893a; border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 230, 170, .2); transition: border-color .15s, transform .15s; }
+.minimap:hover { border-color: var(--gold2); transform: translateY(-1px); }
+.minimap canvas { display: block; width: 174px; height: 112px; border-radius: 6px; border: 1px solid #4a3018; }
+.mm-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 4px; font: 700 11.5px Nunito; color: #f0d7a0; }
+.mm-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-foot kbd { font: 800 9.5px Nunito; color: #2a1606; background: #e2b85c; border-radius: 4px; padding: 0 4px; line-height: 14px; }
+body.in-battle .minimap, body.in-farm .minimap { display: none; }
+@media (max-width: 700px) { .minimap { display: none; } }
+.qtrack { position: absolute; right: 12px; top: 206px; z-index: 3; width: min(250px, 46vw); background: linear-gradient(90deg, rgba(26, 15, 8, 0), rgba(26, 15, 8, .82) 18%); border-right: 2px solid #b8893a; padding: 8px 12px 8px 28px; display: grid; gap: 6px; pointer-events: none; text-align: right; }
 .qtrack .qtitle { border-bottom: 1px solid rgba(184, 137, 58, .5); padding-bottom: 3px; }
 @media (max-width: 700px) { .qtrack { right: 60px; top: 150px; } }
 .qtrack .qtitle { font: 700 13px Cinzel, serif; color: var(--gold2); display: flex; justify-content: space-between; align-items: center; }
@@ -357,7 +368,8 @@ body.in-battle .chat, body.in-battle .chat-open { display: none; }
 .chat-open { position: absolute; left: 12px; bottom: 12px; z-index: 5; width: 46px; height: 46px; border-radius: 12px; font-size: 20px; }
 .chat-unread { position: absolute; top: -6px; right: -6px; background: var(--ruby, #c0392b); color: #fff; font: 800 11px Nunito; border-radius: 999px; padding: 0 5px; }
 .chat-unread:empty { display: none; }
-@media (pointer: coarse), (max-width: 700px) { .chat, .chat-open { bottom: 196px; } .chat { height: 190px; } }
+@media (max-width: 1180px) and (min-width: 701px) { .chat { width: min(330px, calc(100% - 24px)); bottom: 82px; height: 185px; } .chat-open { bottom: 82px; } }
+@media (pointer: coarse), (max-width: 700px) { .chat, .chat-open { bottom: 196px; } .chat { height: 185px; width: calc(100% - 72px); } }
 
 /* ---------------------------------------------------------------- social */
 .badge { display: inline-block; margin-left: 5px; background: var(--ruby, #c0392b); color: #fff; font: 800 11px Nunito; border-radius: 999px; padding: 0 6px; line-height: 17px; vertical-align: middle; }
@@ -400,7 +412,7 @@ body.in-battle .chat, body.in-battle .chat-open { display: none; }
 .dun-foes .foe small { font-size: 10.5px; color: var(--mute); margin-top: -4px; }
 .event-pill { position: absolute; top: 58px; left: 50%; translate: -50% 0; z-index: 4; display: grid; gap: 4px; justify-items: center; pointer-events: auto; max-width: min(460px, calc(100% - 300px)); }
 .event-pill[hidden] { display: none; }
-.event-pill .ev { background: linear-gradient(90deg, rgba(74, 40, 110, .92), rgba(40, 24, 60, .92)); border: 1px solid #c9a0ff; color: #f3e6ff; border-radius: 999px; padding: 3px 14px; font-size: 12.5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.event-pill .ev { max-width: 100%; background: linear-gradient(90deg, rgba(74, 40, 110, .92), rgba(40, 24, 60, .92)); border: 1px solid #c9a0ff; color: #f3e6ff; border-radius: 999px; padding: 3px 14px; font-size: 12.5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .event-pill .ev b { color: #ffe9a8; }
 .event-pill .ev small { color: #cdb6f0; }
 @media (max-width: 700px) { .event-pill { top: 118px; left: 10px; translate: none; justify-items: start; max-width: calc(100% - 76px); } }

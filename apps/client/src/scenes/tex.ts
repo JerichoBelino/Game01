@@ -69,7 +69,7 @@ function paintedFrame(scene: Phaser.Scene, key: string, im: HTMLImageElement, mi
   const cv = document.createElement('canvas');
   cv.width = 160; cv.height = 240;
   const g = cv.getContext('2d')!;
-  const f = frame === 1 ? 'w4' : frame;
+  const f = frame === 1 ? 'w5' : frame;
   // soft ground shadow under the feet: shrinks and softens slightly as the body lifts mid-stride
   const lift = typeof f === 'string' ? strideLift(Number(f.slice(1)), f[0] === 'r') : 0;
   const rx = 34 * (1 - lift * 0.16);

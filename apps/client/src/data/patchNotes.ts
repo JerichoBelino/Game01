@@ -6,6 +6,16 @@ export interface PatchNote { id: string; date: string; title: string; items: str
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-14-world-upgrade', date: 'December 14, 2026', title: 'Living world & true 2-leg walk and run',
+    items: [
+      'New 16-frame 2-leg walking and running animation for all 8 heroes: legs now genuinely cross past each other with knee bend, heel kick, shaded far leg, forward sprint lean, and smooth idle breathing.',
+      'Natural walk-to-run flow: your first two steps walk calmly, and continuing to move smoothly accelerates into a run (or hold Shift to sprint right away). Heroes also dash forward in run stride when attacking in battle.',
+      'Richer storybook world: beveled cobblestone roads with stone curbs, upgraded cottages with attic dormers, striped market awnings, flower window boxes and rising chimney smoke, glowing streetlamps with warm light pools, cargo crates, flower beds, 3D roped harbor piers, and drifting sunlit motes.',
+      'Quest NPCs now show bobbing parchment speech bubbles (! and ?) above their heads and breathe gently while standing.',
+      'New top-right live isometric minimap on desktop (click it to open the full World Map), plus cleaner spacing so Chat, Dock, Banners and Minimap do not overlap on desktop or phone.',
+    ],
+  },
+  {
     id: '2026-12-14-walk', date: 'December 14, 2026', title: 'Smoother walking and running',
     items: [
       'Walking and running in the world now use a smoother 12-frame stride with leg lift, knee bend, arm counter-swing, cape and hair flutter, and a shadow that moves with each step.',
