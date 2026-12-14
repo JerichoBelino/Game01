@@ -2,8 +2,24 @@
 
 Read this first. It tells any AI coding assistant (Claude, Codex, Cursor, Copilot, Gemini, …)
 what this project is, how it is built, how the owner likes to work, and what has happened so far.
-Keep it up to date: when you finish a piece of work, add it to "History" and fix anything here
-that is no longer true.
+
+### The full documentation set
+| File | What it holds | Kept current by |
+|---|---|---|
+| `AGENTS.md` (this file) | overview, the owner's rules, how to work, code patterns, open work, recent history | hand, every session |
+| `docs/REFERENCE.md` | **every** game rule and number: formulas, all creatures, skills, items, shops, recipes, maps, NPCs, encounter tables, quests, bosses, dungeons, raids, Challenge Hall, Guild Farm, formations, daily rewards, events, achievements, panels and keys, all API routes, live events, database tables, art coverage | **generated**: `npm run docs` |
+| `docs/HISTORY.md` | every commit with its full explanation, newest first | **generated**: `npm run docs` |
+| `docs/ART.md` | how painted art is made, where it goes, the tools, and every image prompt used so far | hand |
+| `docs/ARCHITECTURE.md`, `docs/GAME_DESIGN.md`, `docs/CHECKLIST.md`, `README.md` | the early plan (Phases 1–3); partly out of date | not maintained; trust the code and the files above |
+
+**Pasting into a chat AI that cannot see the files?** Paste `AGENTS.md` first, then whichever of
+`docs/REFERENCE.md`, `docs/ART.md` or `docs/HISTORY.md` the question needs.
+
+### Keeping it current (part of every finished task)
+1. Run `npm run docs` after any change to game data, routes, tables or art, and after committing,
+   so `REFERENCE.md` and `HISTORY.md` match the code. Commit the regenerated files.
+2. Add a line to §7 History below, and fix anything in this file that is no longer true.
+3. Add new image prompts to `docs/ART.md`.
 
 ---
 
@@ -99,6 +115,44 @@ render.yaml       Render blueprint (one Postgres + one web service).
 
 ---
 
+## 3b. Code patterns to follow
+
+**Server** (`apps/server/src`)
+- Routes live in `app.ts` on the `api` router (mounted at `/api`). Wrap async handlers in `h(...)`.
+  `needChar` requires a signed-in user with a character. Social and guild actions use the `soc(...)`
+  wrapper, which opens a transaction, locks the character and returns the fresh social view.
+- Logic lives in `modules/<area>/*.ts` as `export async function action(tx: Tx, c: CharacterRow, …)`.
+  Every change runs inside one database transaction. Rows that change are locked first
+  (`SELECT … FOR UPDATE`). Money goes through `changeCurrency` (economy service), which also writes
+  the `transactions` ledger. Bad requests `throw new HttpError(status, 'Plain message for players')`.
+- Validate request bodies with zod schemas from `packages/shared/src/schemas`.
+- Game rules and numbers belong in `packages/shared/src/data/*.ts` (pure, no I/O), so the client can
+  show the same numbers the server uses. Time-based systems (farm, raids, tower) settle lazily when
+  read; there are no background jobs.
+- Add or adjust a test in `apps/server/src/tests/api.test.ts` for new server features.
+
+**Client** (`apps/client/src`)
+- Panels ("drawers") are plain DOM built with `h(tag, attrs, ...children)` from `dom.ts`; never put
+  user text into `innerHTML`. A panel is a function returning elements, registered in
+  `ui/panels.ts` (`DrawerKind`, `TITLES`, `renderDrawer`) and on the bottom dock in `main.ts`
+  (`NAV`, with its hotkey). Refreshing the open drawer swaps only its `.body`.
+- State: `store` (`store.char`, `store.setChar`, `store.onChange`) and `net` (live socket) feed the
+  panels. API calls and response types are in `api.ts` (`api.<name>()`).
+- Phaser scenes: `world` (map), `battle`, `farm`. A full-screen place sleeps the world scene, runs
+  its own scene, and sets a `body.in-<scene>` class so CSS hides chat and other overlays.
+- Styles go in `styles/theme.css` and reuse its variables (`--gold2`, `--ink`, `--mute`, `--grain`…),
+  with a phone layout in a media query.
+- Patch notes: `data/patchNotes.ts` (see §2).
+
+**Adding a feature, start to finish**
+1. Rules and numbers in `packages/shared/src/data/<feature>.ts`, exported from `index.ts`.
+2. Tables in `schema.ts` → `npm run db:generate` → commit the migration and its snapshot.
+3. Server logic in `modules/<area>/`, routes in `app.ts`, a test in `api.test.ts`.
+4. Client: `api.ts` calls and types → a panel in `ui/` or a scene in `scenes/` → styles → dock button.
+5. Art prompts if needed (`docs/ART.md`).
+6. Check it in the browser (desktop and phone) → typecheck, tests, build → patch note →
+   `npm run docs` → commit → push → confirm live.
+
 ## 4. Running and checking
 
 ```powershell
@@ -172,8 +226,12 @@ done
 
 ## 7. History (newest first)
 
-Each line is one commit. Use `git log` for the full list.
+The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **Full documentation**: `npm run docs` generates `docs/REFERENCE.md` (every rule, number, list,
+  route and table) and `docs/HISTORY.md` (every commit); `docs/ART.md` has the art pipeline and
+  every image prompt; this file now covers code patterns and open work.
+- **AGENTS.md**: this handoff guide, plus `CLAUDE.md` importing it.
 - **Battle and panel fixes**: the battlefield no longer zooms while you pick a skill or target (the
   field keeps a steady reserve for the move panel instead of following its live height). Drawers
   refresh only their contents, so the Guild tab no longer flickers or slides in again; the raid
@@ -192,7 +250,18 @@ Each line is one commit. Use `git log` for the full list.
   select, painted art for everything, and Phases 1–7 of the original plan (core, creatures, combat,
   coast and quests, economy, multiplayer, dungeons, events and achievements).
 
+## 7b. Open work and ideas (not started)
+- **Art still missing** (they use drawn fallbacks; the exact list is at the end of
+  `docs/REFERENCE.md`): 9 creatures (Ashhound, Craghorn, Scorchwing, Voltlynx, Cloudhart, Zephyrine,
+  Voidmoth, Starfin, Duskmane) and the highland, volcanic and sanctum battle backgrounds.
+- `README.md` and `docs/CHECKLIST.md` still describe the first phases and could be rewritten.
+- The local database task sometimes stops between sessions; restart it with `npm run db:local`.
+
 ## 8. Known quirks and tips
+- Render's free plan sleeps when nobody plays; the first visit after a while takes up to a minute to
+  wake. That is not an outage. `/health` returns 200 when the server is up.
+- A commit that changes only docs doesn't change the game bundle, so the deploy check in §5 still
+  shows the previous bundle; that is expected.
 - In a headless or hidden browser, `requestAnimationFrame` pauses, so Phaser scenes look frozen in
   screenshots. That is not a bug in the game.
 - Vite hot reloads send the page back to the world scene; re-enter the farm or battle to keep

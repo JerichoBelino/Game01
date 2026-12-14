@@ -16,7 +16,8 @@
     "typecheck": "tsc -p packages/shared && tsc -p apps/server && tsc -p apps/client",
     "build": "npm run build -w @wildbond/client",
     "start": "npm run start:prod -w @wildbond/server",
-    "db:local": "npm run db:local -w @wildbond/server"
+    "db:local": "npm run db:local -w @wildbond/server",
+    "docs": "npx tsx tools/gen-docs.ts"
   },
   "engines": {
     "node": ">=22"
