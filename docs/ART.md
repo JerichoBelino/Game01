@@ -124,6 +124,39 @@ The painting that came back has a timber barn with a stone silo tower. If the fa
 replaced, re-measure the paddock (`ART.pad`) and the trough and gate spots (`this.spots`) in
 `scenes/farm.ts`.
 
+### Painted town pieces (planned: the "richer world" look)
+Goal: make the world map look like the owner's reference video (frames saved as
+`sprite-examples/style-ref-1..3.jpg`, not committed): a sunny painted isometric harbour town with
+cobblestone streets, half-timbered houses with red tile roofs, lanterns on posts, full trees, crates,
+flower beds, and sea water with wooden docks. Upload a style-ref frame as the style reference for
+every image. Then use this style block at the start of every prompt:
+```
+Single isometric game asset for a painted fantasy MMORPG town, high three-quarter top-down view at the standard 2:1 isometric angle (about 30 degrees), richly painted detailed digital art with warm late-morning sunlight from the upper left and soft shadows, cozy storybook European harbour village style, crisp clean edges, the whole object in frame and centred, on a plain flat white background, no ground tile under it, no cast shadow, no text, no people, no frame.
+```
+Then add one object:
+- **house_a**: a two-storey half-timbered cottage with cream plaster walls, dark wooden beams, a steep red clay tile roof with a stone chimney, warm glowing windows with wooden shutters, an arched wooden door with a small step, flower boxes.
+- **house_b**: a wider half-timbered house with a red tile roof, two dormer windows, a striped red-and-cream shop awning over the front, wooden barrels beside the door.
+- **house_c**: a small stone-and-timber harbour shed with a red tile roof, stacked crates and a coil of rope by the door.
+- **tree_a / tree_b / tree_c**: a full round leafy oak; a taller tree with layered green leaf clusters; a small young tree. Painted leaves with sunlit tops and darker undersides.
+- **lamp**: a tall wooden lamp post with a black iron arm and a hanging lantern glowing warm yellow.
+- **crates**: a stack of three wooden cargo crates. **barrel**: one oak barrel with iron bands.
+- **arch**: a small mossy stone archway with an open wooden gate.
+- **notice_board**: a wooden notice board with pinned paper notes (no readable text).
+- **signpost**: a wooden signpost with three arrow boards (blank).
+- **flowerbed**: a stone-edged flower bed with red, yellow and blue flowers.
+- **bench**: a wooden park bench. **well**: a round stone well with a wooden roof.
+- **fence**: a 2-tile straight section of rustic wooden fence.
+- **dock**: a 2×2-tile square of wooden pier planks on posts, seen from above, with a rope post at one corner.
+
+Ground textures (no style block; 1024×1024, seamless, straight top-down, no objects, no shadows):
+- **ground_cobble**: grey-blue cobblestone street with worn rounded stones and thin moss in the cracks.
+- **ground_grass**: lush painted grass with tiny clover and a few small flowers.
+- **ground_dirt**: packed light-brown dirt path with small pebbles.
+- **ground_sand**: pale harbour sand with a few shells.
+
+Cut-outs: `tools/cutout.py` with a larger canvas than creatures; the integration step adds a prop
+cutter that keeps each object's base point (the spot that touches the ground) for depth sorting.
+
 ### Writing a new prompt
 1. Start from the matching template above (creature style line, boss style block, back-view block,
    or a 16:9 scene for backgrounds).
