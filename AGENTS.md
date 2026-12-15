@@ -228,6 +228,12 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **Phase 2 — 8-way movement, weighted A* & AnimationManager**: added shared 8-directional grid
+  movement with diagonal corner-cut validation on client and server, weighted road-preferring A*
+  pathfinding (`packages/shared/src/pathfinding.ts`), 8-way WASD/Arrow + 8-button mobile touch pad
+  with wall-sliding, true 8-way isometric view-bank facing (zero moonwalking), a reusable
+  `ActorAnimator` (`idle`, `walk`, `run`, `attack`, `cast`, `hit`, `victory`, `defeat`), golden
+  level-up pillar FX, +3/+6 enhanced-gear aura, and smooth waypoint queuing for remote players.
 - **Living world & 2-leg articulated walk/run**: upgraded `stride.ts` to a 16-frame 2-bone leg rig
   (crossing legs with knee bend, shaded far leg, hip bounce, sprint lean) with automatic
   walk-to-run acceleration and battle dashes; upgraded isometric world art (beveled flagstones with

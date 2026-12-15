@@ -157,6 +157,8 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; color: var(-
 .pad { position: absolute; left: 14px; bottom: 14px; z-index: 6; display: none; grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(3, 54px); gap: 3px; }
 .pad button { background: rgba(42, 26, 16, .82); border: 1px solid var(--gold); border-radius: 10px; color: var(--gold2); font-size: 20px; touch-action: none; }
 .pad .u { grid-area: 1/2; } .pad .l { grid-area: 2/1; } .pad .r { grid-area: 2/3; } .pad .d { grid-area: 3/2; }
+.pad .ul { grid-area: 1/1; font-size: 16px; opacity: .88; } .pad .ur { grid-area: 1/3; font-size: 16px; opacity: .88; }
+.pad .dl { grid-area: 3/1; font-size: 16px; opacity: .88; } .pad .dr { grid-area: 3/3; font-size: 16px; opacity: .88; }
 .abtn { position: absolute; right: 18px; bottom: 26px; z-index: 6; width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--gold2); background: linear-gradient(#f0c869, #c9923a); color: #3a2304; font: 800 24px Cinzel, serif; display: none; }
 @media (pointer: coarse), (max-width: 700px) { .pad { display: grid; } .abtn { display: block; } }
 

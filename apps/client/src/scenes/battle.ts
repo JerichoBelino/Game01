@@ -9,6 +9,7 @@ import { store } from '../store';
 import { closeModal, modal, openDrawer } from '../ui/panels';
 import { refreshChar } from './world';
 import { CHIBI_ORIGIN_Y, chibiTextures, creatureTexture, npcChibi } from './tex';
+import { ActorAnimator } from './animManager';
 import { playerChibi } from '../art/chibi';
 import { leaveDungeon, nextStage } from '../ui/live';
 import { loadBackdrop, paintArena, GRID_D, makeIso, type ArenaTheme, type Iso } from './arena';
@@ -20,6 +21,7 @@ interface View {
   f: Fighter;
   box: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Image;
+  anim: ActorAnimator;
   hp: Phaser.GameObjects.Graphics;
   hpText: Phaser.GameObjects.Text;
   label: Phaser.GameObjects.Text;
@@ -186,7 +188,11 @@ export class BattleScene extends Phaser.Scene {
       const status = this.add.text(0, 0, '', text(13, '#d68aff')).setOrigin(0.5, 1);
       const box = this.add.container(p.x, p.y, [shadow, sprite, label, hp, hpText, status]).setDepth(p.y);
       sprite.setInteractive({ useHandCursor: true, pixelPerfect: false }).on('pointerdown', () => this.ui.pickTarget(f.id));
-      const v: View = { f, box, sprite, hp, hpText, label, status, size: s };
+      const pref = person ? (f.side === 'ally' ? this.heroPrefix() : this.rivalPrefix()) : '';
+      const anim = new ActorAnimator(this, sprite, pref, sprite.scaleX, sprite.scaleY, person && !!pref, i * 0.9);
+      anim.setFacing(f.side === 'ally' ? 'right' : 'down_left');
+      if (!alive(f)) anim.setDefeated(true);
+      const v: View = { f, box, sprite, anim, hp, hpText, label, status, size: s };
       this.views.set(f.id, v);
       this.paint(v);
       if (f.tint) sprite.setTint(f.tint);
@@ -324,6 +330,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
+    const dt = Math.min(0.05, delta / 1000);
+    for (const v of this.views.values()) v.anim.update(dt);
     this.shock?.advance(delta);
     const cam = this.cameras.main;
     if (this.trauma > 0) {
@@ -363,13 +371,13 @@ export class BattleScene extends Phaser.Scene {
           this.cur = { actor: e.actor, skill };
           this.ui.log(`${e.name} used ${e.skill}.`, true);
           if (v) {
-            // lunge along the iso diagonal toward the other team; tamers briefly dash in their run-stride frame
-            const dx = v.f.side === 'ally' ? 30 : -30, dy = v.f.side === 'ally' ? 15 : -15;
-            const dashKey = !v.f.speciesId ? `${v.f.side === 'ally' ? this.heroPrefix() : this.rivalPrefix()}-${v.f.side === 'ally' ? 'right' : 'left'}-r5` : '';
-            const restKey = v.sprite.texture.key;
-            if (dashKey && this.textures.exists(dashKey)) v.sprite.setTexture(dashKey);
-            this.tweens.add({ targets: v.box, x: v.box.x + dx, y: v.box.y + dy, duration: 130, yoyo: true, ease: 'Quad.easeOut',
-              onComplete: () => { if (dashKey && v.sprite.active) v.sprite.setTexture(restKey); } });
+            // lunge along the iso diagonal toward the other team; ActorAnimator plays attack dash or arcane cast
+            const isCast = !!skill && skill.kind !== 'damage';
+            v.anim.playAction(isCast ? 'cast' : 'attack', isCast ? 0.48 : 0.34);
+            if (!isCast) {
+              const dx = v.f.side === 'ally' ? 30 : -30, dy = v.f.side === 'ally' ? 15 : -15;
+              this.tweens.add({ targets: v.box, x: v.box.x + dx, y: v.box.y + dy, duration: 130, yoyo: true, ease: 'Quad.easeOut' });
+            }
             if (skill) this.glow(v, skill.element === 'neutral' ? 0xfff1c0 : hex(ELEMENT_INFO[skill.element].color));
             if (skill && skill.kind !== 'damage') auraFx(this, v.box.x, v.box.y, v.size, hex(ELEMENT_INFO[skill.element].color));
             else if (skill && skill.element !== 'neutral') auraFx(this, v.box.x, v.box.y, v.size * 0.6, hex(ELEMENT_INFO[skill.element].color));
@@ -384,6 +392,7 @@ export class BattleScene extends Phaser.Scene {
             impactFx(this, el, v.box.x, v.box.y - v.size * 0.4, v.size);
             v.f.hp = e.hp; v.f.shield = e.shield;
             this.paint(v);
+            v.anim.playAction('hit', 0.28);
             // flash the element's colour, then white, then back
             const flash = el === 'neutral' ? 0xffffff : hex(ELEMENT_INFO[el as keyof typeof ELEMENT_INFO]?.color ?? '#ffffff');
             v.sprite.setTintFill(flash);
@@ -404,7 +413,7 @@ export class BattleScene extends Phaser.Scene {
           const v = this.views.get(e.target);
           if (v) {
             // a fallen raid twin rising again through the Soul Link
-            if (v.sprite.alpha < 1 && e.hp > 0) { this.tweens.killTweensOf(v.sprite); v.sprite.setAlpha(1).setY(0); if (v.f.tint) v.sprite.setTint(v.f.tint); else v.sprite.clearTint(); }
+            if (v.sprite.alpha < 1 && e.hp > 0) { this.tweens.killTweensOf(v.sprite); v.sprite.setAlpha(1).setY(0); v.anim.setDefeated(false); if (v.f.tint) v.sprite.setTint(v.f.tint); else v.sprite.clearTint(); }
             v.f.hp = e.hp; this.paint(v); healFx(this, v.box.x, v.box.y, v.size); sfx.heal();
           }
           this.float(e.target, `+${e.amount}`, '#6fd18a');
@@ -466,6 +475,7 @@ export class BattleScene extends Phaser.Scene {
         case 'faint': {
           const v = this.views.get(e.target);
           if (v) {
+            v.anim.setDefeated(true);
             this.tweens.add({ targets: v.sprite, alpha: 0.3, y: 8, duration: 350, onComplete: () => v.sprite.setTint(0x555555) });
             this.feel('medium', v.box.x, v.box.y - v.size * 0.3);
           }
@@ -612,7 +622,10 @@ export class BattleScene extends Phaser.Scene {
   private finishDuel() {
     this.ui.hide();
     const won = this.b.status === 'won';
-    if (won) sfx.fanfare();
+    if (won) {
+      sfx.fanfare();
+      for (const v of this.views.values()) if (v.f.side === 'ally' && alive(v.f)) v.anim.playAction('victory', 0.8);
+    }
     const rival = this.b.duel!.opponent;
     modal(won ? 'Duel won!' : 'Duel lost', [
       h('p', { style: 'margin:0' }, won ? `You beat ${rival}!` : `${rival} wins this one.`),
@@ -634,7 +647,10 @@ export class BattleScene extends Phaser.Scene {
         : k === 'arena' ? (arena?.won ? 'Arena victory!' : 'Arena defeat')
           : k === 'tower' ? (tower?.cleared ? `Floor ${tower.floor} cleared!` : status === 'fled' ? 'Left the tower' : 'Defeated…')
             : { won: 'Victory!', captured: 'Bonded!', lost: 'Defeated…', fled: 'Escaped', active: '' }[status];
-    if (status === 'won' || status === 'captured') sfx.fanfare();
+    if (status === 'won' || status === 'captured') {
+      sfx.fanfare();
+      for (const v of this.views.values()) if (v.f.side === 'ally' && alive(v.f)) v.anim.playAction('victory', 0.8);
+    }
     const r = outcome?.rewards;
     const list = h('ul', { class: 'reward-list' });
     if (raid) list.append(h('li', { style: 'color:var(--gold2)' }, `⚔ ${raid.damage.toLocaleString()} damage to ${k === 'worldboss' ? 'the world boss' : 'the raid bosses'}`));

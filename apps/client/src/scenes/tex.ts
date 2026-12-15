@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Appearance } from '@wildbond/shared';
+import type { Appearance, Dir } from '@wildbond/shared';
 import { CYCLE, strideFrame, strideLift } from './stride';
 import { creatureSvg, svgDataUrl } from '../art/creatureArt';
 import { NPC_LOOKS, paintPerson, playerLook } from '../art/tiles';
@@ -26,8 +26,8 @@ export async function creatureTexture(scene: Phaser.Scene, speciesId: string, fl
   return key;
 }
 
-type Dir = 'up' | 'down' | 'left' | 'right';
-export function personTexture(scene: Phaser.Scene, key: string, dir: Dir, look: Parameters<typeof paintPerson>[3], size = 48) {
+type Dir4 = 'up' | 'down' | 'left' | 'right';
+export function personTexture(scene: Phaser.Scene, key: string, dir: Dir4, look: Parameters<typeof paintPerson>[3], size = 48) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const cv = document.createElement('canvas');
   cv.width = cv.height = size;
@@ -37,10 +37,10 @@ export function personTexture(scene: Phaser.Scene, key: string, dir: Dir, look: 
 }
 
 export function playerTextures(scene: Phaser.Scene, a: Appearance, size = 48, prefix = 'pl') {
-  for (const d of ['up', 'down', 'left', 'right'] as Dir[]) personTexture(scene, `${prefix}-${d}`, d, playerLook(a), size);
+  for (const d of ['up', 'down', 'left', 'right'] as Dir4[]) personTexture(scene, `${prefix}-${d}`, d, playerLook(a), size);
 }
 
-export function npcTexture(scene: Phaser.Scene, ch: string, dir: Dir = 'down', size = 48) {
+export function npcTexture(scene: Phaser.Scene, ch: string, dir: Dir4 = 'down', size = 48) {
   const key = `npc-${ch}-${dir}-${size}`;
   if (!scene.textures.exists(key)) personTexture(scene, key, dir, NPC_LOOKS[ch] ?? NPC_LOOKS.N, size);
   return key;
@@ -86,15 +86,51 @@ function paintedFrame(scene: Phaser.Scene, key: string, im: HTMLImageElement, mi
 const WALK_FRAMES = Array.from({ length: CYCLE }, (_, i) => [`w${i + 1}`, `r${i + 1}`]).flat();
 
 /**
- * Texture key for a figure part-way through its stride. `phase` counts footfalls (one per tile, so
- * 0.5 = halfway across a tile). Painted figures use the walk/run cycle; drawn ones alternate 0 and 1.
+ * Maps all 8 isometric grid directions to one of 5 sprite banks (`up`, `up_l`, `down`, `left`, `right`)
+ * so the hero always faces the true screen direction of travel (zero moonwalking on isometric diagonals).
  */
-export function strideKey(scene: Phaser.Scene, prefix: string, dir: string, phase: number, run = false) {
-  const i = Math.floor((((phase / 2) % 1) + 1) % 1 * CYCLE) + 1;
-  const k = `${prefix}-${dir}-${run ? 'r' : 'w'}${i}`;
+export function dirBank(dir: Dir | string): 'up' | 'up_l' | 'down' | 'left' | 'right' {
+  switch (dir) {
+    case 'up':
+    case 'up_left': return 'up';       // Screen NE / N -> back-right view
+    case 'left': return 'up_l';        // Screen NW -> back-left view (falls back to 'left' if unpainted)
+    case 'down_left':
+    case 'down': return 'left';        // Screen W / SW -> front-left view
+    case 'down_right': return 'down';  // Screen S -> front-right view
+    case 'right':
+    case 'up_right':
+    default: return 'right';           // Screen SE / E -> front-right view
+  }
+}
+
+/** Screen horizontal facing sign (-1 facing left, +1 facing right) for lean & turn-squash across all 8 directions. */
+export function dirScreenSign(dir: Dir | string): -1 | 1 {
+  return dir === 'left' || dir === 'down_left' || dir === 'down' ? -1 : 1;
+}
+
+/** Standing frame key for any of the 8 directions, falling back cleanly for unpainted SVG chibis. */
+export function standingKey(scene: Phaser.Scene, prefix: string, dir: Dir | string): string {
+  const bank = dirBank(dir);
+  const k = `${prefix}-${bank}-0`;
   if (scene.textures.exists(k)) return k;
+  const fb = bank === 'up_l' ? 'left' : bank;
+  return `${prefix}-${fb}-0`;
+}
+
+/**
+ * Texture key for a figure part-way through its stride. `phase` counts footfalls (one per tile, so
+ * 0.5 = halfway across a tile). Painted figures use the 16-frame walk/run cycle; drawn ones alternate 0 and 1.
+ */
+export function strideKey(scene: Phaser.Scene, prefix: string, dir: Dir | string, phase: number, run = false) {
+  const bank = dirBank(dir);
+  const i = Math.floor((((phase / 2) % 1) + 1) % 1 * CYCLE) + 1;
+  const k = `${prefix}-${bank}-${run ? 'r' : 'w'}${i}`;
+  if (scene.textures.exists(k)) return k;
+  const fb = bank === 'up_l' ? 'left' : bank;
+  const k2 = `${prefix}-${fb}-${run ? 'r' : 'w'}${i}`;
+  if (scene.textures.exists(k2)) return k2;
   const p = ((phase % 1) + 1) % 1;
-  return `${prefix}-${dir}-${p > 0.15 && p < 0.75 ? 1 : 0}`;
+  return `${prefix}-${fb}-${p > 0.15 && p < 0.75 ? 1 : 0}`;
 }
 /** True when the frame at this phase is a footfall (for dust). */
 export function isFootfall(prev: number, next: number) {
@@ -110,11 +146,14 @@ export async function chibiTextures(scene: Phaser.Scene, prefix: string, look: C
     const back = look.hero && PEOPLE[`hero-${look.hero}`] ? PEOPLE[`hero-${look.hero}-back`] : PEOPLE[`class-${look.gear}-back`];
     const [fi, bi] = await Promise.all([loadImg(front), back ? loadImg(back) : Promise.resolve(null)]);
     if (fi) {
-      // a moving figure also gets the full walk and run cycles
+      // a moving figure also gets the full walk and run cycles + mirrored back-left ('up_l') bank for 8-way iso movement
       const all: (number | string)[] = frames.includes(1) ? [...frames, ...WALK_FRAMES] : frames;
-      for (const d of dirs) for (const f of all) {
-        const im = d === 'up' && bi ? bi : fi;
-        paintedFrame(scene, `${prefix}-${d}-${f}`, im, d === 'left', f);
+      const banks: (Facing | 'up_l')[] = dirs.includes('up') && dirs.includes('left') ? [...dirs, 'up_l'] : dirs;
+      for (const d of banks) for (const f of all) {
+        const isBack = (d === 'up' || d === 'up_l') && !!bi;
+        const im = isBack ? bi! : fi;
+        const mirror = d === 'left' || d === 'up_l';
+        paintedFrame(scene, `${prefix}-${d}-${f}`, im, mirror, f);
       }
       return;
     }

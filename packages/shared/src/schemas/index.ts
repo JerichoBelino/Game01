@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CLASS_IDS } from '../data/classes.js';
 import { STARTERS } from '../data/creatures.js';
 import { HERO_IDS, HEROES } from '../data/heroes.js';
+import { DIR_IDS } from '../pathfinding.js';
 
 export const registerSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(200),
@@ -23,7 +24,7 @@ export const createCharacterSchema = z.object({
   appearance: appearanceSchema,
 }).refine((c) => !c.appearance.hero || HEROES[c.appearance.hero].classId === c.classId, { message: 'That hero belongs to another class', path: ['classId'] });
 
-export const stepSchema = z.object({ dir: z.enum(['up', 'down', 'left', 'right']) });
+export const stepSchema = z.object({ dir: z.enum(DIR_IDS) });
 export const travelSchema = z.object({ to: z.string().max(32) });
 export const interactSchema = z.object({ x: z.number().int().min(0).max(500), y: z.number().int().min(0).max(500) });
 

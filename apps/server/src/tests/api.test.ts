@@ -103,7 +103,13 @@ describe('world', () => {
     const start = { x: character.x, y: character.y };
     const r = await agent.post('/api/world/step').send({ dir: 'right' }).expect(200);
     expect(r.body).toMatchObject({ x: start.x + 1, y: start.y, moved: true });
+    // diagonal step across open ground succeeds
+    const diag = await agent.post('/api/world/step').send({ dir: 'up_right' }).expect(200);
+    expect(diag.body).toMatchObject({ x: start.x + 2, y: start.y - 1, facing: 'up_right', moved: true });
+    // diagonal corner-cutting past a solid wall/tree is blocked by the server
     await db.update(characters).set({ x: 1, y: 1 }).where(eq(characters.id, character.id));
+    const cornerCut = await agent.post('/api/world/step').send({ dir: 'up_right' }).expect(200);
+    expect(cornerCut.body).toMatchObject({ x: 1, y: 1, facing: 'up_right', moved: false });
     const blocked = await agent.post('/api/world/step').send({ dir: 'up' }).expect(200);
     expect(blocked.body).toMatchObject({ x: 1, y: 1, moved: false });
     await agent.post('/api/world/step').send({ dir: 'north' }).expect(400);
@@ -517,6 +523,7 @@ describe('guilds', () => {
     const a = await newPlayer('Founder'), b = await newPlayer('Joiner');
     await a.agent.post('/api/guilds').send({ name: 'Dawn Riders' }).expect(409); // level 1
     await place(a.character.id, 'sunmeadow', 9, 4, { level: 12 });
+    await db.update(creatureInstances).set({ level: 12, hp: 120 }).where(eq(creatureInstances.ownerId, a.character.id));
     await db.update(currencies).set({ amount: 1500 }).where(sql`${currencies.characterId} = ${a.character.id} and ${currencies.kind} = 'gold'`);
     const g = await a.agent.post('/api/guilds').send({ name: 'Dawn Riders' }).expect(200);
     expect(g.body.social.guild).toMatchObject({ name: 'Dawn Riders', rank: 'leader' });
@@ -540,6 +547,7 @@ describe('guild raids', () => {
     await a.agent.get('/api/guilds/raid').expect(200).then((r) => expect(r.body.raid).toBeNull());
     await a.agent.post('/api/guilds/raid/fight').send({}).expect(409); // no guild
     await place(a.character.id, 'sunmeadow', 9, 4, { level: 12 });
+    await db.update(creatureInstances).set({ level: 12, hp: 120 }).where(eq(creatureInstances.ownerId, a.character.id));
     await db.update(currencies).set({ amount: 1500 }).where(sql`${currencies.characterId} = ${a.character.id} and ${currencies.kind} = 'gold'`);
     await a.agent.post('/api/guilds').send({ name: 'Raid Club' }).expect(200);
     const v = (await a.agent.get('/api/guilds/raid').expect(200)).body.raid;
@@ -585,6 +593,7 @@ describe('guild raids', () => {
   it('allows only a few raid fights a day', async () => {
     const a = await newPlayer('Tiredraider');
     await place(a.character.id, 'sunmeadow', 9, 4, { level: 12 });
+    await db.update(creatureInstances).set({ level: 12, hp: 120 }).where(eq(creatureInstances.ownerId, a.character.id));
     await db.update(currencies).set({ amount: 1500 }).where(sql`${currencies.characterId} = ${a.character.id} and ${currencies.kind} = 'gold'`);
     await a.agent.post('/api/guilds').send({ name: 'Sleepy Club' }).expect(200);
     for (let i = 0; i < RAID.fightsPerDay; i++) {

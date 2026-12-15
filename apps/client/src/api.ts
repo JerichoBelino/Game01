@@ -1,4 +1,5 @@
-import type { FormationStat, Grade, Appearance, BattleEvent, Fighter, Action, QuestDef, QuestStatus, WorldEvent, DungeonDef } from '@wildbond/shared';
+import type { FormationStat, Grade, Appearance, BattleEvent, Fighter, Action, QuestDef, QuestStatus, WorldEvent, DungeonDef, Dir } from '@wildbond/shared';
+export type { Dir };
 
 /** Thin JSON client for the Wildbond REST API. The server decides every outcome. */
 export class ApiError extends Error {
@@ -123,7 +124,6 @@ export interface Outcome {
   lines: string[];
   quests?: QuestUpdate[];
 }
-export type Dir = 'up' | 'down' | 'left' | 'right';
 export interface StepResult { x: number; y: number; facing: Dir; moved: boolean; area: string; lines?: string[]; refresh?: boolean; battle?: BattleView; warp?: string; quests?: QuestUpdate[]; dungeon?: string }
 export interface InteractResult {
   npc?: string; lines: string[]; open?: 'evolution' | 'travel' | 'shop' | 'forge' | 'dungeon'; shopId?: string; dungeonId?: string; refresh?: boolean; battle?: BattleView;

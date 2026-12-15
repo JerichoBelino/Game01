@@ -28,11 +28,13 @@ export interface NpcDef {
 
 export type MapTheme = 'meadow' | 'coast' | 'highland' | 'volcanic' | 'sanctum';
 
+import type { Dir } from '../../pathfinding.js';
+
 export interface Warp {
   map: string;
   x: number;
   y: number;
-  facing: 'up' | 'down' | 'left' | 'right';
+  facing: Dir;
   minLevel?: number;
   label?: string;
 }

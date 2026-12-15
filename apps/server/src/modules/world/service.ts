@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { areaName, BOSSES, BOSS_CORE, DUNGEONS, findChar, getMap, isSolid, MAPS, parseRun, randomSeed, Rng, tileAt, getSpecies, type MapDef } from '@wildbond/shared';
+import { areaName, BOSSES, BOSS_CORE, canStepGrid, DIR_DELTA, DUNGEONS, findChar, getMap, isSolid, MAPS, parseRun, randomSeed, Rng, tileAt, getSpecies, type Dir, type MapDef } from '@wildbond/shared';
 import type { Db, Tx } from '../../db/client.js';
 import { characterStats as statsT, characters } from '../../db/schema.js';
 import { HttpError } from '../../middleware/errors.js';
@@ -10,8 +10,7 @@ import { battleView, startBossBattle, startWildBattle } from '../battles/service
 import { npcQuestTalk, questEvents, type QuestOffer, type QuestUpdate } from '../quests/service.js';
 import { activeBattleGuard } from './guards.js';
 
-const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
-export type Dir = keyof typeof DIRS;
+export type { Dir };
 
 /** Minimum time between steps, per character (server-side speed check). */
 const MIN_STEP_MS = 90;
@@ -43,9 +42,9 @@ export async function step(db: Db, characterId: string, dir: Dir, testing = fals
     const map = getMap(c.mapId);
     const run = parseRun(c.flags.dun);
     if (run) return { x: c.x, y: c.y, facing: c.facing as typeof dir, moved: false, area: areaName(map, c.x, c.y), lines: [`You are still inside ${DUNGEONS[run.id].name}. Go on to the next stage or leave the dungeon first.`], dungeon: run.id };
-    const [dx, dy] = DIRS[dir];
+    const [dx, dy] = DIR_DELTA[dir];
     const nx = c.x + dx, ny = c.y + dy;
-    if (isSolid(map, nx, ny)) {
+    if (!canStepGrid(map.width, map.height, (x, y) => isSolid(map, x, y), c.x, c.y, dir)) {
       await tx.update(characters).set({ facing: dir }).where(eq(characters.id, c.id));
       return { x: c.x, y: c.y, facing: dir, moved: false, area: areaName(map, c.x, c.y) };
     }
@@ -128,7 +127,7 @@ export async function interact(db: Db, characterId: string, x: number, y: number
   return db.transaction(async (tx) => {
     const c = await lockCharacter(tx, characterId);
     await activeBattleGuard(tx, characterId);
-    if (Math.abs(c.x - x) + Math.abs(c.y - y) !== 1) throw new HttpError(400, 'Too far away');
+    if (Math.max(Math.abs(c.x - x), Math.abs(c.y - y)) !== 1) throw new HttpError(400, 'Too far away');
     const map = getMap(c.mapId);
     const t = tileAt(map, x, y);
     const npc = map.npcs.find((n) => n.char === t);

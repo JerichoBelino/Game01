@@ -1,11 +1,29 @@
 /** Other tamers on the current map, drawn from the server's presence feed. They never collide with you. */
 import Phaser from 'phaser';
+import { dirFromDelta, isDiagonalDir, type Dir } from '@wildbond/shared';
 import type { IsoWorld } from '../art/isoWorld';
 import { playerChibi } from '../art/chibi';
 import { net, type Presence } from '../net';
-import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, strideKey } from './tex';
+import { ActorAnimator } from './animManager';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, standingKey } from './tex';
 
-interface Sprite { p: Presence; img: Phaser.GameObjects.Image; name: Phaser.GameObjects.Text; title: Phaser.GameObjects.Text; fight: Phaser.GameObjects.Text; prefix: string; phase?: number; visualPhase: number; walking: boolean; blend: number; lean: number; clock: number; idle?: number }
+interface Waypoint { x: number; y: number; dir: Dir }
+interface Sprite {
+  p: Presence;
+  gx: number;
+  gy: number;
+  img: Phaser.GameObjects.Image;
+  anim: ActorAnimator;
+  name: Phaser.GameObjects.Text;
+  title: Phaser.GameObjects.Text;
+  fight: Phaser.GameObjects.Text;
+  prefix: string;
+  phase: number;
+  streak: number;
+  stepping: boolean;
+  queue: Waypoint[];
+  idle?: number;
+}
 const style = (color: string, size = 13): Phaser.Types.GameObjects.Text.TextStyle =>
   ({ fontFamily: 'Nunito', fontSize: `${size}px`, fontStyle: '800', color, stroke: '#140b05', strokeThickness: 4 });
 
@@ -50,10 +68,14 @@ export class OtherPlayers {
     const latest = net.others.get(p.id);
     if (this.dead || !latest || latest.mapId !== this.mapId || this.sprites.has(p.id)) return;
     const at = this.iso.center(latest.x, latest.y);
-    const img = this.scene.add.image(at.x, at.y + 2, `${prefix}-${latest.facing}-0`).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(at.y).setAlpha(0);
+    const facing = (latest.facing as Dir) || 'down';
+    const img = this.scene.add.image(at.x, at.y + 2, standingKey(this.scene, prefix, facing))
+      .setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(at.y).setAlpha(0);
     this.scene.tweens.add({ targets: img, alpha: 1, duration: 250 });
+    const anim = new ActorAnimator(this.scene, img, prefix, CHIBI_SCALE, CHIBI_SCALE, true, Math.random() * 6);
+    anim.setFacing(facing);
     const s: Sprite = {
-      p: latest, img, prefix, visualPhase: 0, walking: false, blend: 0, lean: 0, clock: Math.random() * 6,
+      p: latest, gx: latest.x, gy: latest.y, img, anim, prefix, phase: 0, streak: 0, stepping: false, queue: [],
       name: this.scene.add.text(0, 0, '', style('#9fd7ff')).setOrigin(0.5, 1).setDepth(199_000),
       title: this.scene.add.text(0, 0, '', style('#ffd23f', 11)).setOrigin(0.5, 1).setDepth(199_000),
       fight: this.scene.add.text(0, 0, '⚔', { fontSize: '18px' }).setOrigin(0.5, 1).setDepth(199_001),
@@ -70,58 +92,88 @@ export class OtherPlayers {
   }
 
   private update(s: Sprite, p: Presence) {
-    const prev = s.p;
     s.p = p;
+    const facing = (p.facing as Dir) || 'down';
     const prefix = lookPrefix(p);
-    if (prefix !== s.prefix) { // changed class or look
-      void chibiTextures(this.scene, prefix, playerChibi(p.appearance, p.classId)).then(() => { s.prefix = prefix; if (s.img.active) s.img.setTexture(`${prefix}-${s.p.facing}-0`); });
+    if (prefix !== s.prefix) {
+      void chibiTextures(this.scene, prefix, playerChibi(p.appearance, p.classId)).then(() => {
+        s.prefix = prefix;
+        s.anim.setPrefix(prefix);
+      });
     }
     this.labels(s);
-    if (prev.x === p.x && prev.y === p.y) { s.img.setTexture(`${s.prefix}-${p.facing}-0`); return; }
-    const to = this.iso.center(p.x, p.y);
-    const far = Math.abs(prev.x - p.x) + Math.abs(prev.y - p.y) > 1;
-    this.scene.tweens.killTweensOf(s.img);
-    if (far) { s.img.setPosition(to.x, to.y + 2).setDepth(to.y).setTexture(`${s.prefix}-${p.facing}-0`); return; }
+    const tailX = s.queue.length ? s.queue[s.queue.length - 1].x : s.gx;
+    const tailY = s.queue.length ? s.queue[s.queue.length - 1].y : s.gy;
+    if (tailX === p.x && tailY === p.y) {
+      if (!s.stepping) s.anim.setFacing(facing);
+      return;
+    }
+    const dx = p.x - tailX, dy = p.y - tailY;
+    const far = Math.max(Math.abs(dx), Math.abs(dy)) > 2 || s.queue.length >= 5;
+    if (far) {
+      this.scene.tweens.killTweensOf(s.img);
+      s.queue = [];
+      s.stepping = false;
+      s.streak = 0;
+      s.gx = p.x; s.gy = p.y;
+      const to = this.iso.center(p.x, p.y);
+      s.img.setPosition(to.x, to.y + 2).setDepth(to.y);
+      s.anim.setMovement(false, false, facing, 0);
+      return;
+    }
+    const dir = dirFromDelta(dx, dy) ?? facing;
+    s.queue.push({ x: p.x, y: p.y, dir });
+    if (!s.stepping) this.pumpNext(s);
+  }
+
+  /** Smoothly drains a remote player's waypoint queue so rapid network updates interpolate without snapping. */
+  private pumpNext(s: Sprite) {
+    const wp = s.queue.shift();
+    if (!wp || !s.img.active) { s.stepping = false; return; }
     clearTimeout(s.idle);
-    const start = s.phase ?? 0;
-    s.walking = true;
+    s.stepping = true;
+    s.gx = wp.x; s.gy = wp.y;
+    const to = this.iso.center(wp.x, wp.y);
+    const run = s.streak >= 2 || s.queue.length >= 1;
+    s.streak++;
+    const distScale = isDiagonalDir(wp.dir) ? 1.28 : 1;
+    const dur = Math.round((s.queue.length >= 2 ? 120 : run ? 142 : 195) * distScale);
+    const start = s.phase;
     this.scene.tweens.add({
-      targets: s.img, x: to.x, y: to.y + 2, duration: 185,
+      targets: s.img, x: to.x, y: to.y + 2, duration: dur,
       onUpdate: (tw) => {
-        s.visualPhase = start + tw.progress;
-        s.img.setDepth(s.img.y - 1).setTexture(strideKey(this.scene, s.prefix, p.facing, s.visualPhase));
+        const ph = start + tw.progress * distScale;
+        s.img.setDepth(s.img.y - 1);
+        s.anim.setMovement(true, run, wp.dir, ph);
       },
       onComplete: () => {
-        s.phase = start + 1;
-        s.visualPhase = s.phase;
-        s.walking = false;
-        // stand once they stop: the next step usually arrives within a moment
-        s.idle = window.setTimeout(() => { if (s.img.active) { s.img.setTexture(`${s.prefix}-${s.p.facing}-0`); s.phase = 0; s.visualPhase = 0; } }, 240);
+        s.phase = start + distScale;
+        if (s.queue.length) {
+          this.pumpNext(s);
+          return;
+        }
+        s.stepping = false;
+        s.idle = window.setTimeout(() => {
+          if (s.img.active && !s.stepping) {
+            s.phase = 0;
+            s.streak = 0;
+            s.anim.setMovement(false, false, (s.p.facing as Dir) || wp.dir, 0);
+          }
+        }, 200);
       },
     });
   }
 
   private remove(s: Sprite) {
+    clearTimeout(s.idle);
     for (const o of [s.name, s.title, s.fight]) o.destroy();
     this.scene.tweens.add({ targets: s.img, alpha: 0, duration: 200, onComplete: () => s.img.destroy() });
   }
 
-  /** Keeps labels over heads and animates other players' walk squash/sway and idle breathing; call every frame. */
+  /** Keeps labels over heads and updates remote players' ActorAnimators every frame. */
   place(dt = 0.016) {
     for (const s of this.sprites.values()) {
-      s.clock += dt;
-      const target = s.walking ? 1 : 0;
-      s.blend += (target - s.blend) * Math.min(1, dt * (target ? 14 : 8));
-      const m = s.blend;
-      const breathe = Math.sin(s.clock * 2.4) * 0.015 * (1 - m);
-      const phi = s.visualPhase * Math.PI;
-      const squash = 0.04 * (Math.abs(Math.sin(phi)) * 2 - 1) * m;
-      const sx = (1 - breathe * 0.6) * (1 + squash * 0.75);
-      const sy = (1 + breathe) * (1 - squash);
-      const dirSign = s.p.facing === 'right' ? 1 : s.p.facing === 'left' ? -1 : 0;
-      const targetAng = (Math.sin(phi) * 2.1 + dirSign * 1.1) * m;
-      s.lean += (targetAng - s.lean) * Math.min(1, dt * 12);
-      s.img.setScale(CHIBI_SCALE * sx, CHIBI_SCALE * sy).setAngle(s.lean);
+      s.anim.update(dt);
       s.name.setPosition(s.img.x, s.img.y - 90);
       s.title.setPosition(s.img.x, s.img.y - 106);
       s.fight.setPosition(s.img.x, s.img.y - (s.title.text ? 122 : 106));

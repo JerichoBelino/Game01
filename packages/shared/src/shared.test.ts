@@ -8,6 +8,7 @@ import {
   rollSummons, SUMMON, RECIPES, SHOPS, enhanceChance, enhanceCost, sellPrice,
   DUNGEONS, dungeonFighters, scheduledEvents, eventMods, ACHIEVEMENTS, parseRun,
   FORMATION_IDS, formationCells, formationBonus, arrangeFormation, applyFormation,
+  canStepGrid, findPathAStar, mapTileCost,
   type Action, type BattleState, type Fighter,
 } from './index.js';
 
@@ -440,5 +441,59 @@ describe('formations', () => {
     const s = createBattle({ kind: 'wild', character: ch, pets, active: 4, enemies: [wildFighter('mossbun', 5, rng, 'e0')], seed: 1 });
     expect(s.allies).toHaveLength(5);
     expect(s.bench).toHaveLength(0);
+  });
+});
+
+describe('8-directional movement and A* pathfinding', () => {
+  it('routes straight diagonally across open ground instead of staircase zig-zags', () => {
+    const path = findPathAStar({
+      width: 6,
+      height: 6,
+      start: { x: 1, y: 1 },
+      goals: [{ x: 4, y: 4 }],
+      solidAt: () => false,
+    });
+    expect(path).toEqual(['down_right', 'down_right', 'down_right']);
+  });
+  it('forbids cutting diagonally across solid wall corners', () => {
+    // Solid pillar at (2, 1) blocks cutting from (1, 1) -> (2, 2)
+    const solid = (x: number, y: number) => x === 2 && y === 1;
+    expect(canStepGrid(5, 5, solid, 1, 1, 'down_right')).toBe(false);
+    const path = findPathAStar({
+      width: 5,
+      height: 5,
+      start: { x: 1, y: 1 },
+      goals: [{ x: 2, y: 2 }],
+      solidAt: solid,
+    });
+    expect(path).toEqual(['down', 'right']);
+  });
+  it('prefers cobblestone roads over wild encounter grass when costs are close', () => {
+    const tiles = [
+      ',,,,',
+      '.gg,',
+      '...,',
+    ];
+    const path = findPathAStar({
+      width: 4,
+      height: 3,
+      start: { x: 0, y: 0 },
+      goals: [{ x: 3, y: 2 }],
+      solidAt: () => false,
+      tileCost: (x, y) => mapTileCost(tiles, { g: true }, x, y),
+    });
+    // Staying on the ',' road avoids stepping through 'g' tall grass
+    expect(path).not.toBeNull();
+    let cx = 0, cy = 0;
+    const deltas: Record<string, [number, number]> = {
+      up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0],
+      up_left: [-1, -1], up_right: [1, -1], down_left: [-1, 1], down_right: [1, 1],
+    };
+    for (const d of path!) {
+      cx += deltas[d][0];
+      cy += deltas[d][1];
+      expect(tiles[cy][cx]).not.toBe('g');
+    }
+    expect({ x: cx, y: cy }).toEqual({ x: 3, y: 2 });
   });
 });

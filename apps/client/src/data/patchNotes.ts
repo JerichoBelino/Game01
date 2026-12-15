@@ -6,6 +6,15 @@ export interface PatchNote { id: string; date: string; title: string; items: str
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-15-phase2-movement', date: 'December 15, 2026', title: '8-directional movement, smart road pathfinding & combat animations',
+    items: [
+      'True 8-directional movement: walk and run diagonally across towns and meadows using WASD or Arrow combinations (W+D, W+A, S+D, S+A), the new 8-way mobile touch pad, hold-to-steer, or click-to-move, with smooth wall-sliding and server-validated corner collision.',
+      'Smart A* click-to-move pathfinding: clicking across the map now routes smoothly in 8 directions, naturally follows cobblestone roads and bridges, avoids clipping random tall-grass corners needlessly, and updates on the fly if you click a new spot while moving.',
+      'True isometric 8-way facing: your hero and other players now always face the exact direction of screen travel (including back-left and front-left views) with zero moonwalking.',
+      'New Character & Battle Animation Manager: smooth attack dashes, arcane skill casting pulses, hit recoils, victory hops, defeated poses, enhanced-gear ground auras (+3/+6 gear), a golden Level-Up light pillar on the map, and smoother remote-player movement interpolation.',
+    ],
+  },
+  {
     id: '2026-12-14-world-upgrade', date: 'December 14, 2026', title: 'Living world & true 2-leg walk and run',
     items: [
       'New 16-frame 2-leg walking and running animation for all 8 heroes: legs now genuinely cross past each other with knee bend, heel kick, shaded far leg, forward sprint lean, and smooth idle breathing.',
