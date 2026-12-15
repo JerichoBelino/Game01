@@ -124,6 +124,25 @@ The painting that came back has a timber barn with a stone silo tower. If the fa
 replaced, re-measure the paddock (`ART.pad`) and the trough and gate spots (`this.spots`) in
 `scenes/farm.ts`.
 
+### Phase 3 creatures (style line at the end; completes 74/74 painted creatures)
+- **ashhound** (fire): Sleek volcanic ember hound with charcoal-black fur dusted in pale grey ash, glowing orange-gold magma cracks along its shoulders and ribs, fiery amber eyes, blazing tufted ember tail, dark stone claws.
+- **craghorn** (earth): Stout mountain rhino-ram beast made of layered granite plates and mossy boulders, two massive curved crystal-veined stone horns, glowing amber eyes, boulder hooves, golden ore clusters along its back.
+- **scorchwing** (wind): Swift crimson-and-bronze wind-falcon with sweeping layered feathers tipped in glowing orange embers and wind-swept ash plumes, golden talons, sunlit feather crest.
+- **voltlynx** (lightning): Sleek electric lynx with storm-blue and golden-yellow fur, jagged lightning-bolt ear tufts, glowing cyan eyes, crackling blue-white arcs around mane and paws, forked lightning tail.
+- **cloudhart** (wind, `--pale`): Graceful highland sky-stag with slate-blue and pearl-white fur, swirling wind-cloud tufts at neck and ankles, sweeping silver-blue antlers with pale sky ribbons, aqua eyes.
+- **zephyrine** (light, `--pale`): Radiant celestial sky-griffin with golden-and-ivory wings edged in sunset gold, pale gold armor crests, sunlit halo plume behind its head, glowing golden eyes.
+- **voidmoth** (dark): Mystical nocturnal astral moth with wide velvety indigo-and-black wings patterned with glowing violet crescent-moon eyespots and stardust, fluffy obsidian-purple body, feathery lavender antennae.
+- **starfin** (water): Enchanting celestial sea-dragon / koi-fin spirit with sapphire and turquoise scales, translucent veil fins dotted with glowing golden stars, graceful S-curved body, pearl-gold whiskers.
+- **duskmane** (dark): Regal twilight lion beast with midnight-violet and charcoal fur, sweeping smoky starlit mane streaked with crescent runes, violet-gold eyes, dark-silver shoulder plates.
+
+### Phase 3 battle backdrops (`apps/client/src/art/backdrops/`, processed with `tools/backdrop.py`)
+- **highland.webp**: Snow-dusted alpine peaks and windswept highland cliffs with ancient stone watchtowers over a misty pine valley, golden sunbeams breaking through swirling storm clouds (16:9).
+- **volcanic.webp**: Obsidian basalt crags and volcanic peaks overlooking glowing rivers of molten orange lava, rising volcanic steam, fiery twilight sky with drifting sparks (16:9).
+- **sanctum.webp**: Floating ancient marble ruins, glowing violet and cyan crystal spires, drifting nebulae, golden constellations, and ethereal aurora ribbons in a midnight-indigo sky (16:9).
+
+### Phase 3 painted isometric world props (`apps/client/src/art/props/`)
+- **cottage.webp**: Half-timbered storybook harbor cottage at 2:1 isometric angle with stone foundation, cream plaster walls, dark oak beams, terracotta shingled roof, dormer window, stone chimney, glowing paned windows with flower boxes, red-and-cream striped market awning, brass lantern, barrels and crates.
+
 ### Painted town pieces (planned: the "richer world" look)
 Goal: make the world map look like the owner's reference video (frames saved as
 `sprite-examples/style-ref-1..3.jpg`, not committed): a sunny painted isometric harbour town with

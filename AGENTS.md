@@ -228,6 +228,12 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **Phase 3 — 100% painted creatures & arenas, painted cottage, night lighting & biome weather**:
+  generated and cut out the final 9 missing creatures (74/74 painted) and 3 missing battle
+  backdrops (`highland`, `volcanic`, `sanctum` — 6/6 painted); integrated painted isometric
+  storybook cottages (`art/props/cottage.webp`) across towns; added dynamic dusk/night lantern &
+  cottage window glow and biome-specific weather particles (meadow petals, coastal mist, highland
+  snow flurries, volcanic embers, sanctum starlight).
 - **Phase 2 — 8-way movement, weighted A* & AnimationManager**: added shared 8-directional grid
   movement with diagonal corner-cut validation on client and server, weighted road-preferring A*
   pathfinding (`packages/shared/src/pathfinding.ts`), 8-way WASD/Arrow + 8-button mobile touch pad
@@ -267,9 +273,12 @@ The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
   coast and quests, economy, multiplayer, dungeons, events and achievements).
 
 ## 7b. Open work and ideas (not started)
-- **Art still missing** (they use drawn fallbacks; the exact list is at the end of
-  `docs/REFERENCE.md`): 9 creatures (Ashhound, Craghorn, Scorchwing, Voltlynx, Cloudhart, Zephyrine,
-  Voidmoth, Starfin, Duskmane) and the highland, volcanic and sanctum battle backgrounds.
+- **Additional painted world props**: painted trees, streetlamps, and harbor sheds can be added next
+  to match the new painted cottages (all 74 creatures and all 6 battle backdrops are now 100% painted!).
+- **Master Plan Phases 4–7**: Phase 4 (fast multiplayer sync, click-to-inspect players, Party system),
+  Phase 5 (visible roaming wild monsters on map, daily bounty noticeboards, town bank storage),
+  Phase 6 (MMO grid inventory/paper-doll, full music/audio + Settings window), Phase 7 (lazy asset
+  loading to cut the JS bundle size).
 - `README.md` and `docs/CHECKLIST.md` still describe the first phases and could be rewritten.
 - The local database task sometimes stops between sessions; restart it with `npm run db:local`.
 

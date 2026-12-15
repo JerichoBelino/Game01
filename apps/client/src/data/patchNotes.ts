@@ -6,6 +6,15 @@ export interface PatchNote { id: string; date: string; title: string; items: str
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-15-phase3-painted-world', date: 'December 15, 2026', title: '100% painted creatures, new arenas, painted cottages & weather',
+    items: [
+      'Every single creature in Wildbond (all 74 of 74!) now has original painted art — newly painted: Ashhound, Craghorn, Scorchwing, Voltlynx, Cloudhart, Zephyrine, Voidmoth, Starfin, and Duskmane.',
+      'All 6 battle arenas now have full painted backgrounds — newly painted: Storm Spire Highland, Cinder Crags Volcanic, and Astral Sanctum.',
+      'Painted isometric storybook cottages now appear across village and harbor maps, complete with terracotta tiles, dormer windows, flower boxes, striped awnings, and rising chimney smoke.',
+      'Dynamic night lighting and biome weather: streetlamps and cottage lanterns glow warmly after dusk, and each region now has living weather (floating petals in meadows, coastal mist, highland snow flurries, rising volcanic embers, and astral starlight).',
+    ],
+  },
+  {
     id: '2026-12-15-phase2-movement', date: 'December 15, 2026', title: '8-directional movement, smart road pathfinding & combat animations',
     items: [
       'True 8-directional movement: walk and run diagonally across towns and meadows using WASD or Arrow combinations (W+D, W+A, S+D, S+A), the new 8-way mobile touch pad, hold-to-steer, or click-to-move, with smooth wall-sliding and server-validated corner collision.',

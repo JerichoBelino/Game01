@@ -1285,6 +1285,6 @@ Defined in `apps/server/src/db/schema.ts` (Drizzle); migrations in `apps/server/
 
 Which things have a painting (see docs/ART.md for how to make more). Missing ones use the drawn fallback.
 
-- Creatures painted: 65 of 74. **No painting yet:** Ashhound (`ashhound`), Craghorn (`craghorn`), Scorchwing (`scorchwing`), Voltlynx (`voltlynx`), Cloudhart (`cloudhart`), Zephyrine (`zephyrine`), Voidmoth (`voidmoth`), Starfin (`starfin`), Duskmane (`duskmane`).
+- Creatures painted: 74 of 74.
 - Heroes: Kael (front, back, face); Brynn (front, back, face); Lyra (front, back, face); Elio (front, back, face); Rin (front, back, face); Jax (front, back, face); Sora (front, back, face); Mei (front, back, face).
-- Backdrops: meadow painted, coast painted, thicket painted, highland (drawn), volcanic (drawn), sanctum (drawn), farm painted.
+- Backdrops: meadow painted, coast painted, thicket painted, highland painted, volcanic painted, sanctum painted, farm painted.

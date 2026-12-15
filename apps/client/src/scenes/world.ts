@@ -3,6 +3,7 @@ import { sfx } from '../audio/sfx';
 import Phaser from 'phaser';
 import { api, ApiError, type BattleView, type Dir, type MapView } from '../api';
 import { buildIsoWorld, cratesProp, flowerBedProp, houseProp, lampProp, noticeboardProp, palmProp, signProp, treeProp, TW, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type IsoWorld, type Prop } from '../art/isoWorld';
+import cottageUrl from '../art/props/cottage.webp?url';
 import { h, toast } from '../dom';
 import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen } from '../ui/panels';
@@ -121,6 +122,7 @@ export class WorldScene extends Phaser.Scene {
   private waitingNet = false;
   private idleTimer = 0;
   private npcSprites: { anim: ActorAnimator }[] = [];
+  private nightLights: { obj: Phaser.GameObjects.Arc | Phaser.GameObjects.Ellipse; dayA: number; nightA: number }[] = [];
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private overlay!: WorldOverlay;
   private lookKey = '';
@@ -139,6 +141,7 @@ export class WorldScene extends Phaser.Scene {
     this.moving = true;
     this.npcLabels = [];
     this.npcSprites = [];
+    this.nightLights = [];
     this.marks = [];
     this.ensureQuestBubbles();
     const m = this.map();
@@ -223,17 +226,46 @@ export class WorldScene extends Phaser.Scene {
       const text = `→ ${name}${wp.minLevel ? ` (Lv ${wp.minLevel}+)` : ''}`;
       this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 56, text, nameStyle(locked ? '#ff9a7a' : '#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
     }
+    const houseSprites: { img: Phaser.GameObjects.Image; w: number; h: number; flip: boolean; footX: number; footY: number }[] = [];
     for (const hs of this.iso.houses) {
       const foot = this.iso.center(hs.x + hs.w - 0.5, hs.y + hs.h - 0.5); // bottom corner of the footprint
       const v = (hs.x + hs.y) % 2;
-      place(`house-${hs.w}x${hs.h}-v${v}`, houseProp(hs.w, hs.h, v), foot.x, foot.y, foot.y - 2);
+      const img = place(`house-${hs.w}x${hs.h}-v${v}`, houseProp(hs.w, hs.h, v), foot.x, foot.y, foot.y - 2);
+      houseSprites.push({ img, w: hs.w, h: hs.h, flip: v === 1, footX: foot.x, footY: foot.y });
+      // warm dusk/night lantern pool beside the cottage entrance
+      const hGlow = this.add.ellipse(foot.x, foot.y - 12, 84, 34, 0xffc864, 0.04).setBlendMode(Phaser.BlendModes.ADD).setDepth(foot.y - 1);
+      this.nightLights.push({ obj: hGlow, dayA: 0.03, nightA: 0.24 });
+    }
+    // upgrade cottages to the painted isometric storybook cottage art once loaded
+    if (houseSprites.length) {
+      const applyPaintedCottages = () => {
+        if (!this.sys.isActive() || !this.textures.exists('prop-cottage')) return;
+        for (const hs of houseSprites) {
+          if (!hs.img.active) continue;
+          const dw = Math.round(((hs.w + hs.h) * TW) * 0.58);
+          this.add.ellipse(hs.footX + 4, hs.footY + 2, dw * 0.92, dw * 0.42, 0x000000, 0.3).setDepth(hs.footY - 3);
+          hs.img.setTexture('prop-cottage').setOrigin(0.5, 0.97).setDisplaySize(dw, dw).setFlipX(hs.flip).setPosition(hs.footX, hs.footY + 6).setDepth(hs.footY - 2);
+        }
+      };
+      if (this.textures.exists('prop-cottage')) applyPaintedCottages();
+      else {
+        const cim = new Image();
+        cim.onload = () => {
+          if (!this.sys.isActive()) return;
+          if (!this.textures.exists('prop-cottage')) this.textures.addImage('prop-cottage', cim);
+          applyPaintedCottages();
+        };
+        cim.src = cottageUrl;
+      }
     }
     // town & harbor scenery: glowing streetlamps, cargo crates, flower beds, noticeboards
     for (const d of this.iso.decor) {
       if (d.kind === 'lamp') {
         place('decor-lamp', lampProp(), d.x, d.y, d.depthY);
-        const glow = this.add.circle(d.x + 15, d.y - 50, 22, 0xffd27a, 0.14).setBlendMode(Phaser.BlendModes.ADD).setDepth(d.depthY + 1);
-        this.tweens.add({ targets: glow, alpha: { from: 0.09, to: 0.2 }, scale: { from: 0.92, to: 1.08 }, duration: 1800 + Math.random() * 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+        const glow = this.add.circle(d.x + 15, d.y - 50, 26, 0xffd27a, 0.14).setBlendMode(Phaser.BlendModes.ADD).setDepth(d.depthY + 1);
+        const pool = this.add.ellipse(d.x + 12, d.y - 2, 64, 26, 0xffc864, 0.08).setBlendMode(Phaser.BlendModes.ADD).setDepth(d.depthY - 1);
+        this.nightLights.push({ obj: glow, dayA: 0.12, nightA: 0.36 }, { obj: pool, dayA: 0.06, nightA: 0.28 });
+        this.tweens.add({ targets: glow, scale: { from: 0.92, to: 1.1 }, duration: 1800 + Math.random() * 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
       } else if (d.kind === 'crates') place('decor-crates', cratesProp(), d.x, d.y, d.depthY);
       else if (d.kind === 'flowers') place('decor-flowers', flowerBedProp(), d.x, d.y, d.depthY);
       else if (d.kind === 'board') place('decor-board', noticeboardProp(), d.x, d.y, d.depthY);
@@ -254,25 +286,7 @@ export class WorldScene extends Phaser.Scene {
         this.time.delayedCall(i * 950 + Math.random() * 400, rise);
       }
     }
-    // sunlit floating pollen / sea-breeze motes drifting over the world
-    const moteCol = { coast: 0xe6f8ff, volcanic: 0xff9848, highland: 0xd0f4ff, sanctum: 0xd8c4ff, meadow: 0xfff4bc }[m.theme] ?? 0xfff4bc;
-    for (let i = 0; i < 18; i++) {
-      const mx = Math.random() * this.scale.width, my = Math.random() * this.scale.height;
-      const mote = this.add.circle(mx, my, 1.4 + Math.random() * 1.4, moteCol, 0.42).setScrollFactor(0).setBlendMode(Phaser.BlendModes.ADD).setDepth(149000);
-      const drift = () => {
-        if (!mote.active) return;
-        this.tweens.add({
-          targets: mote, x: mote.x + (Math.random() - 0.3) * 70, y: mote.y - 18 - Math.random() * 30,
-          alpha: { from: 0.45, to: 0.08 }, duration: 3200 + Math.random() * 2400, ease: 'Sine.inOut',
-          onComplete: () => {
-            if (!mote.active) return;
-            if (mote.x < -10 || mote.x > this.scale.width + 10 || mote.y < -10) mote.setPosition(Math.random() * this.scale.width, this.scale.height + 6);
-            drift();
-          },
-        });
-      };
-      this.time.delayedCall(Math.random() * 1800, drift);
-    }
+    this.spawnWeather(m.theme);
     this.overlay.onMapReady(this.iso, m);
     await Promise.all(m.npcs.filter((n) => !(n.bossId && BOSS_CORE[n.bossId]) && n.role !== 'dungeon').map(async (n) => {
       const key = await npcChibi(this, n.char);
@@ -453,15 +467,103 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  /** A soft tint that follows the player's local clock: warm at dawn and dusk, deep blue at night. */
+  /** Biome-specific atmospheric weather: petals/pollen (meadow), sea mist (coast), snow flurries (highland), embers (volcanic), starlight (sanctum). */
+  private spawnWeather(theme: string) {
+    const W = () => this.scale.width;
+    const H = () => this.scale.height;
+    const count = theme === 'highland' || theme === 'volcanic' ? 28 : 22;
+    for (let i = 0; i < count; i++) {
+      const mx = Math.random() * W(), my = Math.random() * H();
+      if (theme === 'highland') {
+        const flake = this.add.circle(mx, my, 1.4 + Math.random() * 1.8, 0xeef9ff, 0.55).setScrollFactor(0).setDepth(149000);
+        const fall = () => {
+          if (!flake.active) return;
+          this.tweens.add({
+            targets: flake, x: flake.x + 55 + Math.random() * 45, y: flake.y + 85 + Math.random() * 55,
+            alpha: { from: 0.65, to: 0.15 }, duration: 2400 + Math.random() * 1600, ease: 'Sine.inOut',
+            onComplete: () => {
+              if (!flake.active) return;
+              if (flake.x > W() + 12 || flake.y > H() + 12) flake.setPosition(Math.random() * W() * 0.9 - 30, -8);
+              fall();
+            },
+          });
+        };
+        this.time.delayedCall(Math.random() * 1400, fall);
+      } else if (theme === 'volcanic') {
+        const ember = this.add.circle(mx, my, 1.5 + Math.random() * 1.6, i % 2 ? 0xff9a3c : 0xffdf6b, 0.75)
+          .setScrollFactor(0).setBlendMode(Phaser.BlendModes.ADD).setDepth(149000);
+        const rise = () => {
+          if (!ember.active) return;
+          this.tweens.add({
+            targets: ember, x: ember.x + (Math.random() - 0.35) * 65, y: ember.y - 65 - Math.random() * 55,
+            alpha: { from: 0.85, to: 0.08 }, duration: 2000 + Math.random() * 1400, ease: 'Quad.out',
+            onComplete: () => {
+              if (!ember.active) return;
+              if (ember.y < -10 || ember.x < -10 || ember.x > W() + 10) ember.setPosition(Math.random() * W(), H() + 8);
+              rise();
+            },
+          });
+        };
+        this.time.delayedCall(Math.random() * 1200, rise);
+      } else if (theme === 'meadow' && i < 8) {
+        // gentle fluttering meadow petals
+        const col = [0xffd8ec, 0xfff0b0, 0xffe4c4, 0xd8f0b8][i % 4];
+        const petal = this.add.ellipse(mx, my, 4.5, 2.5, col, 0.65).setScrollFactor(0).setDepth(149000);
+        const glide = () => {
+          if (!petal.active) return;
+          this.tweens.add({
+            targets: petal, x: petal.x + 50 + Math.random() * 50, y: petal.y + 35 + Math.random() * 35,
+            angle: petal.angle + (Math.random() > 0.5 ? 140 : -140),
+            duration: 3000 + Math.random() * 1800, ease: 'Sine.inOut',
+            onComplete: () => {
+              if (!petal.active) return;
+              if (petal.x > W() + 14 || petal.y > H() + 14) petal.setPosition(Math.random() * W() * 0.8, -8);
+              glide();
+            },
+          });
+        };
+        this.time.delayedCall(Math.random() * 1600, glide);
+      } else {
+        const moteCol = { coast: 0xe6f8ff, sanctum: i % 2 ? 0xd8c4ff : 0x8ce8ff, meadow: 0xfff4bc }[theme] ?? 0xfff4bc;
+        const mote = this.add.circle(mx, my, 1.4 + Math.random() * 1.4, moteCol, 0.45)
+          .setScrollFactor(0).setBlendMode(Phaser.BlendModes.ADD).setDepth(149000);
+        const drift = () => {
+          if (!mote.active) return;
+          const dx = theme === 'coast' ? 45 + Math.random() * 45 : (Math.random() - 0.35) * 65;
+          const dy = theme === 'sanctum' ? -28 - Math.random() * 35 : -14 - Math.random() * 24;
+          this.tweens.add({
+            targets: mote, x: mote.x + dx, y: mote.y + dy,
+            alpha: { from: 0.5, to: 0.08 }, duration: 3000 + Math.random() * 2200, ease: 'Sine.inOut',
+            onComplete: () => {
+              if (!mote.active) return;
+              if (mote.x < -12 || mote.x > W() + 12 || mote.y < -12) mote.setPosition(Math.random() * W(), H() + 6);
+              drift();
+            },
+          });
+        };
+        this.time.delayedCall(Math.random() * 1800, drift);
+      }
+    }
+  }
+
+  /** Soft day/night tint + dynamic lantern & cottage window glow that brightens automatically after dusk. */
   private dayNight() {
     const shade = this.add.rectangle(0, 0, 10, 10, 0x000000, 0).setOrigin(0).setScrollFactor(0).setDepth(150000);
+    const forced = (() => { const h = Number(new URLSearchParams(location.search).get('hour')); return Number.isFinite(h) && h >= 0 && h < 24 && location.search.includes('hour=') ? h : null; })();
     const apply = () => {
       if (!shade.active) return;
       shade.setSize(this.scale.width, this.scale.height);
-      const hr = new Date().getHours() + new Date().getMinutes() / 60;
-      const [color, alpha] = hr < 5 || hr >= 20.5 ? [0x1a2a5a, 0.12] : hr < 7 ? [0xff9a5a, 0.1] : hr >= 18 ? [0xff7a3a, hr >= 19.5 ? 0.14 : 0.08] : [0x000000, 0];
+      const hr = forced ?? (new Date().getHours() + new Date().getMinutes() / 60);
+      const [color, alpha, nightFactor] = hr < 5 || hr >= 20.5
+        ? [0x1a2a5a, 0.14, 1]
+        : hr < 7 ? [0xff9a5a, 0.1, 0.45]
+          : hr >= 18 ? [0xff7a3a, hr >= 19.5 ? 0.14 : 0.08, hr >= 19.5 ? 0.85 : 0.5]
+            : [0x000000, 0, 0];
       shade.setFillStyle(color, alpha);
+      for (const l of this.nightLights) {
+        if (!l.obj.active) continue;
+        l.obj.setAlpha(l.dayA + (l.nightA - l.dayA) * nightFactor);
+      }
     };
     apply();
     this.scale.on('resize', apply);
