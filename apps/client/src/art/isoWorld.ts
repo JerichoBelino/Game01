@@ -9,7 +9,7 @@ const CLIFF = 44;
 type G = CanvasRenderingContext2D;
 interface MapLike { width: number; height: number; tiles: string[]; theme?: string }
 
-export type BuildingKind = 'cottage' | 'tavern' | 'forge' | 'observatory' | 'watchtower' | 'pavilion';
+export type BuildingKind = 'cottage' | 'tavern' | 'forge' | 'observatory' | 'watchtower' | 'pavilion' | 'bank' | 'dojo';
 export interface DecorSpot { kind: 'lamp' | 'crates' | 'flowers' | 'board'; x: number; y: number; depthY: number }
 
 export interface IsoWorld {
@@ -34,7 +34,7 @@ const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
 
 const GROUND_OF: Record<string, string> = {
   T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', K: '.', D: '.', O: '.', R: '.',
-  '1': '.', '2': '.', '3': '.', '4': '.', '5': '.', $: '.', '*': ',', '^': '.',
+  '1': '.', '2': '.', '3': '.', '4': '.', '5': '.', '6': '.', '7': '.', $: '.', '*': ',', '^': '.',
   W: 'G', A: 'G', C: '.', F: '.', P: 'd', Y: 'p',
   V: '.', M: '.', X: 'v', I: '.', L: '.', Z: 'c', J: '.', U: 'u', e: 'a',
   j: 'd', o: 'd', m: ',', u: ',', k: ',', i: ',', v: ',',
@@ -262,9 +262,9 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
   g.fillStyle = lg; g.fillRect(0, 0, width, height);
   g.restore();
 
-  // buildings: each contiguous block of 'B' or '1'..'5' becomes a distinct fantasy building
+  // buildings: each contiguous block of 'B' or '1'..'7' becomes a distinct fantasy building
   const BLD_MAP: Record<string, BuildingKind> = {
-    B: 'cottage', '1': 'tavern', '2': 'forge', '3': 'observatory', '4': 'watchtower', '5': 'pavilion',
+    B: 'cottage', '1': 'tavern', '2': 'forge', '3': 'observatory', '4': 'watchtower', '5': 'pavilion', '6': 'bank', '7': 'dojo',
   };
   const houses: IsoWorld['houses'] = [];
   const chimneys: IsoWorld['chimneys'] = [];
@@ -1183,5 +1183,74 @@ export function campfireProp(): Prop {
   g.beginPath(); g.moveTo(ax - 8, ay - 2); g.quadraticCurveTo(ax, ay - 24, ax + 8, ay - 2); g.closePath(); g.fill();
   g.fillStyle = '#ffe270';
   g.beginPath(); g.moveTo(ax - 4, ay - 2); g.quadraticCurveTo(ax, ay - 16, ax + 4, ay - 2); g.closePath(); g.fill();
+  return { canvas: cv, ax, ay };
+}
+
+/** Royal Tamer Bank & Vault ('6'): marble-and-gold treasury with columns and golden vault crest. */
+export function bankProp(): Prop {
+  const w = 152, h = 148, ax = 76, ay = 132;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax + 4, ay + 2, 62, 26, 'rgba(0,0,0,.36)');
+  // stepped marble plinth
+  g.fillStyle = '#d8d2c5';
+  g.beginPath(); g.moveTo(ax, ay - 46); g.lineTo(ax + 56, ay - 18); g.lineTo(ax, ay + 10); g.lineTo(ax - 56, ay - 18); g.closePath(); g.fill();
+  // left & right marble walls
+  g.fillStyle = '#ebe6da';
+  g.beginPath(); g.moveTo(ax - 48, ay - 22); g.lineTo(ax, ay + 2); g.lineTo(ax, ay - 56); g.lineTo(ax - 48, ay - 80); g.closePath(); g.fill();
+  g.fillStyle = '#c4bdb0';
+  g.beginPath(); g.moveTo(ax + 48, ay - 22); g.lineTo(ax, ay + 2); g.lineTo(ax, ay - 56); g.lineTo(ax + 48, ay - 80); g.closePath(); g.fill();
+  // fluted front columns
+  for (const [cx, cy] of [[-32, -24], [-14, -15], [14, -15], [32, -24]]) {
+    g.fillStyle = '#f5f2ea';
+    g.fillRect(ax + cx - 4, ay + cy - 46, 8, 46);
+    g.strokeStyle = '#9e9688'; g.lineWidth = 1.2; g.strokeRect(ax + cx - 4, ay + cy - 46, 8, 46);
+  }
+  // arched golden vault door
+  g.fillStyle = '#3a2c18';
+  g.beginPath(); g.roundRect(ax - 10, ay - 36, 20, 32, [10, 10, 0, 0]); g.fill();
+  g.strokeStyle = '#f2c95c'; g.lineWidth = 2.4; g.stroke();
+  // gilded triangular roof pediment & dome
+  g.fillStyle = '#3a5478';
+  g.beginPath(); g.moveTo(ax, ay - 110); g.lineTo(ax + 54, ay - 80); g.lineTo(ax, ay - 52); g.lineTo(ax - 54, ay - 80); g.closePath(); g.fill();
+  g.strokeStyle = '#f5d26a'; g.lineWidth = 2.5; g.stroke();
+  // golden coin crest at peak
+  g.fillStyle = '#ffd85e';
+  g.beginPath(); g.arc(ax, ay - 84, 11, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#7a5210'; g.lineWidth = 2; g.stroke();
+  return { canvas: cv, ax, ay };
+}
+
+/** Tamer Training Dojo ('7'): crimson-and-gold tiered pavilion with curved eaves & lanterns. */
+export function dojoProp(): Prop {
+  const w = 152, h = 152, ax = 76, ay = 136;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax + 4, ay + 2, 62, 26, 'rgba(0,0,0,.36)');
+  // dark timber base & warm plaster walls
+  g.fillStyle = '#e6d7b8';
+  g.beginPath(); g.moveTo(ax - 46, ay - 22); g.lineTo(ax, ay + 2); g.lineTo(ax, ay - 44); g.lineTo(ax - 46, ay - 68); g.closePath(); g.fill();
+  g.fillStyle = '#cbb892';
+  g.beginPath(); g.moveTo(ax + 46, ay - 22); g.lineTo(ax, ay + 2); g.lineTo(ax, ay - 44); g.lineTo(ax + 46, ay - 68); g.closePath(); g.fill();
+  // red timber pillars
+  g.fillStyle = '#9c261c';
+  for (const [px, py] of [[-42, -64], [-18, -52], [18, -52], [42, -64]]) g.fillRect(ax + px - 3, ay + py, 6, 44);
+  // sliding shoji entrance
+  g.fillStyle = '#fff0c2';
+  g.fillRect(ax - 12, ay - 34, 24, 30);
+  g.strokeStyle = '#6b2016'; g.lineWidth = 2; g.strokeRect(ax - 12, ay - 34, 24, 30);
+  // lower curved crimson roof
+  g.fillStyle = '#b42c22';
+  g.beginPath(); g.moveTo(ax, ay - 96); g.lineTo(ax + 58, ay - 64); g.lineTo(ax, ay - 38); g.lineTo(ax - 58, ay - 64); g.closePath(); g.fill();
+  g.strokeStyle = '#f2c95c'; g.lineWidth = 2; g.stroke();
+  // upper tiered roof
+  g.fillStyle = '#8e1e16';
+  g.beginPath(); g.moveTo(ax, ay - 124); g.lineTo(ax + 36, ay - 96); g.lineTo(ax, ay - 78); g.lineTo(ax - 36, ay - 96); g.closePath(); g.fill();
+  g.strokeStyle = '#ffd86a'; g.lineWidth = 2; g.stroke();
+  // hanging golden lanterns
+  for (const lx of [-24, 24]) {
+    g.fillStyle = '#ffbc38';
+    g.beginPath(); g.arc(ax + lx, ay - 44, 5, 0, Math.PI * 2); g.fill();
+  }
   return { canvas: cv, ax, ay };
 }

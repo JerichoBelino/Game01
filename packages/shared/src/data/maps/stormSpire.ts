@@ -115,8 +115,9 @@ export const STORMSPIRE: MapDef = expandRegion(BASE, {
     ['1', 67, 46], // Skyfarer's Meadhall
     ['4', 73, 14], // Stormbeacon Watchtower
     ['5', 59, 53], // Highland Outfitter Tent
+    ['6', 68, 53], // Cloudcrest Royal Vault
+    ['7', 53, 24], // Skyfarer Training Dojo
     ['2', 28, 46], // Frostforge Workshop
-    ['B', 68, 53], // Alpine Chalet
   ],
   npc: {
     id: 'orin', char: 'i', name: 'Sky-Scholar Orin', role: 'villager', x: 63, y: 49,

@@ -13,6 +13,8 @@
  *      '3' = Wizard Observatory / Alchemist Tower (2x2)
  *      '4' = Stone Watchtower / Harbor Lighthouse (2x2)
  *      '5' = Open-Air Market Pavilion (2x2)
+ *      '6' = Royal Tamer Bank & Vault (2x2)
+ *      '7' = Tamer Training Dojo (2x2)
  *      'B' = Storybook Cottage (2x2)
  *  - Interactive Treasure Chests ('$', 1-time loot per chest)
  *  - Wild Blessing Shrines ('*', full HP/MP heal + lore out in the frontier)
@@ -130,30 +132,31 @@ export function expandRegion(base: MapDef, spec: FrontierSpec): MapDef {
     }
   }
 
-  // 2. Paint lush wild habitats, scenic groves, ruins, and ponds/streams across the Eastern & Southern frontiers
-  // Eastern frontier habitats (x: oW + 2 .. W - 3, y: 2 .. oH - 2)
-  fill(oW + 3, 3, oW + 13, 12, spec.zoneEast);
-  fill(oW + 19, 3, W - 4, 13, spec.zoneEast);
-  fill(oW + 3, 17, oW + 13, 28, spec.zoneEast);
-  fill(oW + 20, 18, W - 4, 30, spec.zoneEast);
+  // 2. Paint well-spaced wild glades, scenic ponds, and clean open meadows across the Eastern & Southern frontiers
+  // Keep wild grass compact (~50% less grass) so roads, plazas, and towns feel open and inviting
+  // Eastern frontier glades (x: oW + 2 .. W - 3, y: 2 .. oH - 2)
+  fill(oW + 5, 4, oW + 11, 9, spec.zoneEast);
+  fill(oW + 22, 4, W - 6, 10, spec.zoneEast);
+  fill(oW + 5, 19, oW + 11, 25, spec.zoneEast);
+  fill(oW + 23, 22, W - 6, 28, spec.zoneEast);
 
   // Scenic pond / magma basin in the deep east (never blocking roads)
   fill(W - 12, 20, W - 7, 24, spec.liquid);
 
-  // Southern frontier habitats (x: 3 .. oW - 3, y: oH + 2 .. H - 3)
-  fill(4, oH + 3, 17, oH + 11, spec.zoneSouth);
-  fill(24, oH + 3, oW - 4, oH + 10, spec.zoneSouth);
-  fill(5, southSpineY + 3, 20, H - 4, spec.zoneSouth);
-  fill(28, southSpineY + 3, oW - 3, H - 4, spec.zoneSouth);
+  // Southern frontier glades (x: 3 .. oW - 3, y: oH + 2 .. H - 3)
+  fill(6, oH + 4, 14, oH + 9, spec.zoneSouth);
+  fill(27, oH + 4, oW - 7, oH + 8, spec.zoneSouth);
+  fill(7, southSpineY + 4, 15, H - 6, spec.zoneSouth);
+  fill(32, southSpineY + 5, oW - 5, H - 6, spec.zoneSouth);
 
   // Scenic lake / cove in the deep south
   fill(10, southSpineY + 5, 15, southSpineY + 8, spec.liquid);
 
-  // South-eastern grand frontier plaza & wilds (x: oW + 2 .. W - 3, y: oH + 2 .. H - 3)
-  fill(oW + 3, oH + 3, oW + 13, southSpineY - 2, spec.zoneEast);
-  fill(eastSpineX + 4, oH + 3, W - 4, southSpineY - 2, spec.zoneSouth);
-  fill(oW + 4, southSpineY + 3, eastSpineX - 3, H - 4, spec.zoneSouth);
-  fill(eastSpineX + 4, southSpineY + 3, W - 4, H - 4, spec.zoneEast);
+  // South-eastern frontier glades (clean pockets leaving room for the Tavern, Bank, Dojo & Market plaza)
+  fill(oW + 5, oH + 4, oW + 11, oH + 8, spec.zoneEast);
+  fill(eastSpineX + 6, oH + 4, W - 6, oH + 8, spec.zoneSouth);
+  fill(oW + 6, southSpineY + 5, eastSpineX - 5, H - 6, spec.zoneSouth);
+  fill(eastSpineX + 7, southSpineY + 6, W - 6, H - 6, spec.zoneEast);
 
   // Scattered trees / palms / ruins framing the new frontier roads
   const treeSpots: [number, number][] = [
@@ -236,7 +239,7 @@ export function expandRegion(base: MapDef, spec: FrontierSpec): MapDef {
   }
 
   const tiles = g.map((row) => row.join(''));
-  const extraSolid = `12345$*^${spec.npc.char}`;
+  const extraSolid = `1234567$*^${spec.npc.char}`;
   const solid = [...new Set([...base.solid, ...extraSolid])].join('');
 
   return {

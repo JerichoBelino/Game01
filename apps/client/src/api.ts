@@ -126,7 +126,7 @@ export interface Outcome {
 }
 export interface StepResult { x: number; y: number; facing: Dir; moved: boolean; area: string; lines?: string[]; refresh?: boolean; battle?: BattleView; warp?: string; quests?: QuestUpdate[]; dungeon?: string }
 export interface InteractResult {
-  npc?: string; lines: string[]; open?: 'evolution' | 'travel' | 'shop' | 'forge' | 'dungeon'; shopId?: string; dungeonId?: string; refresh?: boolean; battle?: BattleView;
+  npc?: string; lines: string[]; open?: 'evolution' | 'travel' | 'shop' | 'forge' | 'dungeon' | 'bank' | 'formation'; shopId?: string; dungeonId?: string; refresh?: boolean; battle?: BattleView;
   offer?: QuestOffer; quests?: QuestUpdate[]; waystones?: { map: string; name: string; here: boolean }[];
 }
 

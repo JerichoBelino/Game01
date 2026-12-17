@@ -24,6 +24,8 @@ function tileColor(m: MapView, ch: string): string {
     case '3': return '#7c6ae6';
     case '4': return '#9ca4b0';
     case '5': return '#e0b84c';
+    case '6': return '#f0d378';
+    case '7': return '#d9483b';
     case 'H': return '#4fd0e0';
     case '*': return '#8ef7ff';
     case '$': return '#ffe45e';

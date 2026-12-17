@@ -12,6 +12,7 @@ export const PATCH_NOTES: PatchNote[] = [
       'Six distinct fantasy building types now dot towns and frontier plazas: Storybook Cottages, Grand Tamer Taverns & Guildhalls, Blacksmith Forge Halls, Wizard Observatories, Stone Watchtowers & Harbor Lighthouses, and Open-Air Market Pavilions.',
       'New interactive world features: discover 20 hidden golden Treasure Chests across the 5 regions (each paying gold, gems, seals, and Forge Stones), heal your whole team out in the wild at 10 glowing Blessing Shrines and frontier Campfires, and spar in new regional Duel Rings.',
       '5 new frontier NPCs (Scout Pip, Captain Maren, Pyromancer Kaelen, Sky-Scholar Orin, and Star-Weaver Lyris) offering 10 brand-new frontier quests and 5 unlockable titles, plus 2× more roaming wild creatures and chunked 2048px map textures for smooth mobile performance.',
+      'Cleaner Meadows & 7 Beneficial Buildings: trimmed back excessive tall grass across all 5 regions and made every building give real player rewards — Grand Taverns (full heal + daily Feast gold/XP/potions), Forge Halls (daily Forge Stones + instant Forge access), Wizard Observatories (MP heal + daily Hero XP/Gems), Watchtowers (Waystone attunement + daily Seals/Gold), Market Pavilions (daily Sample Crate + instant Shop), Royal Banks (daily Gold dividend + instant Storage Vault), and Training Dojos (daily Team Creature XP + Formation).',
     ],
   },
   {

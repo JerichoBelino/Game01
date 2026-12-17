@@ -228,6 +228,13 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **Cleaner Meadows & 7 Beneficial Functional Buildings**: reduced tall grass density by ~45% across
+  all 5 expanded regions, opened internal border walls, labeled the World Map (`M`), and added two
+  new isometric building types (`6` = Royal Tamer Bank & Vault, `7` = Tamer Training Dojo) alongside
+  making all 7 buildings give real server-validated daily rewards and direct panel access (Tavern
+  heal & Feast, Forge Hall supplies & Forge, Observatory XP/Gems, Watchtower Waystone & Seals,
+  Market Pavilion crate & Shop, Royal Bank dividend & Storage Vault, Training Dojo Team XP &
+  Formation) with overhead building labels.
 - **3× World & Region Expansion (New Frontiers, 6 Building Types, Chests, Shrines & 10 Quests)**:
   created `packages/shared/src/data/maps/expand.ts` to expand all 5 regions 3× larger (`84×66` /
   `84×64`, ~5,500+ tiles each) while keeping original town coordinates intact; added 15 new named

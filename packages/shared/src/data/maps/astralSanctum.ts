@@ -113,9 +113,10 @@ export const ASTRAL_SANCTUM: MapDef = expandRegion(BASE, {
     ['3', 59, 46], // Celestial Observatory
     ['4', 67, 46], // Nebula Beacon Spire
     ['5', 59, 53], // Starlit Pavilion
+    ['6', 68, 53], // Astral Treasury Vault
+    ['7', 53, 24], // Starlight Training Dojo
     ['1', 73, 14], // Astral Pilgrim Hall
     ['2', 28, 46], // Starforge Cloister
-    ['B', 68, 53], // Sanctum Lodge
   ],
   npc: {
     id: 'lyris', char: 'v', name: 'Star-Weaver Lyris', role: 'villager', x: 63, y: 49,

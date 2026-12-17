@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
-import { areaName, BOSSES, BOSS_CORE, canStepGrid, DIR_DELTA, DUNGEONS, findChar, getMap, isSolid, MAPS, parseRun, randomSeed, Rng, tileAt, getSpecies, type Dir, type MapDef } from '@wildbond/shared';
+import { applyXp, areaName, BOSSES, BOSS_CORE, canStepGrid, creatureStats, DIR_DELTA, DUNGEONS, findChar, getMap, isSolid, MAPS, maxLevelFor, parseRun, randomSeed, Rng, tileAt, getSpecies, type Dir, type MapDef } from '@wildbond/shared';
 import type { Db, Tx } from '../../db/client.js';
-import { characterStats as statsT, characters } from '../../db/schema.js';
+import { characterStats as statsT, characters, creatureInstances } from '../../db/schema.js';
 import { HttpError } from '../../middleware/errors.js';
 import { addItem, changeCurrency, inventoryCounts } from '../economy/service.js';
 import { healAllCreatures, teamOf } from '../creatures/service.js';
@@ -143,7 +143,7 @@ function landingNear(m: MapDef, x: number, y: number) {
 export interface InteractResult {
   npc?: string;
   lines: string[];
-  open?: 'evolution' | 'travel' | 'shop' | 'forge' | 'dungeon';
+  open?: 'evolution' | 'travel' | 'shop' | 'forge' | 'dungeon' | 'bank' | 'formation';
   shopId?: string;
   dungeonId?: string;
   refresh?: boolean;
@@ -151,6 +151,26 @@ export interface InteractResult {
   offer?: QuestOffer;
   quests?: QuestUpdate[];
   waystones?: { map: string; name: string; here: boolean }[];
+}
+
+const todayKey = () => new Date().toISOString().slice(0, 10);
+
+async function grantTeamXp(tx: Tx, ownerId: string, xp: number) {
+  const team = await teamOf(tx, ownerId, true);
+  let leveled = 0;
+  for (const p of team) {
+    const r = applyXp(p.level, p.xp, xp, maxLevelFor(p.speciesId));
+    if (r.gained) leveled += r.gained;
+    const maxHp = creatureStats(p.speciesId, r.level, p.ivs, p.awakening).hp;
+    await tx.update(creatureInstances).set({ level: r.level, xp: r.xp, hp: maxHp, updatedAt: sql`now()` }).where(eq(creatureInstances.id, p.id));
+  }
+  return { count: team.length, leveled };
+}
+
+async function grantHeroXp(tx: Tx, c: CharacterRow, xp: number) {
+  const r = applyXp(c.level, c.xp, xp, 60);
+  await tx.update(characters).set({ level: r.level, xp: r.xp }).where(eq(characters.id, c.id));
+  return r;
 }
 
 export async function interact(db: Db, characterId: string, x: number, y: number): Promise<InteractResult> {
@@ -166,11 +186,161 @@ export async function interact(db: Db, characterId: string, x: number, y: number
     if (t === 'm') return { lines: ['Heat shimmers above the magma fissure. Better not step too close.'] };
     if (t === 'R') return { lines: ['Ancient carved stone, worn smooth by centuries of wind.'] };
     if (t === 'B') return { lines: [map.theme === 'coast' ? 'A fisher\'s cottage. Nets hang drying by the door.' : map.theme === 'volcanic' ? 'A stout basalt outpost lodge.' : map.theme === 'sanctum' ? 'A quiet starlit sanctum hall.' : 'A cosy cottage. Smells like fresh bread.'] };
-    if (t === '1') return { lines: ['A lively Tamer\'s Tavern and Guildhall. Warm lantern light and laughter drift from inside.'] };
-    if (t === '2') return { lines: ['A roaring Blacksmith Forge Hall. The rhythmic clang of hammer on anvil echoes down the road.'] };
-    if (t === '3') return { lines: ['An ornate Alchemist Tower & Observatory. Brass astrolabes gleam behind stained-glass windows.'] };
-    if (t === '4') return { lines: [map.theme === 'coast' ? 'The Grand Harbor Lighthouse! Its golden beacon guides ships safely past Wreckers\' Reef.' : 'A tall stone watchtower overlooking the frontier roads and wild habitats.'] };
-    if (t === '5') return { lines: ['A bustling open-air Market Pavilion hung with colourful banners and lanterns.'] };
+    if (t === '1') {
+      await healAllCreatures(tx, c.id);
+      await healCharacter(tx, c);
+      const fk = `bld_tavern_${todayKey()}`;
+      if (!c.flags[fk]) {
+        const goldAmt = 200 + c.level * 25;
+        const teamXp = 150 + c.level * 25;
+        const ref = { kind: 'building_daily', refType: 'tavern', refId: fk };
+        await tx.update(characters).set({ flags: { ...c.flags, [fk]: true } }).where(eq(characters.id, c.id));
+        await changeCurrency(tx, c.id, 'gold', goldAmt, ref);
+        await addItem(tx, c.id, 'potion', 2, ref);
+        const tr = await grantTeamXp(tx, c.id, teamXp);
+        return {
+          npc: 'Grand Tavern & Guildhall',
+          lines: [
+            'Welcome to the Grand Tavern! Your hero and creature team are fully restored.',
+            `Daily Tavern Feast claimed: +${goldAmt} Gold, 2 Healing Draughts, and +${teamXp} XP for your team${tr.leveled ? ` (${tr.leveled} level up!)` : ''}!`,
+          ],
+          refresh: true,
+        };
+      }
+      return {
+        npc: 'Grand Tavern & Guildhall',
+        lines: ['You rest by the warm hearth. Your hero and creature team are fully restored! (Come back tomorrow for another free Tavern Feast.)'],
+        refresh: true,
+      };
+    }
+    if (t === '2') {
+      const fk = `bld_forge_${todayKey()}`;
+      if (!c.flags[fk]) {
+        const stones = c.level >= 20 ? 2 : 1;
+        const ref = { kind: 'building_daily', refType: 'forge_hall', refId: fk };
+        await tx.update(characters).set({ flags: { ...c.flags, [fk]: true } }).where(eq(characters.id, c.id));
+        await addItem(tx, c.id, 'forge_stone', stones, ref);
+        await addItem(tx, c.id, 'stone_chip', 2, ref);
+        return {
+          npc: 'Blacksmith Forge Hall',
+          lines: [`The master smith hands you daily supplies: ${stones} Forge Stone${stones > 1 ? 's' : ''} and 2 Stone Chips! Opening the Forge.`],
+          open: 'forge', shopId: 'hale', refresh: true,
+        };
+      }
+      return {
+        npc: 'Blacksmith Forge Hall',
+        lines: ['The anvil rings hot and ready. Craft new gear or enhance your equipment here!'],
+        open: 'forge', shopId: 'hale',
+      };
+    }
+    if (t === '3') {
+      await healAllCreatures(tx, c.id);
+      await healCharacter(tx, c);
+      const fk = `bld_observatory_${todayKey()}`;
+      if (!c.flags[fk]) {
+        const xpAmt = 200 + c.level * 40;
+        const gemsAmt = 8;
+        const ref = { kind: 'building_daily', refType: 'observatory', refId: fk };
+        await tx.update(characters).set({ flags: { ...c.flags, [fk]: true } }).where(eq(characters.id, c.id));
+        const hr = await grantHeroXp(tx, c, xpAmt);
+        await changeCurrency(tx, c.id, 'gems', gemsAmt, ref);
+        await addItem(tx, c.id, 'ether', 1, ref);
+        return {
+          npc: 'Wizard Observatory',
+          lines: [
+            'Starlight fills the observatory dome, restoring your team\'s HP and MP.',
+            `Daily Arcane Insight claimed: +${xpAmt} Hero XP${hr.gained ? ` (Level ${hr.level}!)` : ''}, +${gemsAmt} Gems, and 1 Mana Tonic!`,
+          ],
+          refresh: true,
+        };
+      }
+      return {
+        npc: 'Wizard Observatory',
+        lines: ['The brass astrolabes hum softly, restoring your HP and MP. Return tomorrow for another Arcane Insight blessing!'],
+        refresh: true,
+      };
+    }
+    if (t === '4') {
+      const ws = waystoneFlag(map.id);
+      const newlyAttuned = !!map.waystone && !c.flags[ws];
+      const fk = `bld_watchtower_${todayKey()}`;
+      const claimedNow = !c.flags[fk];
+      const nextFlags = { ...c.flags, ...(newlyAttuned ? { [ws]: true } : {}), ...(claimedNow ? { [fk]: true } : {}) };
+      if (newlyAttuned || claimedNow) await tx.update(characters).set({ flags: nextFlags }).where(eq(characters.id, c.id));
+      const lines: string[] = [];
+      if (newlyAttuned) lines.push(`From the lookout spire, you attune to ${map.name}'s Waystone for fast travel!`);
+      if (claimedNow) {
+        const goldAmt = 150 + c.level * 20;
+        const sealId = c.level >= 15 ? 'great_seal' : 'bond_seal';
+        const sealQty = c.level >= 15 ? 1 : 2;
+        const ref = { kind: 'building_daily', refType: 'watchtower', refId: fk };
+        await changeCurrency(tx, c.id, 'gold', goldAmt, ref);
+        await addItem(tx, c.id, sealId, sealQty, ref);
+        lines.push(`Daily Scout Stipend claimed: +${goldAmt} Gold and ${sealQty} ${sealId === 'great_seal' ? 'Great Seal' : 'Bond Seals'}!`);
+      } else if (!newlyAttuned) {
+        lines.push(map.theme === 'coast'
+          ? 'The Grand Harbor Lighthouse shines over Wreckers\' Reef. Return tomorrow for your next Scout Stipend.'
+          : 'The Watchtower scouts salute you. Return tomorrow for your next Scout Stipend.');
+      }
+      return { npc: map.theme === 'coast' ? 'Grand Harbor Lighthouse' : 'Stone Watchtower', lines, refresh: newlyAttuned || claimedNow };
+    }
+    if (t === '5') {
+      const fk = `bld_market_${todayKey()}`;
+      if (!c.flags[fk]) {
+        const ref = { kind: 'building_daily', refType: 'market_pavilion', refId: fk };
+        await tx.update(characters).set({ flags: { ...c.flags, [fk]: true } }).where(eq(characters.id, c.id));
+        await addItem(tx, c.id, 'potion', 2, ref);
+        await addItem(tx, c.id, 'ether', 1, ref);
+        await addItem(tx, c.id, 'bond_seal', 1, ref);
+        return {
+          npc: 'Market Pavilion',
+          lines: ['Daily Merchant Sample claimed: 2 Healing Draughts, 1 Mana Tonic, and 1 Bond Seal! Browse our frontier stalls below.'],
+          open: 'shop', shopId: 'bram', refresh: true,
+        };
+      }
+      return {
+        npc: 'Market Pavilion',
+        lines: ['Welcome to the Market Pavilion! Stock up on seals and potions or sell spare loot right here.'],
+        open: 'shop', shopId: 'bram',
+      };
+    }
+    if (t === '6') {
+      const fk = `bld_bank_${todayKey()}`;
+      if (!c.flags[fk]) {
+        const dividend = 180 + c.level * 20;
+        const ref = { kind: 'building_daily', refType: 'royal_bank', refId: fk };
+        await tx.update(characters).set({ flags: { ...c.flags, [fk]: true } }).where(eq(characters.id, c.id));
+        await changeCurrency(tx, c.id, 'gold', dividend, ref);
+        return {
+          npc: 'Royal Tamer Bank & Vault',
+          lines: [`Daily Vault Dividend paid: +${dividend} Gold! Opening your personal Storage Vault.`],
+          open: 'bank', refresh: true,
+        };
+      }
+      return {
+        npc: 'Royal Tamer Bank & Vault',
+        lines: ['Opening your personal Storage Vault. Safely store items and gear across all regions!'],
+        open: 'bank',
+      };
+    }
+    if (t === '7') {
+      const fk = `bld_dojo_${todayKey()}`;
+      if (!c.flags[fk]) {
+        const xpAmt = 350 + c.level * 55;
+        await tx.update(characters).set({ flags: { ...c.flags, [fk]: true } }).where(eq(characters.id, c.id));
+        const tr = await grantTeamXp(tx, c.id, xpAmt);
+        return {
+          npc: 'Tamer Training Dojo',
+          lines: [`Daily Sparring Session complete! All ${tr.count} team creatures gained +${xpAmt} XP${tr.leveled ? ` (${tr.leveled} level up!)` : ''} and recovered full HP!`],
+          open: 'formation', refresh: true,
+        };
+      }
+      return {
+        npc: 'Tamer Training Dojo',
+        lines: ['The sparring mats are open. Adjust your battle formation or come back tomorrow for another daily XP training session!'],
+        open: 'formation',
+      };
+    }
     if (t === '^') {
       await healAllCreatures(tx, c.id);
       await healCharacter(tx, c);

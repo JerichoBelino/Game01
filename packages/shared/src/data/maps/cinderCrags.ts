@@ -117,8 +117,9 @@ export const CINDER_CRAGS: MapDef = expandRegion(BASE, {
     ['1', 67, 46], // Cinderhearth Lodge
     ['4', 73, 14], // Basalt Watchtower
     ['5', 59, 53], // Ore Trading Pavilion
+    ['6', 68, 53], // Obsidian Treasury Bank
+    ['7', 53, 24], // Caldera Training Dojo
     ['3', 28, 46], // Pyromancer's Spire
-    ['B', 68, 53], // Outpost Bunkhouse
   ],
   npc: {
     id: 'kaelen', char: 'k', name: 'Pyromancer Kaelen', role: 'villager', x: 63, y: 49,

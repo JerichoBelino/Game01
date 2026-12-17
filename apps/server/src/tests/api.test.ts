@@ -46,7 +46,7 @@ async function charRow(id: string) {
 
 /** Walks back and forth in tall grass until a wild battle starts. */
 async function findBattle(agent: request.Agent, id: string) {
-  const grass = { x: 1, y: 10 }; // west meadow
+  const grass = { x: 2, y: 10 }; // west meadow
   await db.update(characters).set({ x: grass.x, y: grass.y }).where(eq(characters.id, id));
   for (let i = 0; i < 400; i++) {
     const r = await agent.post('/api/world/step').send({ dir: i % 2 ? 'up' : 'down' }).expect(200);
@@ -1231,5 +1231,31 @@ describe('roaming encounters, daily bounties and town bank', () => {
     expect(blessed.lines[0]).toMatch(/restored/i);
     const chAfter = (await a.agent.get('/api/character').expect(200)).body.character;
     expect(chAfter.hp).toBe(chAfter.stats.hp);
+  });
+
+  it('grants real daily rewards and opens panels for all beneficial buildings', async () => {
+    const a = await newPlayer('BuilderFan');
+    // Tavern ('1'): heals + pays daily feast gold/XP once per day
+    const tav = findChar(SUNMEADOW, '1')!;
+    await place(a.character.id, 'sunmeadow', tav.x - 1, tav.y);
+    const g0 = await gold(a.character.id);
+    const rTav = (await a.agent.post('/api/world/interact').send({ x: tav.x, y: tav.y }).expect(200)).body;
+    expect(rTav.lines.join(' ')).toMatch(/Daily Tavern Feast/);
+    expect(await gold(a.character.id)).toBeGreaterThan(g0);
+
+    // Royal Bank ('6'): pays daily dividend + opens Storage Vault
+    const bnk = findChar(SUNMEADOW, '6')!;
+    await place(a.character.id, 'sunmeadow', bnk.x - 1, bnk.y);
+    const g1 = await gold(a.character.id);
+    const rBank = (await a.agent.post('/api/world/interact').send({ x: bnk.x, y: bnk.y }).expect(200)).body;
+    expect(rBank.open).toBe('bank');
+    expect(await gold(a.character.id)).toBeGreaterThan(g1);
+
+    // Training Dojo ('7'): awards daily team creature XP + opens Formation
+    const dojo = findChar(SUNMEADOW, '7')!;
+    await place(a.character.id, 'sunmeadow', dojo.x - 1, dojo.y);
+    const rDojo = (await a.agent.post('/api/world/interact').send({ x: dojo.x, y: dojo.y }).expect(200)).body;
+    expect(rDojo.open).toBe('formation');
+    expect(rDojo.lines.join(' ')).toMatch(/Daily Sparring Session/);
   });
 });

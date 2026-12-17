@@ -116,9 +116,10 @@ export const SALTWIND: MapDef = expandRegion(BASE, {
     ['4', 68, 45], // Grand Harbor Lighthouse
     ['1', 59, 45], // Salty Anchor Tavern
     ['5', 60, 52], // Pearl Market Wharf
+    ['6', 68, 52], // Harbor Royal Vault
+    ['7', 53, 24], // Tidepool Training Dojo
     ['2', 74, 14], // Driftwood Boatyard
     ['3', 28, 45], // Tide-Caller Observatory
-    ['B', 68, 52], // Fisher's Lodge
   ],
   npc: {
     id: 'maren', char: 'u', name: 'Captain Maren', role: 'villager', x: 63, y: 48,

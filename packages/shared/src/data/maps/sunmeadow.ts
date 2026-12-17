@@ -9,42 +9,42 @@ import { expandRegion } from './expand.js';
 
 const RAW = [
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 0
-  'T..f....11.22.....gggggg...TTGGGGGG.R..GGGGGGGGT', // 1
-  'T.......11.22.....gggggg...TGGGGGGG....GGGGGGGGT', // 2
-  'T..33...,,...K....gggggg.S.GGGGGGGG..W.GGGGGGGGT', // 3
-  'T..33.,,,,,,,,,,w=,,,,,,...GGGGGGGG,,,,GGGGGGGGT', // 4
-  'T.....,..N.....,w.gggggg...TTGGGGGG,...,,,,,,,,.', // 5 (47,5) -> cinder_crags
-  'T..H..,..^.....,w...*......TTGGGGGG,...R..GGGGGT', // 6
-  'T.....,..E..Q..,ww...f......TGGGGGG,..A...GGGGGT', // 7
-  'T.Of..,........,.ww........TTGGGGGG.......GGGGGT', // 8
-  'TTTT..,,,,,,,,,,..ww.,,,,,,,,,,,,,,,,,,R..GGGGGT', // 9
-  'Tgggg.,........,.,ww.,.....T........TTTTTTTTTTTT', // 10
-  'Tgggg.,........,.,ww.,.....T..hhhhhh...........T', // 11
-  'Tgggg.S........,..ww.,.....T..hhhhhh.....f.....T', // 12
-  'T.....,........,..ww.,........hhhhhh....www....T', // 13
-  'T..gggg..TD,,,,=,,ww.,........hhhhhh...wwwww...T', // 14 (D=10,14; 11..14 open)
-  'T..gggg..TT....,..ww.,.................wwwww...T', // 15
-  'T..gggg........,..ww.,..hhhhh...........www....T', // 16
-  'T.....f........,..ww.,..hhhhh.....f....$.......T', // 17
-  'T..ggggg.......,.www.,..hhhhh..................T', // 18
-  'T..ggggg....f..,.....,.........hhhhh...........T', // 19
-  'T..............,,,,,,,.........hhhhh....S......T', // 20
+  'T..f....11.22.....gggg....TT.GGGGG.R...GGGGGG..T', // 1
+  'T.......11.22.....gggg....T..GGGGG.....GGGGGG..T', // 2
+  'T..33...,,...K....gggg...S...GGGGG...W.GGGGGG..T', // 3
+  'T..33.,,,,,,,,,,w=,,,,,,.....GGGGG,,,,.GGGGGG..T', // 4
+  'T.....,..N.....,w..ggg....TT.GGGGG,...,,,,,,,,.', // 5 (47,5) -> cinder_crags
+  'T..H..,..^.....,w...*.....TT.GGGGG,...R...GGGG.T', // 6
+  'T.....,..E..Q..,ww...f.....T.GGGGG,..A....GGGG.T', // 7
+  'T.Of..,........,.ww.......TT..GGGG........GGGG.T', // 8
+  'TTTT..,,,,,,,,,,..ww.,,,,,,,,,,,,,,,,,,R...GGG.T', // 9
+  'T.ggg.,........,.,ww.,.....T........TTTTTTTTTTTT', // 10
+  'T.ggg.,........,.,ww.,.....T...hhhh............T', // 11
+  'T.ggg.S........,..ww.,.....T...hhhh......f.....T', // 12
+  'T.....,........,..ww.,.........hhhh.....www....T', // 13
+  'T..ggg...TD,,,,=,,ww.,..66.....hhhh....wwwww...T', // 14 (D=10,14; 66=Royal Bank)
+  'T..ggg...TT....,..ww.,..66.............wwwww...T', // 15
+  'T..ggg.........,..ww.,...hhh............www....T', // 16
+  'T.....f........,..ww.,...hhh......f....$.......T', // 17
+  'T..gggg........,.www.,...hhh.......77..........T', // 18 (77=Tamer Dojo)
+  'T..gggg.....f..,.....,.............77..........T', // 19
+  'T..............,,,,,,,..........hhh.....S......T', // 20
   'T....44............,,,,,,,,,,,,,,,,,,,,,,,,,,,,.', // 21 (47,21) -> saltwind
-  'T....44......f...........f..........hhhh.......T', // 22
+  'T....44......f...........f...........hhh.......T', // 22
   'TTTTTTTTTTTTTT,,,TTTTTTTTTTTTTTTTTTTTT.,.TTTTTTT', // 23
   'T..............,..............f........,.......T', // 24
-  'T.ccccccccccc..,..11..55........T..T...,..T..T.T', // 25
-  'T.ccccccccccc..,..11..55...............,.R.....T', // 26
-  'T.ccccwwwcccc..,............f..........,.......T', // 27
-  'T.ccccwwwcccc..,................T..T...,..T..T.T', // 28
-  'T.ccccccccccc..,...b....n..............,.......T', // 29
+  'T..cccccccc....,..11..55........T..T...,..T..T.T', // 25
+  'T..cccccccc....,..11..55...............,.R.....T', // 26
+  'T..cccwwwcc....,..f.........f..........,.......T', // 27
+  'T..cccwwwcc....,................T..T...,..T..T.T', // 28
+  'T..cccccccc....,...b....n..............,.......T', // 29
   'T..............,.S.....................,.......T', // 30
   'T...,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,..T', // 31
   'T..............................................T', // 32
-  'T..cccccccccc........f......................R..T', // 33
-  'T..cccccwwccc.............33....T..T......T..T.T', // 34
-  'T..cccccwwccc.............33...................T', // 35
-  'T..cccccccccc....f...................f.........T', // 36
+  'T...ccccccc..........f......................R..T', // 33
+  'T...ccccwwc...............33....T..T......T..T.T', // 34
+  'T...ccccwwc...............33...................T', // 35
+  'T...ccccccc......f...................f.........T', // 36
   'T...............................T..T......T..T.T', // 37
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 38
 ];
@@ -123,9 +123,10 @@ export const SUNMEADOW: MapDef = expandRegion(BASE, {
     ['1', 59, 46], // Grand Tamer Tavern in Sunlit Crossroads
     ['5', 67, 46], // Frontier Market Pavilion
     ['2', 59, 53], // Millstone Smithy
+    ['6', 68, 53], // Sunlit Royal Bank & Vault
+    ['7', 53, 24], // Whispering Woods Training Dojo
     ['4', 73, 14], // Whispering Woods Watchtower
     ['3', 28, 46], // Meadow Alchemist Tower
-    ['B', 68, 53], // Frontier Cottage
   ],
   npc: {
     id: 'pip', char: 'm', name: 'Frontier Scout Pip', role: 'villager', x: 63, y: 49,

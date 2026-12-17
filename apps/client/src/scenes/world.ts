@@ -3,11 +3,12 @@ import { sfx } from '../audio/sfx';
 import { music } from '../audio/music';
 import Phaser from 'phaser';
 import { api, ApiError, type BattleView, type Dir, type MapView } from '../api';
-import { buildIsoWorld, campfireProp, chestProp, cratesProp, flowerBedProp, forgeHallProp, houseProp, lampProp, noticeboardProp, observatoryProp, palmProp, pavilionProp, shrineProp, signProp, tavernProp, treeProp, TW, watchtowerProp, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type IsoWorld, type Prop } from '../art/isoWorld';
+import { bankProp, buildIsoWorld, campfireProp, chestProp, cratesProp, dojoProp, flowerBedProp, forgeHallProp, houseProp, lampProp, noticeboardProp, observatoryProp, palmProp, pavilionProp, shrineProp, signProp, tavernProp, treeProp, TW, watchtowerProp, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type IsoWorld, type Prop } from '../art/isoWorld';
 import cottageUrl from '../art/props/cottage.webp?url';
 import { h, toast } from '../dom';
 import { store } from '../store';
-import { drawerOpen, evolutionModal, modalOpen } from '../ui/panels';
+import { drawerOpen, evolutionModal, modalOpen, openDrawer } from '../ui/panels';
+import { bankModal } from '../ui/bank';
 import { GradeFX, installFx, RimFX, WaterFX } from './shaders';
 import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, npcChibi, standingKey } from './tex';
 import { ActorAnimator, playLevelUpFx } from './animManager';
@@ -26,7 +27,7 @@ import { dungeonModal, runModal } from '../ui/live';
 
 const DIRS = DIR_DELTA;
 const CARDINAL_DIRS: readonly Dir[] = ['up', 'down', 'left', 'right'];
-const TALKABLE = 'SwBENQKWAOCFPYD12345$*^bnjosqtxylmukiv';
+const TALKABLE = 'SwBENQKWAOCFPYD1234567$*^bnjosqtxylmukiv';
 
 /** Shared HTML overlays for the world (dialog box, area tag, touch pad). */
 export class WorldOverlay {
@@ -290,14 +291,25 @@ export class WorldScene extends Phaser.Scene {
         houseSprites.push({ img, w: hs.w, h: hs.h, flip: v === 1, footX: foot.x, footY: foot.y });
       } else if (hs.kind === 'tavern') {
         place('bld-tavern', tavernProp(), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 118, 'Tavern · Heal & Feast', nameStyle('#ffd87a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
       } else if (hs.kind === 'forge') {
         place('bld-forge', forgeHallProp(), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 112, 'Forge Hall · Craft', nameStyle('#ffad75', 11)).setOrigin(0.5, 1).setDepth(200000)] });
       } else if (hs.kind === 'observatory') {
         place(`bld-obs-${m.theme}`, observatoryProp(m.theme), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 134, 'Observatory · XP & Gems', nameStyle('#c8b2ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
       } else if (hs.kind === 'watchtower') {
         place(`bld-tower-${m.theme}`, watchtowerProp(m.theme), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 136, m.theme === 'coast' ? 'Lighthouse · Seals' : 'Watchtower · Seals', nameStyle('#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
       } else if (hs.kind === 'pavilion') {
         place(`bld-pav-${m.theme}`, pavilionProp(m.theme), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 102, 'Market · Shop & Crate', nameStyle('#ffe07a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+      } else if (hs.kind === 'bank') {
+        place('bld-bank', bankProp(), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 122, 'Royal Bank · Vault', nameStyle('#ffe88a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+      } else if (hs.kind === 'dojo') {
+        place('bld-dojo', dojoProp(), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 128, 'Training Dojo · Team XP', nameStyle('#ff9a8a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
       }
       // warm dusk/night lantern pool beside the building entrance
       const hGlow = this.add.ellipse(foot.x, foot.y - 12, 92, 38, 0xffc864, 0.05).setBlendMode(Phaser.BlendModes.ADD).setDepth(foot.y - 1);
@@ -1138,6 +1150,8 @@ export class WorldScene extends Phaser.Scene {
           else if (r.open === 'forge' && r.shopId) forgeModal(r.shopId);
           else if (r.open === 'dungeon' && r.dungeonId) void dungeonModal(r.dungeonId, (b) => this.startBattle(b));
           else if (r.open === 'travel' && r.waystones) travelModal(r.waystones, (to) => void this.travel(to));
+          else if (r.open === 'bank') bankModal();
+          else if (r.open === 'formation') openDrawer('formation');
         };
         if (r.offer) questOfferModal(r.offer, then); else then();
       });
