@@ -9,8 +9,8 @@ import { expandRegion } from './expand.js';
 
 const RAW = [
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 0
-  'T....rrrrr.......BB....S......vvvvvv...mm..vvvvT', // 1
-  'T....rrrrr.......BB....,...,..vvvvvv...mm..vvvvT', // 2
+  'T....rrrrr.......22....S......vvvvvv...mm..vvvvT', // 1
+  'T....rrrrr.......22....,...,..vvvvvv...mm..vvvvT', // 2
   'T..S.rrrrr...,,,V,,,,,,...R...vvvvvv..mmm..vvvvT', // 3
   'T.......,....,........,.......vvv.....mm.......T', // 4
   'T.......,....,..H..E..,...........R..=mm=......T', // 5 (bridge over magma)
@@ -18,8 +18,8 @@ const RAW = [
   'T..rrrr.,..O.,...M....,....vvvvv......mm..X.vvvT', // 7 (X=42,7)
   'T..rrrr.,,,,,,,,,,,,,,=,,,,vvvvv......mm=,,,,,,.', // 8 (47,8) -> storm_spire
   'T.......,,....,.......,...............mm.......T', // 9
-  'T....BB..,....,.......,...vvvvvv.....mmm..vvv..T', // 10
-  'T....BB..,....,..R....,...vvvvvv.....mm...vvv..T', // 11
+  'T....11..,....,.......,...vvvvvv.....mmm..vvv..T', // 10
+  'T....11..,....,..R....,...vvvvvv.....mm...vvv..T', // 11
   '.,,,,,,,,,............,...vvvvvv...............T', // 12 (0,12) -> sunmeadow
   'T........,............,...........R....D.......T', // 13 (D=39,13 Ashen Vault)
   'T..rrrrr.,....rrrrr...,....vvvvv....,,,,.......T', // 14

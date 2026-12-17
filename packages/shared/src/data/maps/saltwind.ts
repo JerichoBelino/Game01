@@ -9,8 +9,8 @@ import { expandRegion } from './expand.js';
 
 const RAW = [
   'TTTTTTTTTTTTTTTTTTTTTTTT,TTTTTTTTTTTwwwwwwwwwwww', // 0 (24,0) -> cinder_crags
-  'T....kkkkkk.....BB......,....ddddddwwwwwwwwwwwww', // 1
-  'T....kkkkkk.....BB.....S,...dddddddddwwwwwwwwwww', // 2
+  'T....kkkkkk.....11......,....ddddddwwwwwwwwwwwww', // 1
+  'T....kkkkkk.....11.....S,...dddddddddwwwwwwwwwww', // 2
   'TP...kkkkkk..,,,,,,,,,,,,,,,dddddddddwwwwwwwwwww', // 3
   'T.......f....,......,......H...dddpppdwwwwwwwwww', // 4
   'T..S....,....,......,..........ddppppppwwwwwwwww', // 5
@@ -19,9 +19,9 @@ const RAW = [
   'T.......,....,,,,,,,,=======...dddpppppwwwwwwwww', // 8 (wooden pier out toward sea)
   'T.......,...........,...F..=...dddpppppYwwwwwwww', // 9 (Y at 39,9; open p to left)
   ',,,,,,,,,...........,..........dddpppdwwwwwwwwww', // 10 (0,10) -> sunmeadow
-  'T............BB.....,......R...dddddddwwwwwwwwww', // 11
-  'TP...BB......BB.....,,,,,,,,D..ddddddwwwwwwwwwww', // 12
-  'T....BB.............,..........dddddwwwwwwwwwwww', // 13
+  'T............55.....,......R...dddddddwwwwwwwwww', // 11
+  'TP...44......55.....,,,,,,,,D..ddddddwwwwwwwwwww', // 12
+  'T....44.............,..........dddddwwwwwwwwwwww', // 13
   'Tdddd..........,,,,,,.....P....ddddwwwwwwwwwwwww', // 14
   'Tdkkkkk..kkkkk.,...kkkkk......dddddwwwwwwwwwwwww', // 15
   'Tdkkkkk..kkkkk.,...kkkkk..P...ddddwwwwwwwwwwwwww', // 16

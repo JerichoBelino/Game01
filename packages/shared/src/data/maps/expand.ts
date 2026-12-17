@@ -96,6 +96,18 @@ export function expandRegion(base: MapDef, spec: FrontierSpec): MapDef {
   const eastSpineX = Math.min(W - 14, oW + 16);
   const southSpineY = Math.min(H - 12, oH + 12);
 
+  // Tear down the old solid tree walls along x = oW - 1 and y = oH - 1 on land regions
+  // so players can walk freely into the 3x larger eastern and southern frontiers everywhere
+  if (spec.border !== 'w') {
+    for (let y = 1; y < oH - 1; y++) {
+      if (g[y][oW - 1] === 'T' && y % 7 !== 0) g[y][oW - 1] = spec.ground;
+    }
+    for (let x = 1; x < oW - 1; x++) {
+      if (g[oH - 1][x] === 'T' && x % 7 !== 0) g[oH - 1][x] = spec.ground;
+    }
+    if (g[oH - 1][oW - 1] === 'T') g[oH - 1][oW - 1] = spec.ground;
+  }
+
   // Relocate any east-edge warps from x = oW - 1 out to the new east edge x = W - 1 with a paved highway
   const warps: Record<string, Warp> = {};
   for (const [k, wp] of Object.entries(base.warps)) {

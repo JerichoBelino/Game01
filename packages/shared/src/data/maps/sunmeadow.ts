@@ -9,12 +9,12 @@ import { expandRegion } from './expand.js';
 
 const RAW = [
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 0
-  'T..f....BB.BB.....gggggg...TTGGGGGG.R..GGGGGGGGT', // 1
-  'T.......BB.BB.....gggggg...TGGGGGGG....GGGGGGGGT', // 2
-  'T..BB...,,...K....gggggg.S.GGGGGGGG..W.GGGGGGGGT', // 3
-  'T..BB.,,,,,,,,,,w=,,,,,,...GGGGGGGG,,,,GGGGGGGGT', // 4
+  'T..f....11.22.....gggggg...TTGGGGGG.R..GGGGGGGGT', // 1
+  'T.......11.22.....gggggg...TGGGGGGG....GGGGGGGGT', // 2
+  'T..33...,,...K....gggggg.S.GGGGGGGG..W.GGGGGGGGT', // 3
+  'T..33.,,,,,,,,,,w=,,,,,,...GGGGGGGG,,,,GGGGGGGGT', // 4
   'T.....,..N.....,w.gggggg...TTGGGGGG,...,,,,,,,,.', // 5 (47,5) -> cinder_crags
-  'T..H..,........,w..........TTGGGGGG,...R..GGGGGT', // 6
+  'T..H..,..^.....,w...*......TTGGGGGG,...R..GGGGGT', // 6
   'T.....,..E..Q..,ww...f......TGGGGGG,..A...GGGGGT', // 7
   'T.Of..,........,.ww........TTGGGGGG.......GGGGGT', // 8
   'TTTT..,,,,,,,,,,..ww.,,,,,,,,,,,,,,,,,,R..GGGGGT', // 9
@@ -25,16 +25,16 @@ const RAW = [
   'T..gggg..TD,,,,=,,ww.,........hhhhhh...wwwww...T', // 14 (D=10,14; 11..14 open)
   'T..gggg..TT....,..ww.,.................wwwww...T', // 15
   'T..gggg........,..ww.,..hhhhh...........www....T', // 16
-  'T.....f........,..ww.,..hhhhh.....f............T', // 17
+  'T.....f........,..ww.,..hhhhh.....f....$.......T', // 17
   'T..ggggg.......,.www.,..hhhhh..................T', // 18
   'T..ggggg....f..,.....,.........hhhhh...........T', // 19
   'T..............,,,,,,,.........hhhhh....S......T', // 20
-  'T....BB............,,,,,,,,,,,,,,,,,,,,,,,,,,,,.', // 21 (47,21) -> saltwind
-  'T....BB......f...........f..........hhhh.......T', // 22
+  'T....44............,,,,,,,,,,,,,,,,,,,,,,,,,,,,.', // 21 (47,21) -> saltwind
+  'T....44......f...........f..........hhhh.......T', // 22
   'TTTTTTTTTTTTTT,,,TTTTTTTTTTTTTTTTTTTTT.,.TTTTTTT', // 23
   'T..............,..............f........,.......T', // 24
-  'T.ccccccccccc..,..BB..BB........T..T...,..T..T.T', // 25
-  'T.ccccccccccc..,..BB..BB...............,.R.....T', // 26
+  'T.ccccccccccc..,..11..55........T..T...,..T..T.T', // 25
+  'T.ccccccccccc..,..11..55...............,.R.....T', // 26
   'T.ccccwwwcccc..,............f..........,.......T', // 27
   'T.ccccwwwcccc..,................T..T...,..T..T.T', // 28
   'T.ccccccccccc..,...b....n..............,.......T', // 29
@@ -42,8 +42,8 @@ const RAW = [
   'T...,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,..T', // 31
   'T..............................................T', // 32
   'T..cccccccccc........f......................R..T', // 33
-  'T..cccccwwccc.............BB....T..T......T..T.T', // 34
-  'T..cccccwwccc.............BB...................T', // 35
+  'T..cccccwwccc.............33....T..T......T..T.T', // 34
+  'T..cccccwwccc.............33...................T', // 35
   'T..cccccccccc....f...................f.........T', // 36
   'T...............................T..T......T..T.T', // 37
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 38
