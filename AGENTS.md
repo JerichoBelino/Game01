@@ -228,6 +228,14 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **Modular Articulated Locomotion, Smooth Damped Camera & Zone Hysteresis**: added
+  `apps/client/src/scenes/characterAnimator.ts` (dual-backend `CharacterAnimator` supporting Rive
+  `.riv` skeletal state machines and 8-frame transparent PNG spritesheets across 5 base directions
+  `S/SE/E/NE/N` + horizontal mirroring, velocity-synced playback, bottom-center `(0.5, 1.0)` boot
+  anchor, pulsing oval contact shadow, per-frame Y-sorting, and 2-foot-contact SFX/dust hooks),
+  `apps/client/src/scenes/movement.ts` (2:1 isometric ground-plane speed normalization & `atan2`
+  8-way facing with velocity deadzone), and `apps/client/src/scenes/cameraZone.ts` (frame-rate-
+  independent damped camera follow with subtle look-ahead + zone-border hysteresis & banner crossfade).
 - **Heroic 1,000+ HP & aligned damage scaling**: added `HP_SCALE = 75` in `packages/shared/src/formulas.ts`
   so Level 1 pets (`1,050+`) and Level 1 heroes (`2,850–3,600`) start at 1,000+ HP and scale smoothly
   into the tens of thousands by Level 60, with combat damage, gear HP bonuses, raid/world boss pools,

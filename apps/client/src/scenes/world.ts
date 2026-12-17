@@ -9,10 +9,13 @@ import { h, toast } from '../dom';
 import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen } from '../ui/panels';
 import { GradeFX, installFx, RimFX, WaterFX } from './shaders';
-import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, isFootfall, npcChibi, standingKey } from './tex';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, npcChibi, standingKey } from './tex';
 import { ActorAnimator, playLevelUpFx } from './animManager';
+import { CharacterAnimator } from './characterAnimator';
+import { SmoothIsoCamera, ZoneBorderController } from './cameraZone';
+import { isoStepDurationMs } from './movement';
 import { NPC_CHIBI, playerChibi } from '../art/chibi';
-import { BOSS_CORE, canStepGrid, DIR_DELTA, DIR_IDS, dirFromDelta, findPathAStar, isDiagonalDir, mapTileCost, npcQuestMark } from '@wildbond/shared';
+import { BOSS_CORE, canStepGrid, DIR_DELTA, DIR_IDS, dirFromDelta, findPathAStar, mapTileCost, npcQuestMark } from '@wildbond/shared';
 import { announceQuests, QuestTracker, questOfferModal, travelModal } from '../ui/quests';
 import { forgeModal, shopModal } from '../ui/market';
 import { OtherPlayers } from './others';
@@ -63,7 +66,16 @@ export class WorldOverlay {
     stage.append(pad, a);
   }
   setArea(name: string) {
-    if (this.area.textContent !== name) this.area.textContent = name;
+    if (this.area.textContent === name) return;
+    if (!this.area.textContent) {
+      this.area.textContent = name;
+      return;
+    }
+    this.area.classList.add('fading');
+    window.setTimeout(() => {
+      this.area.textContent = name;
+      this.area.classList.remove('fading');
+    }, 150);
   }
   get talking() { return !!this.dialog; }
   say(lines: string[], done?: () => void) {
@@ -104,8 +116,6 @@ export class WorldScene extends Phaser.Scene {
   private route: Dir[] = [];
   /** the pointer being held on the map, and whether it has turned into steering */
   private hold: { p: Phaser.Input.Pointer; at: number; x: number; y: number; steering: boolean; panning: boolean; walking: boolean } | null = null;
-  /** true while the camera has been dragged away from the player; the next step glides it back */
-  private looking = false;
   private routeAt: { x: number; y: number } | null = null;
   private routeTalk: { x: number; y: number } | null = null;
   private clickMark?: Phaser.GameObjects.Ellipse;
@@ -115,17 +125,15 @@ export class WorldScene extends Phaser.Scene {
   private moving = false;
   /** WebGL shaders available */
   private gpu = false;
-  /** footfalls taken so far: drives the walk cycle so consecutive steps flow into each other */
-  private stridePhase = 0;
-  private visualPhase = 0;
-  private playerAnim?: ActorAnimator;
+  private charAnim?: CharacterAnimator;
+  private isoCam?: SmoothIsoCamera;
+  private zoneCtrl?: ZoneBorderController;
   private gearHalo?: Phaser.GameObjects.Ellipse;
   private knownLevel = 0;
   private stepActive = false;
   private stepRun = false;
   private stepStreak = 0;
   private stepGoal: { x: number; y: number } | null = null;
-  private waitingNet = false;
   private idleTimer = 0;
   private npcSprites: { anim: ActorAnimator }[] = [];
   private nightLights: { obj: Phaser.GameObjects.Arc | Phaser.GameObjects.Ellipse; dayA: number; nightA: number }[] = [];
@@ -328,11 +336,22 @@ export class WorldScene extends Phaser.Scene {
     this.knownLevel = c.level;
     await this.makePlayerLook();
     const p0 = this.iso.center(c.x, c.y);
-    this.gearHalo = this.add.ellipse(p0.x, p0.y + 1, 36, 15, 0xffd24a, 0).setStrokeStyle(1.8, 0xffe48a, 0).setDepth(p0.y);
+    this.gearHalo = this.add.ellipse(p0.x, p0.y + 1, 36, 15, 0xffd24a, 0).setStrokeStyle(1.8, 0xffe48a, 0).setDepth(p0.y - 2);
     this.tweens.add({ targets: this.gearHalo, scaleX: 1.14, scaleY: 1.14, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-    this.player = this.add.image(p0.x, p0.y + 2, this.frameKey(this.facing)).setOrigin(0.5, CHIBI_ORIGIN_Y).setScale(CHIBI_SCALE).setDepth(p0.y + 1);
-    this.playerAnim = new ActorAnimator(this, this.player, this.plPrefix, CHIBI_SCALE, CHIBI_SCALE, true);
-    this.playerAnim.setFacing(this.facing);
+    this.charAnim?.destroy();
+    this.charAnim = new CharacterAnimator(this, p0.x, p0.y + 2, this.frameKey(this.facing), {
+      backend: 'rive', // uses .riv if present in art/heroes/<heroId>.riv, otherwise 8-frame spritesheet backend
+      heroId: c.appearance.hero,
+      scale: CHIBI_SCALE,
+      framesPerCycle: 8,
+      onFootstep: (_foot, running, fx, fy, face) => {
+        sfx.step(running);
+        this.dust(running, fx, fy, face.signX);
+      },
+    });
+    this.charAnim.setAppearance(this.plPrefix, c.appearance.hero);
+    this.charAnim.setFacingDir(this.facing);
+    this.player = this.charAnim.sprite;
     this.syncGearAndLevel();
     if (this.gpu) this.player.setPostPipeline(RimFX);
     this.nameTag = this.add.text(0, 0, '', nameStyle('#ffffff')).setOrigin(0.5, 1).setDepth(200001);
@@ -342,11 +361,13 @@ export class WorldScene extends Phaser.Scene {
     this.others = new OtherPlayers(this, this.iso, m.id);
     this.roamers = new WildRoamers(this, this.iso, m);
     this.roamers.setGrace(2000);
-    this.cameras.main.setBounds(0, -120, this.iso.width, this.iso.height + 120);
-    this.cameras.main.startFollow(this.player, false, 0.16, 0.16, 0, 20);
+    this.isoCam = new SmoothIsoCamera(this.cameras.main);
+    this.isoCam.setBounds(0, -120, this.iso.width, this.iso.height + 120);
+    this.isoCam.snapTo(this.player.x, this.player.y);
+    this.zoneCtrl = new ZoneBorderController((area) => this.overlay.setArea(area), 450, 2);
+    this.zoneCtrl.reset(c.area);
     this.cameras.main.setBackgroundColor({ coast: '#2f7fae', volcanic: '#2a1410', highland: '#5a7a90', sanctum: '#120c28', meadow: '#2a4a5e' }[m.theme] ?? '#2a4a5e');
     this.dayNight();
-    this.overlay.setArea(c.area);
     this.overlay.show(true);
     this.overlay.onMoved();
     this.cameras.main.fadeIn(200, 0, 0, 0);
@@ -365,7 +386,6 @@ export class WorldScene extends Phaser.Scene {
     // tap: walk to the spot. Drag: move the camera to look around. Press and hold still: keep walking toward the pointer.
     this.input.off('pointerdown');
     this.input.off('pointermove');
-    this.looking = false;
     this.input.off('pointerup');
     this.input.off('pointerupoutside');
     this.hold = null;
@@ -378,19 +398,15 @@ export class WorldScene extends Phaser.Scene {
       if (!h.panning) {
         if (Math.hypot(p.x - h.x, p.y - h.y) < 10) return;
         h.panning = true;
-        this.looking = true;
-        this.cameras.main.stopFollow();
       }
-      const cam = this.cameras.main;
-      cam.scrollX -= (p.x - p.prevPosition.x) / cam.zoom;
-      cam.scrollY -= (p.y - p.prevPosition.y) / cam.zoom;
+      this.isoCam?.panBy(p.x - p.prevPosition.x, p.y - p.prevPosition.y);
     });
     const release = (p: Phaser.Input.Pointer) => {
       const h = this.hold;
       this.hold = null;
       if (!h || h.p !== p || h.steering || h.panning) return;
-      // after looking around, a tap on your own hero brings the camera back to them
-      if (this.looking && this.player?.getBounds().contains(p.worldX, p.worldY)) { this.recenter(); return; }
+      // after looking around, a tap on your own hero brings the camera smoothly back to them
+      if (this.isoCam?.isLooking && this.player?.getBounds().contains(p.worldX, p.worldY)) { this.recenter(); return; }
       this.clickTo(p.worldX, p.worldY);
     };
     this.input.on('pointerup', release);
@@ -424,14 +440,14 @@ export class WorldScene extends Phaser.Scene {
     this.px = c.x;
     this.py = c.y;
     const p = this.iso.center(c.x, c.y);
-    this.player.setPosition(p.x, p.y + 2).setDepth(p.y + 1);
+    this.charAnim?.snapTo(p.x, p.y + 2);
+    this.isoCam?.snapTo(p.x, p.y + 2);
+    this.zoneCtrl?.reset(c.area);
     this.syncGearAndLevel();
-    this.overlay.setArea(c.area);
     this.overlay.show(true);
     this.moving = false;
     this.stepActive = false;
     this.stepGoal = null;
-    this.waitingNet = false;
   }
 
   private plPrefix = 'pl';
@@ -610,7 +626,7 @@ export class WorldScene extends Phaser.Scene {
     if (!c || !this.player?.active) return;
     if (this.knownLevel > 0 && c.level > this.knownLevel) {
       playLevelUpFx(this, this.player.x, this.player.y, c.level);
-      this.playerAnim?.playAction('victory', 0.65);
+      this.charAnim?.playAction('victory', 0.65);
       sfx.fanfare();
     }
     this.knownLevel = c.level;
@@ -634,8 +650,7 @@ export class WorldScene extends Phaser.Scene {
     const prefix = `pl${(hsh >>> 0).toString(36)}`;
     await chibiTextures(this, prefix, playerChibi(c.appearance, c.classId));
     this.plPrefix = prefix;
-    this.playerAnim?.setPrefix(prefix);
-    this.player?.setTexture(this.frameKey(this.facing));
+    this.charAnim?.setAppearance(prefix, c.appearance.hero);
   }
 
   private refreshTags() {
@@ -715,6 +730,8 @@ export class WorldScene extends Phaser.Scene {
   update(time: number, deltaMs: number) {
     const dt = Math.min(0.05, deltaMs / 1000);
     this.animatePlayer(dt);
+    if (this.player) this.isoCam?.update(this.player.x, this.player.y, dt);
+    this.zoneCtrl?.tick();
     this.placeTags();
     this.placeGuide();
     this.others?.place(dt);
@@ -795,31 +812,21 @@ export class WorldScene extends Phaser.Scene {
       const face = dirFromDelta(t.x - this.px, t.y - this.py);
       if (face && Math.max(Math.abs(t.x - this.px), Math.abs(t.y - this.py)) === 1) {
         this.facing = face;
-        this.playerAnim?.setFacing(face);
+        this.charAnim?.setFacingDir(face);
         setTimeout(() => this.action(), 60);
       }
     });
   }
 
-  /** Drives the reusable ActorAnimator for the hero and all nearby villagers every frame. */
+  /** Drives the articulated CharacterAnimator for the hero and ActorAnimators for nearby villagers every frame. */
   private animatePlayer(dt: number) {
-    if (!this.player?.active || !this.playerAnim) return;
-    if (this.waitingNet) {
-      this.visualPhase += dt * (this.stepRun ? 2.6 : 1.7);
-    }
-    const moving = this.stepActive || this.waitingNet;
-    this.playerAnim.setMovement(moving, this.stepRun, this.facing, this.visualPhase);
-    this.playerAnim.update(dt);
+    this.charAnim?.update(dt, this.stepRun, this.facing);
     for (const n of this.npcSprites) n.anim.update(dt);
   }
 
-  /** After a drag, the camera stays where it was left (even while walking) until you click your own hero. */
+  /** Smoothly glides the camera back onto the hero after manual drag-panning. */
   private recenter() {
-    if (!this.looking || !this.player) return;
-    this.looking = false;
-    const cam = this.cameras.main;
-    cam.startFollow(this.player, false, 0.08, 0.08, 0, 20); // a slow glide back...
-    this.time.delayedCall(800, () => { if (!this.looking) cam.setLerp(0.16, 0.16); }); // ...then the usual follow
+    this.isoCam?.recenter();
   }
 
   /** Held pointer: after a short hold or a drag, walk one tile at a time toward wherever it points. */
@@ -929,7 +936,7 @@ export class WorldScene extends Phaser.Scene {
       const face = dirFromDelta(t.x - this.px, t.y - this.py);
       if (face && Math.max(Math.abs(t.x - this.px), Math.abs(t.y - this.py)) === 1 && !this.blocked()) {
         this.facing = face;
-        this.playerAnim?.setFacing(face);
+        this.charAnim?.setFacingDir(face);
         this.action();
       }
       this.routeTalk = null;
@@ -980,68 +987,47 @@ export class WorldScene extends Phaser.Scene {
       this.stepActive = false;
       this.stepStreak = 0;
       this.stepGoal = null;
-      this.waitingNet = false;
-      this.playerAnim?.setFacing(dir);
+      this.charAnim?.setFacingDir(dir);
       setTimeout(() => (this.moving = false), 90);
       return;
     }
     // natural walk -> run flow: first 2 steps walk calmly, 3rd+ continuous step accelerates smoothly into a run (or hold Shift / long click)
     const run = this.keys.SHIFT?.isDown || this.route.length >= 3 || this.stepStreak >= 2;
-    const distScale = isDiagonalDir(dir) ? 1.28 : 1;
     this.stepStreak++;
     this.stepActive = true;
     this.stepRun = run;
     this.stepGoal = { x: nx, y: ny };
-    this.waitingNet = false;
-    this.playerAnim?.setMovement(true, run, dir, this.stridePhase);
-    const start = this.stridePhase;
-    let last = start;
-    let netDone = false;
-    const stepReq = api.step(dir).finally(() => { netDone = true; this.waitingNet = false; });
-    const stepDur = Math.round((run ? 142 : 200) * distScale);
+    const stepReq = api.step(dir);
+    const to = this.iso.center(nx, ny);
+    // Normalize step duration to true 2:1 isometric ground-plane distance so all 8 directions travel at identical speed!
+    const stepDur = isoStepDurationMs(this.player.x, this.player.y, to.x, to.y + 2, run);
     const tween = Promise.race([
       new Promise<void>((res) => {
-        const to = this.iso.center(nx, ny);
         this.tweens.add({
-          targets: this.player, x: to.x, y: to.y + 2, duration: stepDur,
-          onUpdate: (tw) => {
-            const ph = start + tw.progress * distScale;
-            this.visualPhase = ph;
-            if (isFootfall(last, ph)) { this.dust(run, dir); sfx.step(run); }
-            last = ph;
-            this.player.setDepth(this.player.y - 1);
-            this.playerAnim?.setMovement(true, run, dir, ph);
-          },
+          targets: this.player, x: to.x, y: to.y + 2, duration: stepDur, ease: 'Linear',
           onComplete: () => {
-            this.stridePhase = start + distScale;
-            this.visualPhase = this.stridePhase;
             this.stepActive = false;
-            if (!netDone) this.waitingNet = true;
             res();
           },
         });
       }),
       new Promise<void>((res) => setTimeout(() => { this.stepActive = false; res(); }, stepDur + 170)),
     ]);
-    // settle into the standing pose only if no further step follows straight away
+    // reset run streak if no further step follows straight away
     void tween.then(() => {
       this.idleTimer = window.setTimeout(() => {
         if (!this.moving && this.player.active) {
-          this.stridePhase = 0;
-          this.visualPhase = 0;
           this.stepStreak = 0;
-          this.playerAnim?.setMovement(false, false, this.facing, 0);
         }
-      }, 150);
+      }, 160);
     });
     try {
       const [r] = await Promise.all([stepReq, tween]);
-      this.waitingNet = false;
       this.stepGoal = null;
       this.px = r.x;
       this.py = r.y;
-      if (r.x !== nx || r.y !== ny) { const p = this.iso.center(r.x, r.y); this.player.setPosition(p.x, p.y + 2).setDepth(p.y + 1); }
-      this.overlay.setArea(r.area);
+      if (r.x !== nx || r.y !== ny) { const p = this.iso.center(r.x, r.y); this.charAnim?.snapTo(p.x, p.y + 2); }
+      this.zoneCtrl?.report(r.area);
       this.overlay.onMoved();
       this.refreshGuide();
       announceQuests(r.quests);
@@ -1051,7 +1037,6 @@ export class WorldScene extends Phaser.Scene {
       if (r.dungeon && store.char) { runModal(store.char, (b) => this.startBattle(b)); this.moving = false; return; }
       if (r.lines?.length) { this.overlay.say(r.lines, () => (this.moving = false)); this.moving = false; return; }
     } catch (e) {
-      this.waitingNet = false;
       this.stepGoal = null;
       await tween;
       await this.recover(e);
@@ -1063,19 +1048,15 @@ export class WorldScene extends Phaser.Scene {
     this.pumpMove();
   }
 
-  /** A small puff of dust where a foot lands (footsteps get small feedback only, no shake). */
-  private dust(run: boolean, dir: Dir) {
-    const p = this.player;
-    const [dx, dy] = DIRS[dir];
-    // kick dust slightly opposite the isometric travel direction
-    const kx = -(dx - dy) * (run ? 10 : 5);
-    const ky = -(dx + dy) * (run ? 4 : 2);
-    for (let i = 0; i < (run ? 4 : 2); i++) {
-      const d = this.add.ellipse(p.x + (Math.random() - 0.5) * 14, p.y - 1, run ? 8 : 6, run ? 3.5 : 2.8, 0xd9c9a0, run ? 0.55 : 0.35).setDepth(p.depth - 0.5);
+  /** Tiny ground dust puff spawned on the two exact boot-contact frames of each walk/run cycle. */
+  private dust(run: boolean, fx: number, fy: number, signX: -1 | 1) {
+    const kx = -signX * (run ? 9 : 4);
+    for (let i = 0; i < (run ? 3 : 2); i++) {
+      const d = this.add.ellipse(fx + (Math.random() - 0.5) * 12, fy - 1, run ? 7.5 : 5.5, run ? 3.2 : 2.5, 0xd9c9a0, run ? 0.5 : 0.34).setDepth(fy - 0.5);
       this.tweens.add({
-        targets: d, scaleX: run ? 2.8 : 2.2, scaleY: run ? 2.2 : 1.8,
-        x: d.x + kx + (Math.random() - 0.5) * 6, y: d.y - (run ? 6 : 4) + ky,
-        alpha: 0, duration: (run ? 340 : 300) + i * 55, ease: 'Quad.out', onComplete: () => d.destroy(),
+        targets: d, scaleX: run ? 2.5 : 2.0, scaleY: run ? 2.0 : 1.6,
+        x: d.x + kx + (Math.random() - 0.5) * 5, y: d.y - (run ? 5 : 3),
+        alpha: 0, duration: (run ? 310 : 270) + i * 50, ease: 'Quad.out', onComplete: () => d.destroy(),
       });
     }
   }
@@ -1101,7 +1082,7 @@ export class WorldScene extends Phaser.Scene {
     this.moving = true;
     api.interact(x, y).then((r) => {
       if (r.refresh || r.quests?.length) void refreshChar();
-      if (r.open === 'travel' || r.open === 'evolution') this.playerAnim?.playAction('cast', 0.5);
+      if (r.open === 'travel' || r.open === 'evolution') this.charAnim?.playAction('cast', 0.5);
       announceQuests(r.quests);
       this.overlay.say(r.lines, () => {
         const then = () => {

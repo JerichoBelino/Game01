@@ -15,6 +15,7 @@ export const PATCH_NOTES: PatchNote[] = [
       'Classic MMORPG Grid Bag, Paper-Doll Equipment & 1-4 Quick-Bar: Bag (B) is now an icon slot grid with rarity borders, category filters, and sorting; Character (C) shows visual Paper-Doll gear slots; keys 1-4 give instant access to Draughts, Tonics, Bounties, and your Vault.',
       'Fantasy Music Engine, Settings Window & Faster Loading: added original looping music for every region, battles, and the Guild Farm, a new Settings (⚙) window with Master/Music/SFX volume sliders and Weather toggle, plus lazy-loaded creature art and split bundles for much faster page loads.',
       'Heroic HP & Combat Numbers: hero and creature HP now start at 1,000+ from Level 1 and scale smoothly into the tens of thousands as you level up, with equipment HP, combat damage, and boss pools aligned 1:1 while MP, XP, and battle pacing stay the same.',
+      'Upgraded Articulated Locomotion, Camera & Zone Transitions: added a modular CharacterAnimator (supporting Rive .riv skeletal rigs and 8-frame transparent PNG spritesheets across 5 base directions + mirroring) with velocity-synced playback, bottom-center boot grounding, pulsing oval contact shadow, foot-contact dust/SFX hooks, normalized 2:1 isometric 8-way speed, frame-rate-independent damped camera follow, and zone-border hysteresis so crossing between areas no longer flickers the banner.',
     ],
   },
   {

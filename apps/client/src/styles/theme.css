@@ -1139,6 +1139,13 @@ body.in-battle .party-hud, body.in-battle .target-frame, body.in-battle .qbar { 
   .paperdoll { grid-template-columns: 1fr; }
 }
 
+.area-tag {
+  transition: opacity .16s ease, transform .16s ease;
+}
+.area-tag.fading {
+  opacity: 0;
+  transform: translateY(-3px);
+}
 .set-box { display: grid; gap: 10px; }
 .set-row { display: grid; grid-template-columns: 112px 1fr 42px; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 700; }
 .set-row input[type=range] { accent-color: var(--gold2); cursor: pointer; }
