@@ -50,6 +50,13 @@ export function partyMemberIds(characterId: string): string[] {
   return [...(groups.get(gid)?.members ?? [])];
 }
 
+export function partyGroupOf(characterId: string): { id: string; leaderId: string; members: string[] } | null {
+  const gid = byMember.get(characterId);
+  if (!gid) return null;
+  const g = groups.get(gid);
+  return g ? { id: g.id, leaderId: g.leaderId, members: [...g.members] } : null;
+}
+
 export interface PartyMemberView {
   id: string;
   name: string;

@@ -3,17 +3,18 @@
  * Shows incoming party invites and live portraits, levels, HP bars, and map status for up to 3 party members.
  */
 import type { ClassId } from '@wildbond/shared';
-import { api, ApiError } from '../api';
+import { api, ApiError, type BattleView } from '../api';
 import { portraitSvg } from '../art/portrait';
 import { h, svg, toast } from '../dom';
 import { net } from '../net';
 import { store } from '../store';
 import { inspectPlayerModal } from './inspect';
+import { coopModal } from './coop';
 
 export class PartyHud {
   private el = h('aside', { class: 'party-hud', 'aria-label': 'Party' });
 
-  constructor(stage: HTMLElement) {
+  constructor(stage: HTMLElement, private onBattle?: (b: BattleView) => void) {
     this.el.hidden = true;
     stage.append(this.el);
     net.on('party', () => this.render());
@@ -59,6 +60,7 @@ export class PartyHud {
         h('div', { class: 'party-head' },
           h('span', { class: 'party-title' }, `⚔ Party (${state.party.members.length}/3)`),
           sameMap > 0 ? h('span', { class: 'party-bonus', title: 'Party Bond XP bonus active on this map' }, '+15% XP') : null,
+          this.onBattle ? h('button', { class: 'party-leave', title: 'Open Co-Op Party Raids', onclick: () => coopModal(this.onBattle!) }, 'Co-Op') : null,
           h('button', { class: 'party-leave', title: 'Leave party', onclick: () => void this.act(() => api.partyLeave()) }, 'Leave')),
         ...mates.map((m) => {
           const pct = Math.max(0, Math.min(100, Math.round((m.hp / Math.max(1, m.maxHp)) * 100)));

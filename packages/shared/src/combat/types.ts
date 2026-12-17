@@ -78,6 +78,8 @@ export interface BattleState {
   arena?: ArenaInfo;
   /** the endless tower: which floor */
   tower?: { floor: number };
+  /** co-op multiplayer party raid: shared run id, raid id, and starting HP */
+  coop?: { runId: string; raidId: string; startHp: number; turnLimit: number };
 }
 
 export interface ArenaInfo {

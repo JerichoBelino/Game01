@@ -23,7 +23,7 @@ import { requireCharacter, requireJson, requireUser, Sessions } from './middlewa
 import { body } from './middleware/validate.js';
 import { characterState, chooseHero, createCharacter, equipItem, fullStats, lockCharacter, unequipSlot } from './modules/characters/service.js';
 import { awakenCreature, evolveCreature, feedCreature, moveCreature, releaseCreature } from './modules/creatures/service.js';
-import { allMapViews, interact, roamingEncounter, step, travel } from './modules/world/service.js';
+import { allMapViews, enterTavern, interact, roamingEncounter, step, travel } from './modules/world/service.js';
 import { abandonQuest, acceptQuest } from './modules/quests/service.js';
 import { bountyView, claimBounty } from './modules/quests/bounties.js';
 import { bankDeposit, bankView, bankWithdraw } from './modules/economy/bank.js';
@@ -42,6 +42,7 @@ import { noRealtime, type Realtime } from './realtime/types.js';
 import { achievementView, checkAchievements } from './modules/live/achievements.js';
 import { dungeonInfo, enterDungeon, leaveRun } from './modules/live/dungeons.js';
 import { claimRaid, raidView, startRaidBattle } from './modules/social/raids.js';
+import { claimCoopReward, coopState, startCoopBattle, startCoopRun } from './modules/social/coop.js';
 import { farmCollect, farmDonate, farmPlace, farmReturnAll, farmTake, farmTend, farmView } from './modules/social/farm.js';
 import { claimDaily } from './modules/economy/daily.js';
 import {
@@ -527,6 +528,44 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     const r = await travel(db, req.characterId!, to);
     live().touch(req.characterId!);
     res.json({ ...r, character: await characterState(db, req.characterId!) });
+  }));
+  api.post('/world/tavern/enter', requireUser, needChar, h(async (req, res) => {
+    const r = await enterTavern(db, req.characterId!);
+    live().touch(req.characterId!);
+    res.json({ ...r, character: await characterState(db, req.characterId!) });
+  }));
+
+  // ---------------------------------------------------------- co-op multiplayer party raids
+  api.get('/coop', requireUser, needChar, h(async (req, res) => {
+    const state = await db.transaction(async (tx) => coopState(await lockCharacter(tx, req.characterId!)));
+    res.json({ coop: state });
+  }));
+  api.post('/coop/start', requireUser, needChar, limit(60_000, 20), h(async (req, res) => {
+    const raidId = String((req.body as { raidId?: unknown } | undefined)?.raidId ?? '');
+    const out = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      return startCoopRun(c, raidId);
+    });
+    tell(out.memberIds.filter((id) => id !== req.characterId!), out.message);
+    res.json({ coop: out.state, message: out.message });
+  }));
+  api.post('/coop/fight', requireUser, needChar, limit(60_000, 20), h(async (req, res) => {
+    const b = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      return startCoopBattle(tx, c);
+    });
+    live().touch(req.characterId!);
+    res.json({ battle: battleView(b), character: await characterState(db, req.characterId!) });
+  }));
+  api.post('/coop/claim', requireUser, needChar, limit(60_000, 20), h(async (req, res) => {
+    const out = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      return claimCoopReward(tx, c);
+    });
+    res.json({ coop: out.state, message: out.message, character: await characterState(db, req.characterId!) });
   }));
   api.post('/world/encounter', requireUser, needChar, limit(60_000, 30), h(async (req, res) => {
     const { x, y, speciesId } = body(req, encounterSchema);

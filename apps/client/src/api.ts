@@ -126,7 +126,7 @@ export interface Outcome {
 }
 export interface StepResult { x: number; y: number; facing: Dir; moved: boolean; area: string; lines?: string[]; refresh?: boolean; battle?: BattleView; warp?: string; quests?: QuestUpdate[]; dungeon?: string }
 export interface InteractResult {
-  npc?: string; lines: string[]; open?: 'evolution' | 'travel' | 'shop' | 'forge' | 'dungeon' | 'bank' | 'formation'; shopId?: string; dungeonId?: string; refresh?: boolean; battle?: BattleView;
+  npc?: string; lines: string[]; open?: 'evolution' | 'travel' | 'shop' | 'forge' | 'dungeon' | 'bank' | 'formation' | 'tavern' | 'coop' | 'bounties'; shopId?: string; dungeonId?: string; refresh?: boolean; battle?: BattleView;
   offer?: QuestOffer; quests?: QuestUpdate[]; waystones?: { map: string; name: string; here: boolean }[];
 }
 
@@ -151,6 +151,11 @@ export const api = {
   step: (dir: Dir) => call<StepResult>('POST', '/world/step', { dir }),
   interact: (x: number, y: number) => call<InteractResult>('POST', '/world/interact', { x, y }),
   travel: (to: string) => call<{ mapId: string; x: number; y: number; quests: QuestUpdate[]; character: CharacterView }>('POST', '/world/travel', { to }),
+  enterTavern: () => call<{ mapId: string; x: number; y: number; character: CharacterView }>('POST', '/world/tavern/enter', {}),
+  coop: () => call<{ coop: CoopStateView }>('GET', '/coop'),
+  coopStart: (raidId: string) => call<{ coop: CoopStateView; message: string }>('POST', '/coop/start', { raidId }),
+  coopFight: () => call<{ battle: BattleView; character: CharacterView }>('POST', '/coop/fight', {}),
+  coopClaim: () => call<{ coop: CoopStateView; message: string; character: CharacterView }>('POST', '/coop/claim', {}),
   encounter: (x: number, y: number, speciesId?: string) => call<{ battle: BattleView; character: CharacterView }>('POST', '/world/encounter', { x, y, speciesId }),
   bounties: () => call<{ board: BountyBoardView }>('GET', '/bounties'),
   claimBounty: (index: number) => call<{ message: string; board: BountyBoardView; character: CharacterView }>('POST', `/bounties/${index}/claim`, {}),
@@ -271,6 +276,18 @@ export interface BountySlotView {
   rewards: { xp: number; gold: number; gems: number; items: [string, number][] };
 }
 export interface BountyBoardView { day: string; bounties: [BountySlotView, BountySlotView, BountySlotView] }
+export interface CoopRaidItem {
+  id: string; name: string; minLevel: number; bossName: string; speciesId: string; element: string; blurb: string;
+  maxHp: number; fightsPerRun: number; reward: Reward; locked: boolean;
+}
+export interface CoopActiveRun {
+  runId: string; raidId: string; name: string; bossName: string; speciesId: string; element: string;
+  hp: number; maxHp: number; defeated: boolean; fightsLeft: number; fightsPerRun: number; myDamage: number;
+  canClaim: boolean; claimed: boolean; startedBy: string;
+  board: { name: string; damage: number; fights: number }[];
+  reward: Reward;
+}
+export interface CoopStateView { partySize: number; bonusPct: number; raids: CoopRaidItem[]; active: CoopActiveRun | null }
 
 export interface MapView {
   id: string; name: string; width: number; height: number; tiles: string[]; spawn: { x: number; y: number }; solid: string; theme: 'meadow' | 'coast' | 'highland' | 'volcanic' | 'sanctum';

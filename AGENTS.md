@@ -228,6 +228,13 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **Enterable Grand Tavern Interior & Co-Op Multiplayer Party Raids**: added the enterable shared
+  multiplayer `tavern_hall` interior (`24×18`, accessible from any Grand Tavern `'1'` across all 5
+  regions with exact doorstep return) featuring Innkeeper Brina, Bounty Master Gorr, Vault Keeper
+  Talia, and Raid Captain Veyra; added 3 shared-HP **Co-Op Party Raids** (`Brambleheart Den`,
+  `Abyssal Maelstrom`, `Starfall Citadel`) in `packages/shared/src/data/coopRaids.ts` and
+  `apps/server/src/modules/social/coop.ts` with live Party damage boards, `+25%` Gold/Gems bonus per
+  party ally, and quick access from both Raid Captain Veyra and the Party HUD (`apps/client/src/ui/coop.ts`).
 - **Cleaner Meadows & 7 Beneficial Functional Buildings**: reduced tall grass density by ~45% across
   all 5 expanded regions, opened internal border walls, labeled the World Map (`M`), and added two
   new isometric building types (`6` = Royal Tamer Bank & Vault, `7` = Tamer Training Dojo) alongside

@@ -166,7 +166,7 @@ async function startGame() {
   const duels = new DuelPanel(stage, (b) => (game?.scene.getScene('world') as WorldScene | undefined)?.startBattle(b));
   const mini = new MiniMap(stage, () => toggleDrawer('map'));
   const targetFrame = new TargetFrame(stage);
-  new PartyHud(stage);
+  new PartyHud(stage, (b) => (game?.scene.getScene('world') as WorldScene | undefined)?.startBattle(b));
   new QuickBar(stage);
   overlay.onSelectPlayer = (p) => {
     if (p) targetFrame.select(p);

@@ -1258,4 +1258,59 @@ describe('roaming encounters, daily bounties and town bank', () => {
     expect(rDojo.open).toBe('formation');
     expect(rDojo.lines.join(' ')).toMatch(/Daily Sparring Session/);
   });
+
+  it('enters and exits the Grand Tavern interior and runs a shared 2-tamer Co-Op Party Raid', async () => {
+    const a = await newPlayer('CoopAlpha');
+    const b = await newPlayer('CoopBeta');
+    // raise both to Lv 6 so Brambleheart Den (Lv 5+) is unlocked
+    await db.update(characters).set({ level: 6 }).where(eq(characters.id, a.character.id));
+    await db.update(characters).set({ level: 6 }).where(eq(characters.id, b.character.id));
+
+    // Step inside the Grand Tavern from Sunmeadow (10, 4)
+    await place(a.character.id, 'sunmeadow', 10, 4);
+    const inside = (await a.agent.post('/api/world/tavern/enter').send({}).expect(200)).body;
+    expect(inside.mapId).toBe('tavern_hall');
+    expect(inside.character.mapId).toBe('tavern_hall');
+
+    // Talk to Raid Captain Veyra ('v' at 12,9) -> opens Co-Op Raid Hall
+    await place(a.character.id, 'tavern_hall', 12, 10);
+    const veyra = (await a.agent.post('/api/world/interact').send({ x: 12, y: 9 }).expect(200)).body;
+    expect(veyra.open).toBe('coop');
+
+    // Step out the exit doorway (11,16) -> returns to exact saved Sunmeadow doorstep (10,4)
+    await place(a.character.id, 'tavern_hall', 11, 15);
+    const exit = (await a.agent.post('/api/world/step').send({ dir: 'down' }).expect(200)).body;
+    expect(exit.warp).toBe('sunmeadow');
+    expect(exit.x).toBe(10);
+    expect(exit.y).toBe(4);
+
+    // Form a 2-tamer party and launch Brambleheart Den
+    await a.agent.post('/api/party/invite').send({ name: b.character.name }).expect(200);
+    await b.agent.post('/api/party/accept').send({ id: a.character.id }).expect(200);
+    const launched = (await a.agent.post('/api/coop/start').send({ raidId: 'bramble_den' }).expect(200)).body;
+    expect(launched.coop.partySize).toBe(2);
+    expect(launched.coop.bonusPct).toBe(25);
+    expect(launched.coop.active.raidId).toBe('bramble_den');
+
+    // Party mate B sees the exact same active run!
+    const bView = (await b.agent.get('/api/coop').expect(200)).body.coop;
+    expect(bView.active.runId).toBe(launched.coop.active.runId);
+
+    // A fights the Co-Op boss, attacks once, then retreats so damage is recorded on the shared pool
+    const fight = (await a.agent.post('/api/coop/fight').send({}).expect(200)).body.battle;
+    expect(fight.kind).toBe('raid');
+    const r1 = (await a.agent.post(`/api/battles/${fight.id}/actions`).send({
+      turn: fight.turn,
+      actions: fight.allies.map((f: { id: string }) => ({ actor: f.id, kind: 'attack', target: fight.enemies[0].id })),
+    }).expect(200)).body;
+    if (r1.battle.status === 'active') {
+      await a.agent.post(`/api/battles/${fight.id}/actions`).send({
+        turn: r1.battle.turn,
+        actions: r1.battle.allies.map((f: { id: string }, idx: number) => idx === 0 ? { actor: f.id, kind: 'flee' } : { actor: f.id, kind: 'defend' }),
+      }).expect(200);
+    }
+    const after = (await b.agent.get('/api/coop').expect(200)).body.coop;
+    expect(after.active.hp).toBeLessThan(after.active.maxHp);
+    expect(after.active.board[0].name).toBe('CoopAlpha');
+  });
 });

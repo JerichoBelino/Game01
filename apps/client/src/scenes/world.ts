@@ -9,6 +9,7 @@ import { h, toast } from '../dom';
 import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen, openDrawer } from '../ui/panels';
 import { bankModal } from '../ui/bank';
+import { coopModal } from '../ui/coop';
 import { GradeFX, installFx, RimFX, WaterFX } from './shaders';
 import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, npcChibi, standingKey } from './tex';
 import { ActorAnimator, playLevelUpFx } from './animManager';
@@ -291,7 +292,7 @@ export class WorldScene extends Phaser.Scene {
         houseSprites.push({ img, w: hs.w, h: hs.h, flip: v === 1, footX: foot.x, footY: foot.y });
       } else if (hs.kind === 'tavern') {
         place('bld-tavern', tavernProp(), foot.x, foot.y + 4, foot.y - 2);
-        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 118, 'Tavern · Heal & Feast', nameStyle('#ffd87a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 118, 'Tavern · Enter & Feast', nameStyle('#ffd87a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
       } else if (hs.kind === 'forge') {
         place('bld-forge', forgeHallProp(), foot.x, foot.y + 4, foot.y - 2);
         this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 112, 'Forge Hall · Craft', nameStyle('#ffad75', 11)).setOrigin(0.5, 1).setDepth(200000)] });
@@ -1152,11 +1153,44 @@ export class WorldScene extends Phaser.Scene {
           else if (r.open === 'travel' && r.waystones) travelModal(r.waystones, (to) => void this.travel(to));
           else if (r.open === 'bank') bankModal();
           else if (r.open === 'formation') openDrawer('formation');
+          else if (r.open === 'bounties') bountyBoardModal();
+          else if (r.open === 'coop') coopModal((b) => this.startBattle(b));
+          else if (r.open === 'tavern') this.tavernDoorModal();
         };
         if (r.offer) questOfferModal(r.offer, then); else then();
       });
       this.moving = false;
     }).catch(async (e) => { this.moving = false; await this.recover(e); });
+  }
+
+  private tavernDoorModal() {
+    document.querySelector('.tavern-door-bg')?.remove();
+    const bg = h('div', { class: 'modal-bg tavern-door-bg' },
+      h('div', { class: 'modal', style: 'max-width:380px;width:90vw' },
+        h('header', { class: 'modal-head' },
+          h('h2', {}, 'Grand Tavern & Guildhall'),
+          h('button', { class: 'btn sm', onclick: () => bg.remove() }, '✕')),
+        h('div', { class: 'modal-body' },
+          h('p', {}, 'Step inside the shared Tavern Hall to meet other tamers, visit the Innkeeper, check Daily Bounties, access your Vault, and launch Co-Op Party Raids!'),
+          h('div', { style: 'display:flex;gap:8px;justify-content:flex-end;margin-top:12px' },
+            h('button', { class: 'btn', onclick: () => bg.remove() }, 'Stay Outside'),
+            h('button', { class: 'btn primary', onclick: () => { bg.remove(); void this.enterTavern(); } }, 'Step Inside Tavern')))));
+    bg.addEventListener('click', (e) => { if (e.target === bg) bg.remove(); });
+    document.body.append(bg);
+  }
+
+  private async enterTavern() {
+    this.moving = true;
+    try {
+      const r = await api.enterTavern();
+      store.setChar(r.character);
+      this.overlay.show(false);
+      this.cameras.main.flash(260, 255, 224, 150);
+      setTimeout(() => this.scene.restart(), 280);
+    } catch (e) {
+      this.moving = false;
+      await this.recover(e);
+    }
   }
 
   private async travel(to: string) {

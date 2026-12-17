@@ -15,6 +15,8 @@ export type { Dir };
 /** Minimum time between steps, per character (server-side speed check). */
 const MIN_STEP_MS = 90;
 const lastStep = new Map<string, number>();
+/** Remembers which outdoor region & doorstep a tamer stepped into the Grand Tavern from. */
+const tavernReturn = new Map<string, { mapId: string; x: number; y: number }>();
 
 /** Static view of one map for the client. */
 export function mapView(m: MapDef) {
@@ -56,10 +58,21 @@ export async function step(db: Db, characterId: string, dir: Dir, testing = fals
         await tx.update(characters).set({ facing: dir }).where(eq(characters.id, c.id));
         return { x: c.x, y: c.y, facing: dir, moved: false, area: areaName(map, c.x, c.y), lines: [`The road ahead is rough. Tamers below level ${warp.minLevel} are turned back.`] };
       }
-      const to = getMap(warp.map);
-      await tx.update(characters).set({ mapId: to.id, x: warp.x, y: warp.y, facing: warp.facing, stepsSinceEncounter: 0 }).where(eq(characters.id, c.id));
+      let destMapId = warp.map;
+      let destX = warp.x;
+      let destY = warp.y;
+      if (map.id === 'tavern_hall') {
+        const ret = tavernReturn.get(c.id);
+        if (ret && MAPS[ret.mapId]) {
+          destMapId = ret.mapId;
+          destX = ret.x;
+          destY = ret.y;
+        }
+      }
+      const to = getMap(destMapId);
+      await tx.update(characters).set({ mapId: to.id, x: destX, y: destY, facing: warp.facing, stepsSinceEncounter: 0 }).where(eq(characters.id, c.id));
       const quests = await questEvents(tx, c.id, [{ kind: 'reach', map: to.id }]);
-      return { x: warp.x, y: warp.y, facing: warp.facing, moved: true, area: areaName(to, warp.x, warp.y), warp: to.id, quests };
+      return { x: destX, y: destY, facing: warp.facing, moved: true, area: areaName(to, destX, destY), warp: to.id, quests };
     }
 
     const tile = tileAt(map, nx, ny);
@@ -140,10 +153,22 @@ function landingNear(m: MapDef, x: number, y: number) {
   return m.spawn;
 }
 
+/** Warps a tamer inside the shared Grand Tavern & Guildhall interior, saving their outdoor return spot. */
+export async function enterTavern(db: Db, characterId: string) {
+  return db.transaction(async (tx) => {
+    const c = await lockCharacter(tx, characterId);
+    await activeBattleGuard(tx, characterId);
+    const dest = getMap('tavern_hall');
+    if (c.mapId !== 'tavern_hall') tavernReturn.set(c.id, { mapId: c.mapId, x: c.x, y: c.y });
+    await tx.update(characters).set({ mapId: dest.id, x: dest.spawn.x, y: dest.spawn.y, facing: 'up', stepsSinceEncounter: 0 }).where(eq(characters.id, c.id));
+    return { mapId: dest.id, x: dest.spawn.x, y: dest.spawn.y };
+  });
+}
+
 export interface InteractResult {
   npc?: string;
   lines: string[];
-  open?: 'evolution' | 'travel' | 'shop' | 'forge' | 'dungeon' | 'bank' | 'formation';
+  open?: 'evolution' | 'travel' | 'shop' | 'forge' | 'dungeon' | 'bank' | 'formation' | 'tavern' | 'coop' | 'bounties';
   shopId?: string;
   dungeonId?: string;
   refresh?: boolean;
@@ -204,12 +229,14 @@ export async function interact(db: Db, characterId: string, x: number, y: number
             'Welcome to the Grand Tavern! Your hero and creature team are fully restored.',
             `Daily Tavern Feast claimed: +${goldAmt} Gold, 2 Healing Draughts, and +${teamXp} XP for your team${tr.leveled ? ` (${tr.leveled} level up!)` : ''}!`,
           ],
+          open: 'tavern',
           refresh: true,
         };
       }
       return {
         npc: 'Grand Tavern & Guildhall',
-        lines: ['You rest by the warm hearth. Your hero and creature team are fully restored! (Come back tomorrow for another free Tavern Feast.)'],
+        lines: ['You rest by the warm hearth. Your hero and creature team are fully restored! Stepping inside the Grand Tavern Hall...'],
+        open: 'tavern',
         refresh: true,
       };
     }
@@ -404,6 +431,9 @@ async function waystone(tx: Tx, c: CharacterRow, map: MapDef): Promise<InteractR
 }
 
 async function npcRole(tx: Tx, c: CharacterRow, npc: MapDef['npcs'][number], reminder?: string[]): Promise<InteractResult> {
+  if (npc.id === 'veyra') return { npc: npc.name, lines: npc.lines ?? [], open: 'coop' };
+  if (npc.id === 'gorr') return { npc: npc.name, lines: npc.lines ?? [], open: 'bounties' };
+  if (npc.id === 'talia') return { npc: npc.name, lines: npc.lines ?? [], open: 'bank' };
   if (npc.role === 'villager') return { npc: npc.name, lines: reminder?.length ? reminder : npc.lines ?? [], ...(npc.shop ? { open: 'shop' as const, shopId: npc.shop } : {}) };
   if (npc.role === 'dungeon' && npc.dungeonId) {
     const d = DUNGEONS[npc.dungeonId];

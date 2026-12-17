@@ -15,6 +15,7 @@ import { battleQuestEvents, questEvents, type QuestUpdate } from '../quests/serv
 import { modsFor } from '../live/events.js';
 import { dungeonStageDone } from '../live/dungeons.js';
 import { settleRaid } from '../social/raids.js';
+import { settleCoopRaid } from '../social/coop.js';
 import { PARTY_XP_BONUS, partyAlliesOnMap } from '../social/party.js';
 import { recordBattleBounties } from '../quests/bounties.js';
 import { settleArena, settleWorldBoss, towerCleared } from '../challenges/service.js';
@@ -167,6 +168,7 @@ async function finishBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
 }
 
 async function settleBattle(tx: Tx, characterId: string, b: BattleRow, state: BattleState): Promise<Outcome> {
+  if (state.coop) return settleCoopRaid(tx, characterId, state, b.id);
   if (state.kind === 'raid') return settleRaid(tx, characterId, state, b.id);
   if (state.kind === 'worldboss') return settleWorldBoss(tx, characterId, state, b.id);
   if (state.kind === 'arena') return settleArena(tx, characterId, state, b.id);

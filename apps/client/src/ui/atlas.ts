@@ -77,7 +77,7 @@ function minimap(m: MapView, c: CharacterView): HTMLCanvasElement {
 
 export function atlasPanel(c: CharacterView): HTMLElement[] {
   const here = store.data.maps[c.mapId];
-  const maps = Object.values(store.data.maps).sort((a, b) => (a.minLevel ?? 1) - (b.minLevel ?? 1));
+  const maps = Object.values(store.data.maps).filter((m) => m.id !== 'tavern_hall').sort((a, b) => (a.minLevel ?? 1) - (b.minLevel ?? 1));
   const key = (color: string, label: string) => h('li', {}, h('i', { style: `background:${color}` }), label);
   return [
     h('section', { class: 'sect' },
