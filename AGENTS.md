@@ -228,6 +228,12 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **100% Hand-Painted Isometric Buildings & Classic MMORPG UI Overhaul**: generated and cut out 7
+  original hand-painted isometric WebP building sprites (`tavern.webp`, `forge.webp`,
+  `observatory.webp`, `watchtower.webp`, `pavilion.webp`, `bank.webp`, `dojo.webp` in
+  `apps/client/src/art/props/`), wired all 8 painted buildings into `world.ts` with grounded contact
+  shadows, and upgraded `theme.css` panels, glossy HP/MP/XP bars, gold buttons, and Formation
+  spacing for a cohesive classic fantasy MMORPG look.
 - **Enterable Grand Tavern Interior & Co-Op Multiplayer Party Raids**: added the enterable shared
   multiplayer `tavern_hall` interior (`24×18`, accessible from any Grand Tavern `'1'` across all 5
   regions with exact doorstep return) featuring Innkeeper Brina, Bounty Master Gorr, Vault Keeper

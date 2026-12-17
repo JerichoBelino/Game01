@@ -6,6 +6,13 @@ export interface PatchNote { id: string; date: string; title: string; items: str
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-18-painted-buildings-mmorpg-ui', date: 'December 18, 2026', title: '100% Hand-Painted Buildings & Classic MMORPG Visual Overhaul',
+    items: [
+      'All 8 building types across every region now feature original hand-painted isometric fantasy art: Grand Taverns, Blacksmith Forge Halls, Wizard Observatories, Stone Watchtowers, Market Pavilions, Royal Banks, Tamer Training Dojos, and Storybook Cottages.',
+      'Classic Fantasy MMORPG UI Overhaul: upgraded carved-wood & leather panels with gilded inner depth, glossy bevelled HP/MP/XP crystal bars, gleaming gold buttons, and fixed Formation header spacing.',
+    ],
+  },
+  {
     id: '2026-12-17-3x-world-expansion', date: 'December 17, 2026', title: '3× Bigger World & Regions, New Fantasy Buildings, Treasure Chests, Shrines & 10 New Quests',
     items: [
       'Every single region in Wildbond (Sunmeadow, Saltwind Coast, Cinder Crags, Stormspire Plateau, and Astral Sanctum) is now 3× larger (~84×66 tiles each!) with 15 brand-new named frontiers to explore.',

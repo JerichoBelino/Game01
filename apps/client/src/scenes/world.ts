@@ -3,8 +3,26 @@ import { sfx } from '../audio/sfx';
 import { music } from '../audio/music';
 import Phaser from 'phaser';
 import { api, ApiError, type BattleView, type Dir, type MapView } from '../api';
-import { bankProp, buildIsoWorld, campfireProp, chestProp, cratesProp, dojoProp, flowerBedProp, forgeHallProp, houseProp, lampProp, noticeboardProp, observatoryProp, palmProp, pavilionProp, shrineProp, signProp, tavernProp, treeProp, TW, watchtowerProp, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type IsoWorld, type Prop } from '../art/isoWorld';
+import { bankProp, buildIsoWorld, campfireProp, chestProp, cratesProp, dojoProp, flowerBedProp, forgeHallProp, houseProp, lampProp, noticeboardProp, observatoryProp, palmProp, pavilionProp, shrineProp, signProp, tavernProp, treeProp, TW, watchtowerProp, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type BuildingKind, type IsoWorld, type Prop } from '../art/isoWorld';
 import cottageUrl from '../art/props/cottage.webp?url';
+import tavernUrl from '../art/props/tavern.webp?url';
+import forgeUrl from '../art/props/forge.webp?url';
+import observatoryUrl from '../art/props/observatory.webp?url';
+import watchtowerUrl from '../art/props/watchtower.webp?url';
+import pavilionUrl from '../art/props/pavilion.webp?url';
+import bankUrl from '../art/props/bank.webp?url';
+import dojoUrl from '../art/props/dojo.webp?url';
+
+const BUILDING_ART: Record<BuildingKind, { url: string; scale: number }> = {
+  cottage: { url: cottageUrl, scale: 0.58 },
+  tavern: { url: tavernUrl, scale: 0.68 },
+  forge: { url: forgeUrl, scale: 0.66 },
+  observatory: { url: observatoryUrl, scale: 0.72 },
+  watchtower: { url: watchtowerUrl, scale: 0.74 },
+  pavilion: { url: pavilionUrl, scale: 0.64 },
+  bank: { url: bankUrl, scale: 0.68 },
+  dojo: { url: dojoUrl, scale: 0.68 },
+};
 import { h, toast } from '../dom';
 import { store } from '../store';
 import { drawerOpen, evolutionModal, modalOpen, openDrawer } from '../ui/panels';
@@ -283,59 +301,64 @@ export class WorldScene extends Phaser.Scene {
       const text = `→ ${name}${wp.minLevel ? ` (Lv ${wp.minLevel}+)` : ''}`;
       this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 56, text, nameStyle(locked ? '#ff9a7a' : '#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
     }
-    const houseSprites: { img: Phaser.GameObjects.Image; w: number; h: number; flip: boolean; footX: number; footY: number }[] = [];
+    const buildingSprites: { img: Phaser.GameObjects.Image; kind: BuildingKind; w: number; h: number; flip: boolean; footX: number; footY: number }[] = [];
     for (const hs of this.iso.houses) {
       const foot = this.iso.center(hs.x + hs.w - 0.5, hs.y + hs.h - 0.5); // bottom corner of the footprint
       const v = (hs.x + hs.y) % 2;
+      let img: Phaser.GameObjects.Image;
       if (hs.kind === 'cottage') {
-        const img = place(`house-${hs.w}x${hs.h}-v${v}`, houseProp(hs.w, hs.h, v), foot.x, foot.y, foot.y - 2);
-        houseSprites.push({ img, w: hs.w, h: hs.h, flip: v === 1, footX: foot.x, footY: foot.y });
+        img = place(`house-${hs.w}x${hs.h}-v${v}`, houseProp(hs.w, hs.h, v), foot.x, foot.y, foot.y - 2);
       } else if (hs.kind === 'tavern') {
-        place('bld-tavern', tavernProp(), foot.x, foot.y + 4, foot.y - 2);
-        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 118, 'Tavern · Enter & Feast', nameStyle('#ffd87a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+        img = place('bld-tavern', tavernProp(), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 142, 'Tavern · Enter & Feast', nameStyle('#ffd87a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
       } else if (hs.kind === 'forge') {
-        place('bld-forge', forgeHallProp(), foot.x, foot.y + 4, foot.y - 2);
-        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 112, 'Forge Hall · Craft', nameStyle('#ffad75', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+        img = place('bld-forge', forgeHallProp(), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 138, 'Forge Hall · Craft', nameStyle('#ffad75', 11)).setOrigin(0.5, 1).setDepth(200000)] });
       } else if (hs.kind === 'observatory') {
-        place(`bld-obs-${m.theme}`, observatoryProp(m.theme), foot.x, foot.y + 4, foot.y - 2);
-        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 134, 'Observatory · XP & Gems', nameStyle('#c8b2ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+        img = place(`bld-obs-${m.theme}`, observatoryProp(m.theme), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 152, 'Observatory · XP & Gems', nameStyle('#c8b2ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
       } else if (hs.kind === 'watchtower') {
-        place(`bld-tower-${m.theme}`, watchtowerProp(m.theme), foot.x, foot.y + 4, foot.y - 2);
-        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 136, m.theme === 'coast' ? 'Lighthouse · Seals' : 'Watchtower · Seals', nameStyle('#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+        img = place(`bld-tower-${m.theme}`, watchtowerProp(m.theme), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 156, m.theme === 'coast' ? 'Lighthouse · Seals' : 'Watchtower · Seals', nameStyle('#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
       } else if (hs.kind === 'pavilion') {
-        place(`bld-pav-${m.theme}`, pavilionProp(m.theme), foot.x, foot.y + 4, foot.y - 2);
-        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 102, 'Market · Shop & Crate', nameStyle('#ffe07a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+        img = place(`bld-pav-${m.theme}`, pavilionProp(m.theme), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 132, 'Market · Shop & Crate', nameStyle('#ffe07a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
       } else if (hs.kind === 'bank') {
-        place('bld-bank', bankProp(), foot.x, foot.y + 4, foot.y - 2);
-        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 122, 'Royal Bank · Vault', nameStyle('#ffe88a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
-      } else if (hs.kind === 'dojo') {
-        place('bld-dojo', dojoProp(), foot.x, foot.y + 4, foot.y - 2);
-        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 128, 'Training Dojo · Team XP', nameStyle('#ff9a8a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+        img = place('bld-bank', bankProp(), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 144, 'Royal Bank · Vault', nameStyle('#ffe88a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+      } else {
+        img = place('bld-dojo', dojoProp(), foot.x, foot.y + 4, foot.y - 2);
+        this.npcLabels.push({ x: foot.x, y: foot.y, labels: [this.add.text(foot.x, foot.y - 144, 'Training Dojo · Team XP', nameStyle('#ff9a8a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
       }
+      buildingSprites.push({ img, kind: hs.kind, w: hs.w, h: hs.h, flip: hs.kind === 'cottage' && v === 1, footX: foot.x, footY: foot.y });
       // warm dusk/night lantern pool beside the building entrance
       const hGlow = this.add.ellipse(foot.x, foot.y - 12, 92, 38, 0xffc864, 0.05).setBlendMode(Phaser.BlendModes.ADD).setDepth(foot.y - 1);
       this.nightLights.push({ obj: hGlow, dayA: 0.04, nightA: 0.28 });
     }
-    // upgrade cottages to the painted isometric storybook cottage art once loaded
-    if (houseSprites.length) {
-      const applyPaintedCottages = () => {
-        if (!this.sys.isActive() || !this.textures.exists('prop-cottage')) return;
-        for (const hs of houseSprites) {
+    // upgrade all 8 building types to their hand-painted isometric WebP sprites once loaded
+    const kindsOnMap = [...new Set(buildingSprites.map((b) => b.kind))];
+    for (const kind of kindsOnMap) {
+      const texKey = `prop-${kind}`;
+      const spec = BUILDING_ART[kind];
+      const targets = buildingSprites.filter((b) => b.kind === kind);
+      const applyPainted = () => {
+        if (!this.sys.isActive() || !this.textures.exists(texKey)) return;
+        for (const hs of targets) {
           if (!hs.img.active) continue;
-          const dw = Math.round(((hs.w + hs.h) * TW) * 0.58);
-          this.add.ellipse(hs.footX + 4, hs.footY + 2, dw * 0.92, dw * 0.42, 0x000000, 0.3).setDepth(hs.footY - 3);
-          hs.img.setTexture('prop-cottage').setOrigin(0.5, 0.97).setDisplaySize(dw, dw).setFlipX(hs.flip).setPosition(hs.footX, hs.footY + 6).setDepth(hs.footY - 2);
+          const dw = Math.round(((hs.w + hs.h) * TW) * spec.scale);
+          this.add.ellipse(hs.footX + 4, hs.footY + 2, dw * 0.86, dw * 0.36, 0x000000, 0.28).setDepth(hs.footY - 3);
+          hs.img.setTexture(texKey).setOrigin(0.5, 0.96).setDisplaySize(dw, dw).setFlipX(hs.flip).setPosition(hs.footX, hs.footY + 8).setDepth(hs.footY - 2);
         }
       };
-      if (this.textures.exists('prop-cottage')) applyPaintedCottages();
+      if (this.textures.exists(texKey)) applyPainted();
       else {
-        const cim = new Image();
-        cim.onload = () => {
+        const im = new Image();
+        im.onload = () => {
           if (!this.sys.isActive()) return;
-          if (!this.textures.exists('prop-cottage')) this.textures.addImage('prop-cottage', cim);
-          applyPaintedCottages();
+          if (!this.textures.exists(texKey)) this.textures.addImage(texKey, im);
+          applyPainted();
         };
-        cim.src = cottageUrl;
+        im.src = spec.url;
       }
     }
     // town & harbor scenery: glowing streetlamps, cargo crates, flower beds, noticeboards
