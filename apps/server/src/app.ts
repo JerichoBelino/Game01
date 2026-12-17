@@ -13,6 +13,7 @@ import {
   creatureStats, getItem, findChar, getMap, BOSSES, QUESTS, travelSchema,
   shopTradeSchema, craftSchema, enhanceSchema, buyStonesSchema, summonSchema, SHOPS, RECIPES, SUMMON,
   nameSchema, idSchema, tradeSchema, guildCreateSchema, formationIdSchema, formationPlaceSchema,
+  encounterSchema, bankDepositSchema, bankWithdrawSchema,
 } from '@wildbond/shared';
 import type { Db } from './db/client.js';
 import { characterStats as statsT, characters, creatureInstances, guildMembers, guilds, users } from './db/schema.js';
@@ -22,8 +23,10 @@ import { requireCharacter, requireJson, requireUser, Sessions } from './middlewa
 import { body } from './middleware/validate.js';
 import { characterState, chooseHero, createCharacter, equipItem, fullStats, lockCharacter, unequipSlot } from './modules/characters/service.js';
 import { awakenCreature, evolveCreature, feedCreature, moveCreature, releaseCreature } from './modules/creatures/service.js';
-import { allMapViews, interact, step, travel } from './modules/world/service.js';
+import { allMapViews, interact, roamingEncounter, step, travel } from './modules/world/service.js';
 import { abandonQuest, acceptQuest } from './modules/quests/service.js';
+import { bountyView, claimBounty } from './modules/quests/bounties.js';
+import { bankDeposit, bankView, bankWithdraw } from './modules/economy/bank.js';
 import { activeBattle, battleView, getBattle, submitRound } from './modules/battles/service.js';
 import { removeItem } from './modules/economy/service.js';
 import { activeBattleGuard } from './modules/world/guards.js';
@@ -32,6 +35,9 @@ import { buy, buyStones, craft, enhance, sell, summon } from './modules/economy/
 import {
   acceptTrade, closeTrade, createGuild, createTrade, friendAccept, friendRemove, friendRequest, guildMemberIds, guildOf, joinGuild, kickMember, leaveGuild, socialView,
 } from './modules/social/service.js';
+import {
+  inspectPlayer, partyAccept, partyDecline, partyInvite, partyKick, partyLeave, partyMemberIds, partyView,
+} from './modules/social/party.js';
 import { noRealtime, type Realtime } from './realtime/types.js';
 import { achievementView, checkAchievements } from './modules/live/achievements.js';
 import { dungeonInfo, enterDungeon, leaveRun } from './modules/live/dungeons.js';
@@ -102,6 +108,13 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     res.json({ user: { id: u.id, email: u.email, role: u.role } });
   }));
   api.post('/auth/logout', h(async (req, res) => {
+    if (req.user) {
+      const [c] = await db.select({ id: characters.id, name: characters.name }).from(characters).where(eq(characters.userId, req.user.id));
+      if (c) {
+        const left = partyLeave(c.id);
+        for (const m of left.notifyIds) if (m !== c.id) live().notify(m, 'party', { toast: `${c.name} left the party` });
+      }
+    }
     await sessions.destroy(req, res);
     res.json({ ok: true });
   }));
@@ -187,6 +200,30 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   api.post('/forge/enhance', requireUser, needChar, econ((tx, c, req) => enhance(tx, c, body(req, enhanceSchema).instanceId)));
   api.post('/summon/stones', requireUser, needChar, econ((tx, c, req) => buyStones(tx, c, body(req, buyStonesSchema).qty)));
   api.post('/summon', requireUser, needChar, limit(60_000, 30), econ((tx, c, req) => summon(tx, c, body(req, summonSchema).count)));
+  // ---- Town Storage Vault (Bank)
+  api.get('/bank', requireUser, needChar, h(async (req, res) => {
+    res.json({ bank: await db.transaction((tx) => bankView(tx, req.characterId!)) });
+  }));
+  api.post('/bank/deposit', requireUser, needChar, limit(60_000, 60), h(async (req, res) => {
+    const b = body(req, bankDepositSchema);
+    const out = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      const message = await bankDeposit(tx, c, b.instanceId, b.qty);
+      return { message, bank: await bankView(tx, c.id) };
+    });
+    res.json({ ...out, character: await characterState(db, req.characterId!) });
+  }));
+  api.post('/bank/withdraw', requireUser, needChar, limit(60_000, 60), h(async (req, res) => {
+    const b = body(req, bankWithdrawSchema);
+    const out = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      const message = await bankWithdraw(tx, c, b.bankId, b.qty);
+      return { message, bank: await bankView(tx, c.id) };
+    });
+    res.json({ ...out, character: await characterState(db, req.characterId!) });
+  }));
 
   // ---------------------------------------------------------- social: friends, trades, guilds
   const social = (id: string) => db.transaction((tx) => socialView(tx, id, (x) => live().isOnline(x)));
@@ -199,6 +236,45 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
       res.json({ achievements, message: message || undefined, social: await social(req.characterId!), character: await characterState(db, req.characterId!) });
     });
   api.get('/social', requireUser, needChar, h(async (req, res) => { res.json({ social: await social(req.characterId!) }); }));
+  // ---- public player inspect & 3-tamer party co-op
+  api.get('/players/:name/inspect', requireUser, needChar, h(async (req, res) => {
+    const player = await db.transaction((tx) => inspectPlayer(tx, String(req.params.name), (id) => live().isOnline(id)));
+    res.json({ player });
+  }));
+  const pview = (id: string) => db.transaction((tx) => partyView(tx, id, (x) => live().isOnline(x)));
+  const tellParty = (ids: string[], toast?: string) => { for (const id of ids) live().notify(id, 'party', toast ? { toast } : {}); };
+  api.get('/party', requireUser, needChar, h(async (req, res) => {
+    res.json(await pview(req.characterId!));
+  }));
+  api.post('/party/invite', requireUser, needChar, limit(60_000, 30), h(async (req, res) => {
+    const r = await db.transaction(async (tx) => partyInvite(tx, await lockCharacter(tx, req.characterId!), body(req, nameSchema).name));
+    tellParty([r.toId], `Party invite received!`);
+    res.json({ message: r.message, ...(await pview(req.characterId!)) });
+  }));
+  api.post('/party/accept', requireUser, needChar, h(async (req, res) => {
+    const r = await db.transaction(async (tx) => partyAccept(tx, await lockCharacter(tx, req.characterId!), body(req, idSchema).id));
+    tellParty(r.notifyIds, r.message);
+    res.json({ message: r.message, ...(await pview(req.characterId!)) });
+  }));
+  api.post('/party/decline', requireUser, needChar, h(async (req, res) => {
+    const { fromId } = partyDecline(req.characterId!, body(req, idSchema).id);
+    tellParty([fromId], 'Party invite declined');
+    res.json({ ...(await pview(req.characterId!)) });
+  }));
+  api.post('/party/leave', requireUser, needChar, h(async (req, res) => {
+    const r = partyLeave(req.characterId!);
+    tellParty(r.notifyIds.filter((id) => id !== req.characterId!), r.message);
+    res.json({ message: r.message, ...(await pview(req.characterId!)) });
+  }));
+  api.post('/party/kick', requireUser, needChar, h(async (req, res) => {
+    const targetId = body(req, idSchema).id;
+    const r = partyKick(req.characterId!, targetId);
+    for (const id of r.notifyIds) {
+      if (id === req.characterId!) continue;
+      live().notify(id, 'party', { toast: id === targetId ? 'You were removed from the party' : 'A member left the party' });
+    }
+    res.json({ message: r.message, ...(await pview(req.characterId!)) });
+  }));
   api.post('/social/friends', requireUser, needChar, soc(async (tx, c, req) => {
     const r = await friendRequest(tx, c, body(req, nameSchema).name);
     tell([r.other], r.message.startsWith('You and') ? `${c.name} accepted your friend request` : `${c.name} wants to be friends`);
@@ -428,8 +504,15 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
   // ---------------------------------------------------------- world
   api.post('/world/step', requireUser, needChar, h(async (req, res) => {
     const { dir } = body(req, stepSchema);
-    res.json(await step(db, req.characterId!, dir, cfg.testing));
-    live().touch(req.characterId!);
+    const r = await step(db, req.characterId!, dir, cfg.testing);
+    res.json(r);
+    if ('warp' in r || 'battle' in r || 'refresh' in r) {
+      live().touch(req.characterId!);
+    } else if (r.moved) {
+      const rt = live();
+      if (typeof rt.move === 'function') rt.move(req.characterId!, { x: r.x, y: r.y, facing: r.facing });
+      else rt.touch(req.characterId!);
+    }
   }));
   api.post('/world/interact', requireUser, needChar, h(async (req, res) => {
     const { x, y } = body(req, interactSchema);
@@ -444,6 +527,28 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     const r = await travel(db, req.characterId!, to);
     live().touch(req.characterId!);
     res.json({ ...r, character: await characterState(db, req.characterId!) });
+  }));
+  api.post('/world/encounter', requireUser, needChar, limit(60_000, 30), h(async (req, res) => {
+    const { x, y, speciesId } = body(req, encounterSchema);
+    const battle = await roamingEncounter(db, req.characterId!, x, y, speciesId);
+    live().touch(req.characterId!);
+    res.json({ battle, character: await characterState(db, req.characterId!) });
+  }));
+
+  // ---------------------------------------------------------- daily bounties
+  api.get('/bounties', requireUser, needChar, h(async (req, res) => {
+    const board = await db.transaction(async (tx) => bountyView(await lockCharacter(tx, req.characterId!)));
+    res.json({ board });
+  }));
+  api.post('/bounties/:index/claim', requireUser, needChar, limit(60_000, 20), h(async (req, res) => {
+    const idx = Number(req.params.index);
+    const out = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      return claimBounty(tx, c, idx);
+    });
+    const achievements = await achieve(req.characterId!);
+    res.json({ ...out, achievements, character: await characterState(db, req.characterId!) });
   }));
 
   // ---------------------------------------------------------- quests
@@ -523,6 +628,7 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     const achievements = r.outcome ? await achieve(req.characterId!) : [];
     res.json({ ...r, achievements });
     live().touch(req.characterId!);
+    if (r.outcome) for (const m of partyMemberIds(req.characterId!)) if (m !== req.characterId!) live().notify(m, 'party');
   }));
 
   app.get('/health', (_req, res) => { res.json({ ok: true }); });

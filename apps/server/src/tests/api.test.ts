@@ -523,7 +523,8 @@ describe('guilds', () => {
     const a = await newPlayer('Founder'), b = await newPlayer('Joiner');
     await a.agent.post('/api/guilds').send({ name: 'Dawn Riders' }).expect(409); // level 1
     await place(a.character.id, 'sunmeadow', 9, 4, { level: 12 });
-    await db.update(creatureInstances).set({ level: 12, hp: 120 }).where(eq(creatureInstances.ownerId, a.character.id));
+    await db.update(characterStats).set({ hp: 400, mp: 100 }).where(eq(characterStats.characterId, a.character.id));
+    await db.update(creatureInstances).set({ level: 16, hp: 250 }).where(eq(creatureInstances.ownerId, a.character.id));
     await db.update(currencies).set({ amount: 1500 }).where(sql`${currencies.characterId} = ${a.character.id} and ${currencies.kind} = 'gold'`);
     const g = await a.agent.post('/api/guilds').send({ name: 'Dawn Riders' }).expect(200);
     expect(g.body.social.guild).toMatchObject({ name: 'Dawn Riders', rank: 'leader' });
@@ -547,7 +548,8 @@ describe('guild raids', () => {
     await a.agent.get('/api/guilds/raid').expect(200).then((r) => expect(r.body.raid).toBeNull());
     await a.agent.post('/api/guilds/raid/fight').send({}).expect(409); // no guild
     await place(a.character.id, 'sunmeadow', 9, 4, { level: 12 });
-    await db.update(creatureInstances).set({ level: 12, hp: 120 }).where(eq(creatureInstances.ownerId, a.character.id));
+    await db.update(characterStats).set({ hp: 400, mp: 100 }).where(eq(characterStats.characterId, a.character.id));
+    await db.update(creatureInstances).set({ level: 16, hp: 250 }).where(eq(creatureInstances.ownerId, a.character.id));
     await db.update(currencies).set({ amount: 1500 }).where(sql`${currencies.characterId} = ${a.character.id} and ${currencies.kind} = 'gold'`);
     await a.agent.post('/api/guilds').send({ name: 'Raid Club' }).expect(200);
     const v = (await a.agent.get('/api/guilds/raid').expect(200)).body.raid;
@@ -569,7 +571,7 @@ describe('guild raids', () => {
     let out = r1.body;
     if (out.battle.status === 'active') {
       turn = out.battle.turn;
-      out = (await a.agent.post(`/api/battles/${b.id}/actions`).send({ turn, actions: living(out.battle).map((x) => ({ actor: x.id, kind: x.id === 'c' ? 'flee' : 'defend' })) }).expect(200)).body;
+      out = (await a.agent.post(`/api/battles/${b.id}/actions`).send({ turn, actions: living(out.battle).map((x, idx) => ({ actor: x.id, kind: idx === 0 ? 'flee' : 'defend' })) }).expect(200)).body;
     }
     expect(out.outcome.raid.damage).toBeGreaterThan(0);
     const after = (await a.agent.get('/api/guilds/raid').expect(200)).body.raid;
@@ -593,7 +595,8 @@ describe('guild raids', () => {
   it('allows only a few raid fights a day', async () => {
     const a = await newPlayer('Tiredraider');
     await place(a.character.id, 'sunmeadow', 9, 4, { level: 12 });
-    await db.update(creatureInstances).set({ level: 12, hp: 120 }).where(eq(creatureInstances.ownerId, a.character.id));
+    await db.update(characterStats).set({ hp: 400, mp: 100 }).where(eq(characterStats.characterId, a.character.id));
+    await db.update(creatureInstances).set({ level: 16, hp: 250 }).where(eq(creatureInstances.ownerId, a.character.id));
     await db.update(currencies).set({ amount: 1500 }).where(sql`${currencies.characterId} = ${a.character.id} and ${currencies.kind} = 'gold'`);
     await a.agent.post('/api/guilds').send({ name: 'Sleepy Club' }).expect(200);
     for (let i = 0; i < RAID.fightsPerDay; i++) {
@@ -1104,5 +1107,105 @@ describe('guild farm', () => {
     await a.agent.post('/api/guilds/leave').send({}).expect(200);
     const [home] = await db.select().from(creatureInstances).where(eq(creatureInstances.id, one.id));
     expect(home.location).toBe('den');
+  });
+});
+
+describe('player inspect and party', () => {
+  it('inspects players, forms up to 3-tamer parties, grants +15% same-map XP, and handles kick/leave', async () => {
+    const a = await newPlayer('PartyLead', 'vanguard', 'cindrel');
+    const b = await newPlayer('PartyMate', 'mystic', 'cindrel');
+    const c = await newPlayer('PartyThird', 'striker', 'cindrel');
+    const d = await newPlayer('PartyFourth', 'beastcaller', 'cindrel');
+
+    const insp = (await a.agent.get('/api/players/partymate/inspect').expect(200)).body.player;
+    expect(insp).toMatchObject({ name: 'PartyMate', classId: 'mystic', level: 1 });
+    expect(insp.power).toBeGreaterThan(0);
+    expect(insp.team).toHaveLength(1);
+    await a.agent.get('/api/players/NobodyHere/inspect').expect(404);
+
+    // invite & accept up to 3 members, reject 4th
+    await a.agent.post('/api/party/invite').send({ name: 'PartyMate' }).expect(200);
+    const bView = (await b.agent.get('/api/party').expect(200)).body;
+    expect(bView.invites).toHaveLength(1);
+    const joined = (await b.agent.post('/api/party/accept').send({ id: a.character.id }).expect(200)).body;
+    expect(joined.party.members).toHaveLength(2);
+
+    await a.agent.post('/api/party/invite').send({ name: 'PartyThird' }).expect(200);
+    await c.agent.post('/api/party/accept').send({ id: a.character.id }).expect(200);
+    await a.agent.post('/api/party/invite').send({ name: 'PartyFourth' }).expect(409);
+
+    // wild battle on the same map grants +15% Party Bond XP
+    let battle = await findBattle(a.agent, a.character.id);
+    let out: { outcome?: { lines: string[]; rewards?: { charXp: number } } } | undefined;
+    for (let i = 0; i < 30 && battle.status === 'active'; i++) {
+      const r = await a.agent.post(`/api/battles/${battle.id}/actions`).send({ turn: battle.turn, actions: autoActions(battle) }).expect(200);
+      battle = r.body.battle;
+      out = r.body;
+    }
+    expect(out?.outcome?.lines.some((l) => l.includes('Party Bond bonus: +15% XP'))).toBe(true);
+
+    // non-leader cannot kick; leader kicks 3rd, then leaving disbands 2-person party
+    await b.agent.post('/api/party/kick').send({ id: c.character.id }).expect(403);
+    await a.agent.post('/api/party/kick').send({ id: c.character.id }).expect(200);
+    expect((await c.agent.get('/api/party').expect(200)).body.party).toBeNull();
+    await b.agent.post('/api/party/leave').send({}).expect(200);
+    expect((await a.agent.get('/api/party').expect(200)).body.party).toBeNull();
+  });
+});
+
+describe('roaming encounters, daily bounties and town bank', () => {
+  it('validates roaming wild encounters strictly against map zones and species tables', async () => {
+    const a = await newPlayer('RoamHunter');
+    // standing in town: far from grass zone -> rejected
+    await a.agent.post('/api/world/encounter').send({ x: 1, y: 10, speciesId: 'cindrel' }).expect(400);
+    // move into west meadow grass ('g')
+    await place(a.character.id, 'sunmeadow', 1, 10);
+    const zoneSpecies = SUNMEADOW.zones.g.table[0][0];
+    const b = (await a.agent.post('/api/world/encounter').send({ x: 1, y: 10, speciesId: zoneSpecies }).expect(200)).body.battle;
+    expect(b.kind).toBe('wild');
+    expect(b.enemies[0].speciesId).toBe(zoneSpecies);
+  });
+
+  it('tracks daily bounties on battle wins and pays rewards once per day', async () => {
+    const a = await newPlayer('BountyAce');
+    const b0 = (await a.agent.get('/api/bounties').expect(200)).body.board;
+    expect(b0.bounties).toHaveLength(3);
+    // cannot claim unfinished bounty
+    await a.agent.post('/api/bounties/0/claim').send({}).expect(409);
+    // mark slot 0 completed in flags for today and claim once
+    const row = await charRow(a.character.id);
+    await db.update(characters).set({ flags: { ...row.flags, bday: b0.day, bp0: b0.bounties[0].need, bc0: false } }).where(eq(characters.id, a.character.id));
+    const gBefore = await gold(a.character.id);
+    const claimed = (await a.agent.post('/api/bounties/0/claim').send({}).expect(200)).body;
+    expect(claimed.board.bounties[0].claimed).toBe(true);
+    expect(await gold(a.character.id)).toBe(gBefore + b0.bounties[0].rewards.gold);
+    await a.agent.post('/api/bounties/0/claim').send({}).expect(409);
+  });
+
+  it('deposits and withdraws stacked items and enhanced gear safely in the Town Storage Vault', async () => {
+    const a = await newPlayer('VaultKeeper');
+    // give an enhanced sword + 5 potions
+    await db.transaction(async (tx) => {
+      await addItem(tx, a.character.id, 'iron_sword', 1, { kind: 'test' });
+      await addItem(tx, a.character.id, 'potion', 5, { kind: 'test' });
+    });
+    const inv0 = (await a.agent.get('/api/character').expect(200)).body.character.inventory;
+    const sword = inv0.find((i: { itemId: string }) => i.itemId === 'iron_sword');
+    await db.update(itemInstances).set({ enhance: 4 }).where(eq(itemInstances.id, sword.instanceId));
+    const pot = inv0.find((i: { itemId: string }) => i.itemId === 'potion');
+
+    // deposit sword (+4) and 3 potions
+    const d1 = (await a.agent.post('/api/bank/deposit').send({ instanceId: sword.instanceId, qty: 1 }).expect(200)).body;
+    expect(d1.bank.items).toHaveLength(1);
+    expect(d1.bank.items[0]).toMatchObject({ itemId: 'iron_sword', enhance: 4, qty: 1 });
+    expect(d1.character.inventory.some((i: { itemId: string }) => i.itemId === 'iron_sword')).toBe(false);
+
+    const d2 = (await a.agent.post('/api/bank/deposit').send({ instanceId: pot.instanceId, qty: 3 }).expect(200)).body;
+    expect(d2.bank.items).toHaveLength(2);
+    const bankSword = d2.bank.items.find((x: { itemId: string }) => x.itemId === 'iron_sword');
+
+    // withdraw sword and confirm +4 enhancement is preserved
+    const w1 = (await a.agent.post('/api/bank/withdraw').send({ bankId: bankSword.bankId, qty: 1 }).expect(200)).body;
+    expect(w1.character.inventory.find((i: { itemId: string }) => i.itemId === 'iron_sword')).toMatchObject({ enhance: 4 });
   });
 });

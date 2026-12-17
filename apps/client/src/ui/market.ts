@@ -8,6 +8,7 @@ import { itemSvg } from '../art/itemArt';
 import { chip, h, svg, toast } from '../dom';
 import { store } from '../store';
 import { closeModal, modal } from './panels';
+import { bankModal } from './bank';
 
 const statLine = (s?: ItemDef['stats'], mult = 1) => s ? Object.entries(s).map(([k, v]) => `+${+((v as number) * mult).toFixed(1)} ${k.toUpperCase()}`).join(' · ') : '';
 const rarity = (it: ItemDef) => chip(RARITY_INFO[it.rarity].name, RARITY_INFO[it.rarity].color);
@@ -64,7 +65,7 @@ export function shopModal(shopId: string, tab: 'buy' | 'sell' = 'buy') {
     purse(c),
     tabs(tab, [['buy', 'Buy'], ['sell', 'Sell']], (t) => shopModal(shopId, t)),
     tab === 'buy' ? buyList(shopId, c, redraw) : sellList(shopId, c, redraw),
-  ], [['Leave', 'ghost', closeModal]]);
+  ], [['🏦 Storage Vault', 'dark', () => { void bankModal(); }], ['Leave', 'ghost', closeModal]]);
 }
 
 // ------------------------------------------------------------------ forge

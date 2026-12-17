@@ -6,6 +6,17 @@ export interface PatchNote { id: string; date: string; title: string; items: str
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-17-mmorpg-complete', date: 'December 17, 2026', title: 'Parties, Player Inspect, Roaming Monsters, Bounties, Storage Vault, Grid Bag & Music',
+    items: [
+      'Click-to-Inspect & 3-Tamer Parties: tap any tamer on the map to target them, inspect their gear and active team, whisper, trade, duel, or invite up to 3 tamers into a Party with [Party] chat (/p) and a +15% Bond XP bonus when fighting on the same map.',
+      'Visible Roaming Wild Monsters: wild creatures now patrol, idle, and aggro inside regional habitats on the map — click or step up to them to start a wild battle right away.',
+      'Daily Bounty Noticeboards: check any town Noticeboard or the top of Quests (J) for 3 fresh daily tamer contracts that pay XP, gold, gems, Bond Seals, and Forge Stones.',
+      'Town Storage Vault (Bank): safely store extra gear (keeping +enhancement ranks!) and stacked materials away from shops, crafting, and trades via Bag (B), Quick-Bar [4], or any shop.',
+      'Classic MMORPG Grid Bag, Paper-Doll Equipment & 1-4 Quick-Bar: Bag (B) is now an icon slot grid with rarity borders, category filters, and sorting; Character (C) shows visual Paper-Doll gear slots; keys 1-4 give instant access to Draughts, Tonics, Bounties, and your Vault.',
+      'Fantasy Music Engine, Settings Window & Faster Loading: added original looping music for every region, battles, and the Guild Farm, a new Settings (⚙) window with Master/Music/SFX volume sliders and Weather toggle, plus lazy-loaded creature art and split bundles for much faster page loads.',
+    ],
+  },
+  {
     id: '2026-12-15-phase3-painted-world', date: 'December 15, 2026', title: '100% painted creatures, new arenas, painted cottages & weather',
     items: [
       'Every single creature in Wildbond (all 74 of 74!) now has original painted art — newly painted: Ashhound, Craghorn, Scorchwing, Voltlynx, Cloudhart, Zephyrine, Voidmoth, Starfin, and Duskmane.',

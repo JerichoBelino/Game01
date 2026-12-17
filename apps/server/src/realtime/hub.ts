@@ -11,8 +11,9 @@ import type { Db } from '../db/client.js';
 import { battles, characters, messages } from '../db/schema.js';
 import { COOKIE, type Sessions } from '../middleware/auth.js';
 import { friendIds, guildOf } from '../modules/social/service.js';
+import { partyLeave, partyMemberIds } from '../modules/social/party.js';
 import { involves } from '../modules/world/guards.js';
-import type { Realtime } from './types.js';
+import type { MovePatch, Realtime } from './types.js';
 
 export interface Presence {
   id: string; name: string; classId: string; level: number; title: string | null; appearance: unknown;
@@ -59,6 +60,28 @@ export class Hub implements Realtime {
   isOnline(id: string) { return this.online.has(id); }
   notify(id: string, event: string, data?: unknown) { this.io.to(`char:${id}`).emit(event, data ?? {}); }
   touch(id: string) { if (this.online.has(id)) void this.refresh(id).catch(() => {}); }
+  move(id: string, patch: MovePatch) {
+    const o = this.online.get(id);
+    if (!o) return;
+    const beforeMap = o.p.mapId;
+    o.p = {
+      ...o.p,
+      ...(patch.mapId ? { mapId: patch.mapId } : {}),
+      x: patch.x,
+      y: patch.y,
+      facing: patch.facing,
+      ...(patch.battle !== undefined ? { battle: patch.battle } : {}),
+    };
+    if (beforeMap !== o.p.mapId) {
+      for (const s of o.sockets) { s.leave(`map:${beforeMap}`); s.join(`map:${o.p.mapId}`); }
+      this.io.to(`map:${beforeMap}`).emit('player:leave', { id });
+      this.io.to(`map:${o.p.mapId}`).except(`char:${id}`).emit('player:join', o.p);
+      this.notify(id, 'players', this.playersOn(o.p.mapId).filter((p) => p.id !== id));
+      for (const m of partyMemberIds(id)) if (m !== id && this.online.has(m)) this.notify(m, 'party');
+    } else {
+      this.io.to(`map:${o.p.mapId}`).except(`char:${id}`).emit('player:update', o.p);
+    }
+  }
 
   private async load(id: string): Promise<{ p: Presence; guildId: string | null } | null> {
     const [c] = await this.db.select().from(characters).where(eq(characters.id, id));
@@ -98,6 +121,8 @@ export class Hub implements Realtime {
     if (o.sockets.size) return;
     this.online.delete(id);
     this.io.to(`map:${o.p.mapId}`).emit('player:leave', { id });
+    const left = partyLeave(id);
+    for (const m of left.notifyIds) if (m !== id && this.online.has(m)) this.notify(m, 'party', { toast: `${o.p.name} left the party` });
     await this.tellFriends(id).catch(() => {});
   }
 
@@ -128,6 +153,9 @@ export class Hub implements Realtime {
       this.notify(id, 'players', this.playersOn(o.p.mapId).filter((p) => p.id !== id));
     } else {
       this.io.to(`map:${o.p.mapId}`).except(`char:${id}`).emit('player:update', o.p);
+    }
+    if (before.mapId !== o.p.mapId || before.level !== o.p.level) {
+      for (const m of partyMemberIds(id)) if (m !== id && this.online.has(m)) this.notify(m, 'party');
     }
     if (beforeGuild !== o.guildId) {
       for (const s of o.sockets) { if (beforeGuild) s.leave(`guild:${beforeGuild}`); if (o.guildId) s.join(`guild:${o.guildId}`); }
@@ -179,6 +207,13 @@ export class Hub implements Realtime {
       const [m] = await this.db.insert(messages).values({ fromId: id, toId: t.id, channel: 'whisper', body }).returning();
       const l = this.line(m.id, 'whisper', from, body, m.createdAt, t.name);
       this.io.to([`char:${t.id}`, `char:${id}`]).emit('chat', l);
+      return { ok: true };
+    }
+    if (ch === 'party') {
+      const members = partyMemberIds(id);
+      if (members.length < 2) return { error: 'You are not in a party' };
+      const l = this.line(`pty-${now}-${Math.random().toString(36).slice(2, 7)}`, 'party', from, body, new Date(now));
+      this.io.to(members.map((m) => `char:${m}`)).emit('chat', l);
       return { ok: true };
     }
     if (ch === 'guild' && !o.guildId) return { error: 'You are not in a guild' };

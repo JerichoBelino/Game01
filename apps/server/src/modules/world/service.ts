@@ -76,7 +76,7 @@ export async function step(db: Db, characterId: string, dir: Dir, testing = fals
     const zone = map.zones[tile];
     if (zone && steps >= 3) {
       const rng = new Rng(randomSeed());
-      if (rng.chance(zone.rate)) {
+      if (rng.chance(zone.rate * 0.55)) {
         const b = await startWildBattle(tx, { ...c, x: nx, y: ny }, zone, rng);
         if (b) {
           await tx.update(characters).set({ stepsSinceEncounter: 0 }).where(eq(characters.id, c.id));
@@ -85,6 +85,36 @@ export async function step(db: Db, characterId: string, dir: Dir, testing = fals
       }
     }
     return base;
+  });
+}
+
+/**
+ * Starts a wild battle with a visible roaming wild creature near `(x, y)`.
+ * Server validates the tamer is within 2 tiles of `(x, y)`, that `(x, y)` (or an adjacent tile) is an encounter
+ * zone on their current map, and that `speciesId` (if supplied) actually belongs to that zone's table.
+ */
+export async function roamingEncounter(db: Db, characterId: string, x: number, y: number, speciesId?: string) {
+  return db.transaction(async (tx) => {
+    const c = await lockCharacter(tx, characterId);
+    await activeBattleGuard(tx, characterId);
+    const run = parseRun(c.flags.dun);
+    if (run) throw new HttpError(409, `You are still inside ${DUNGEONS[run.id].name}.`);
+    if (Math.max(Math.abs(c.x - x), Math.abs(c.y - y)) > 2) throw new HttpError(400, 'Move closer to engage that creature');
+    const map = getMap(c.mapId);
+    let zone = map.zones[tileAt(map, x, y)];
+    if (!zone) {
+      // allow a roaming sprite that stepped 1 tile across the edge of its habitat
+      for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+        const z = map.zones[tileAt(map, x + dx, y + dy)];
+        if (z) { zone = z; break; }
+      }
+    }
+    if (!zone) throw new HttpError(400, 'No wild creatures roam there');
+    const rng = new Rng(randomSeed());
+    const b = await startWildBattle(tx, c, zone, rng, speciesId);
+    if (!b) throw new HttpError(409, 'Your team is too tired to fight. Rest at the spring first.');
+    await tx.update(characters).set({ stepsSinceEncounter: 0 }).where(eq(characters.id, c.id));
+    return battleView(b);
   });
 }
 

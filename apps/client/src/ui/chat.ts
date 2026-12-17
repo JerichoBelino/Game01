@@ -3,10 +3,10 @@ import { CHAT_MAX } from '@wildbond/shared';
 import { h } from '../dom';
 import { net, type ChatChannel, type ChatLine } from '../net';
 
-type Tab = 'all' | 'world' | 'map' | 'guild' | 'whisper';
-const TABS: [Tab, string][] = [['all', 'All'], ['world', 'World'], ['map', 'Local'], ['guild', 'Guild'], ['whisper', 'Whisper']];
-const SEND: [ChatChannel, string][] = [['map', 'Local'], ['world', 'World'], ['guild', 'Guild'], ['whisper', 'Whisper']];
-const TAG: Record<ChatLine['channel'], string> = { world: 'World', map: 'Local', guild: 'Guild', whisper: 'W', system: '!' };
+type Tab = 'all' | 'world' | 'map' | 'party' | 'guild' | 'whisper';
+const TABS: [Tab, string][] = [['all', 'All'], ['world', 'World'], ['map', 'Local'], ['party', 'Party'], ['guild', 'Guild'], ['whisper', 'Whisper']];
+const SEND: [ChatChannel, string][] = [['map', 'Local'], ['world', 'World'], ['party', 'Party'], ['guild', 'Guild'], ['whisper', 'Whisper']];
+const TAG: Record<ChatLine['channel'], string> = { world: 'World', map: 'Local', party: 'Party', guild: 'Guild', whisper: 'W', system: '!' };
 
 export class ChatBox {
   el: HTMLElement;
@@ -111,8 +111,8 @@ export class ChatBox {
     if (!body) return;
     let ch = this.pick.value as ChatChannel;
     let to = this.to.value.trim();
-    // slash commands: /w name text, /g text, /l text, /world text
-    const m = body.match(/^\/(w|whisper|g|guild|l|local|s|world|y)\s+(.*)$/i);
+    // slash commands: /w name text, /p text, /g text, /l text, /world text
+    const m = body.match(/^\/(w|whisper|p|party|g|guild|l|local|s|world|y)\s+(.*)$/i);
     if (m) {
       const cmd = m[1].toLowerCase();
       body = m[2];
@@ -120,7 +120,7 @@ export class ChatBox {
         const [name, ...rest] = body.split(' ');
         to = name; body = rest.join(' ').trim(); ch = 'whisper';
         this.pick.value = 'whisper'; this.to.value = name; this.syncPick();
-      } else ch = cmd.startsWith('g') ? 'guild' : cmd === 'world' || cmd === 'y' ? 'world' : 'map';
+      } else ch = cmd.startsWith('p') ? 'party' : cmd.startsWith('g') ? 'guild' : cmd === 'world' || cmd === 'y' ? 'world' : 'map';
     }
     if (!body) return;
     if (ch === 'whisper' && !to) { net.system('Type a name to whisper to.'); this.to.focus(); return; }

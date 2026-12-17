@@ -54,11 +54,16 @@ function tail(k: CreatureLook['tail'], x: number, y: number, c1: string, c3: str
 
 let gid = 0;
 
-/** Painted creature art (200×200, feet at y 176, facing right), inlined so it also works inside SVG data URLs. */
+/** Painted creature art (200×200, feet at y 176, facing right), served as hashed cacheable WebP URLs. */
 const PAINTED: Record<string, string> = Object.fromEntries(
-  Object.entries(import.meta.glob('./painted/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>)
+  Object.entries(import.meta.glob('./painted/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)
     .map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -5), url]),
 );
+
+/** Returns the hashed asset URL for a painted creature/boss species, if one exists. */
+export function paintedCreatureUrl(speciesId: string): string | undefined {
+  return PAINTED[speciesId];
+}
 
 /** Returns an SVG string for a species. `size` sets the raster size used when turned into a texture. */
 export function creatureSvg(speciesId: string, opts: { flip?: boolean; size?: number } = {}): string {

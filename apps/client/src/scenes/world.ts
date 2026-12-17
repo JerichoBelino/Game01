@@ -1,5 +1,6 @@
 import { currentGoal, publishGoal } from '../ui/guide';
 import { sfx } from '../audio/sfx';
+import { music } from '../audio/music';
 import Phaser from 'phaser';
 import { api, ApiError, type BattleView, type Dir, type MapView } from '../api';
 import { buildIsoWorld, cratesProp, flowerBedProp, houseProp, lampProp, noticeboardProp, palmProp, signProp, treeProp, TW, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type IsoWorld, type Prop } from '../art/isoWorld';
@@ -15,6 +16,9 @@ import { BOSS_CORE, canStepGrid, DIR_DELTA, DIR_IDS, dirFromDelta, findPathAStar
 import { announceQuests, QuestTracker, questOfferModal, travelModal } from '../ui/quests';
 import { forgeModal, shopModal } from '../ui/market';
 import { OtherPlayers } from './others';
+import { WildRoamers, type RoamerHit } from './roamers';
+import { bountyBoardModal, resetBounties } from '../ui/bounties';
+import type { Presence } from '../net';
 import { dungeonModal, runModal } from '../ui/live';
 
 const DIRS = DIR_DELTA;
@@ -35,6 +39,8 @@ export class WorldOverlay {
   onMapReady: (iso: IsoWorld, map: MapView) => void = () => {};
   /** called every frame with the hero's smooth world coordinates for the live minimap dot */
   onHeroPos: (wx: number, wy: number) => void = () => {};
+  /** called when the player taps another tamer on the map */
+  onSelectPlayer: (p: Presence | null) => void = () => {};
   tracker: QuestTracker;
 
   constructor(private stage: HTMLElement) {
@@ -123,6 +129,10 @@ export class WorldScene extends Phaser.Scene {
   private idleTimer = 0;
   private npcSprites: { anim: ActorAnimator }[] = [];
   private nightLights: { obj: Phaser.GameObjects.Arc | Phaser.GameObjects.Ellipse; dayA: number; nightA: number }[] = [];
+  private boards: { x: number; y: number }[] = [];
+  private roamers?: WildRoamers;
+  private routeRoamer: RoamerHit | null = null;
+  private engagingRoamer = false;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private overlay!: WorldOverlay;
   private lookKey = '';
@@ -142,6 +152,9 @@ export class WorldScene extends Phaser.Scene {
     this.npcLabels = [];
     this.npcSprites = [];
     this.nightLights = [];
+    this.boards = [];
+    this.routeRoamer = null;
+    this.engagingRoamer = false;
     this.marks = [];
     this.ensureQuestBubbles();
     const m = this.map();
@@ -268,7 +281,11 @@ export class WorldScene extends Phaser.Scene {
         this.tweens.add({ targets: glow, scale: { from: 0.92, to: 1.1 }, duration: 1800 + Math.random() * 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
       } else if (d.kind === 'crates') place('decor-crates', cratesProp(), d.x, d.y, d.depthY);
       else if (d.kind === 'flowers') place('decor-flowers', flowerBedProp(), d.x, d.y, d.depthY);
-      else if (d.kind === 'board') place('decor-board', noticeboardProp(), d.x, d.y, d.depthY);
+      else if (d.kind === 'board') {
+        place('decor-board', noticeboardProp(), d.x, d.y, d.depthY);
+        this.boards.push({ x: d.x, y: d.y });
+        this.npcLabels.push({ x: d.x, y: d.y, labels: [this.add.text(d.x, d.y - 54, '📋 Bounties', nameStyle('#ffd86a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+      }
     }
     // gentle rising chimney smoke wisps on cottages
     for (const ch of this.iso.chimneys) {
@@ -286,7 +303,8 @@ export class WorldScene extends Phaser.Scene {
         this.time.delayedCall(i * 950 + Math.random() * 400, rise);
       }
     }
-    this.spawnWeather(m.theme);
+    if (sfx.prefs.weather) this.spawnWeather(m.theme);
+    music.play(m.theme);
     this.overlay.onMapReady(this.iso, m);
     await Promise.all(m.npcs.filter((n) => !(n.bossId && BOSS_CORE[n.bossId]) && n.role !== 'dungeon').map(async (n) => {
       const key = await npcChibi(this, n.char);
@@ -322,6 +340,8 @@ export class WorldScene extends Phaser.Scene {
     this.refreshTags();
     this.makeGuide();
     this.others = new OtherPlayers(this, this.iso, m.id);
+    this.roamers = new WildRoamers(this, this.iso, m);
+    this.roamers.setGrace(2000);
     this.cameras.main.setBounds(0, -120, this.iso.width, this.iso.height + 120);
     this.cameras.main.startFollow(this.player, false, 0.16, 0.16, 0, 20);
     this.cameras.main.setBackgroundColor({ coast: '#2f7fae', volcanic: '#2a1410', highland: '#5a7a90', sanctum: '#120c28', meadow: '#2a4a5e' }[m.theme] ?? '#2a4a5e');
@@ -379,7 +399,7 @@ export class WorldScene extends Phaser.Scene {
     if (!this.wired) {
       // scene-level listeners survive restarts, so they are added once
       this.wired = true;
-      this.events.on(Phaser.Scenes.Events.WAKE, () => { this.syncFromStore(); this.overlay.onMoved(); });
+      this.events.on(Phaser.Scenes.Events.WAKE, () => { this.syncFromStore(); this.roamers?.setGrace(3600); resetBounties(); music.play(this.map().theme); this.overlay.onMoved(); });
       const off = store.onChange(() => { if (!this.player) return; void this.makePlayerLook(); this.syncGearAndLevel(); this.refreshTags(); this.refreshMarks(); this.refreshGuide(); });
       this.events.once(Phaser.Scenes.Events.DESTROY, off);
     }
@@ -692,15 +712,39 @@ export class WorldScene extends Phaser.Scene {
     return this.moving || this.overlay.talking || !!drawerOpen() || modalOpen() || store.busy || !this.scene.isActive();
   }
 
-  update(_time: number, deltaMs: number) {
+  update(time: number, deltaMs: number) {
     const dt = Math.min(0.05, deltaMs / 1000);
     this.animatePlayer(dt);
     this.placeTags();
     this.placeGuide();
     this.others?.place(dt);
     if (this.player) this.overlay.onHeroPos(this.player.x, this.player.y);
+    const touched = this.roamers?.update(time, dt, this.px, this.py, this.overlay.talking || !!drawerOpen() || modalOpen() || store.busy || this.engagingRoamer);
+    if (touched && !this.moving && !this.blocked()) {
+      void this.engageRoamer(touched);
+      return;
+    }
     if (!this.player || this.blocked()) return;
     this.pumpMove();
+  }
+
+  private async engageRoamer(r: RoamerHit) {
+    if (this.engagingRoamer || store.busy) return;
+    this.engagingRoamer = true;
+    this.route = [];
+    this.routeTalk = null;
+    this.routeRoamer = null;
+    this.roamers?.consume(r.id);
+    try {
+      const res = await api.encounter(r.x, r.y, r.speciesId);
+      store.setChar(res.character);
+      this.startBattle(res.battle);
+    } catch (e) {
+      if (e instanceof ApiError && e.status !== 400) toast(e.message);
+      this.roamers?.setGrace(2000);
+    } finally {
+      this.engagingRoamer = false;
+    }
   }
 
   /** Reads 8-directional keyboard or touch D-pad input, sliding along walls when a diagonal is half-blocked. */
@@ -736,6 +780,13 @@ export class WorldScene extends Phaser.Scene {
     const [ddx, ddy] = DIRS[next];
     this.routeAt = { x: this.px + ddx, y: this.py + ddy };
     void this.step(next).then(() => {
+      if (this.routeRoamer && Math.max(Math.abs(this.routeRoamer.x - this.px), Math.abs(this.routeRoamer.y - this.py)) <= 2) {
+        const hit = this.routeRoamer;
+        this.routeRoamer = null;
+        this.endRoute();
+        void this.engageRoamer(hit);
+        return;
+      }
       if (this.route.length || !this.routeTalk) return;
       const t = this.routeTalk;
       this.routeTalk = null;
@@ -816,8 +867,43 @@ export class WorldScene extends Phaser.Scene {
     return DIR_IDS.map((d) => ({ x: tx + DIRS[d][0], y: ty + DIRS[d][1] })).filter((g) => !this.solid(g.x, g.y));
   }
 
+  setSelectedPlayer(id: string | null) {
+    this.others?.setSelected(id);
+  }
+
   private clickTo(wx: number, wy: number) {
     if (!this.player || this.overlay.talking || drawerOpen() || modalOpen() || store.busy) return;
+    const other = this.others?.pickAt(wx, wy);
+    if (other) {
+      this.others?.setSelected(other.id);
+      this.overlay.onSelectPlayer(other);
+      return;
+    }
+    const board = this.boards.find((b) => Math.abs(wx - b.x) < 34 && wy < b.y + 12 && wy > b.y - 68);
+    if (board) {
+      sfx.click();
+      void bountyBoardModal();
+      return;
+    }
+    const roamer = this.roamers?.pickAt(wx, wy);
+    if (roamer) {
+      sfx.click();
+      if (Math.max(Math.abs(roamer.x - this.px), Math.abs(roamer.y - this.py)) <= 2 && !this.moving) {
+        void this.engageRoamer(roamer);
+        return;
+      }
+      const goals = this.adjacentGoals(roamer.x, roamer.y);
+      const origin = this.moving && this.stepGoal ? this.stepGoal : { x: this.px, y: this.py };
+      const path = goals.length ? this.findPath(goals, origin) : null;
+      if (path) {
+        this.route = path;
+        this.routeAt = { x: origin.x, y: origin.y };
+        this.routeTalk = null;
+        this.routeRoamer = roamer;
+        this.showClick(roamer.x, roamer.y);
+        return;
+      }
+    }
     const m = this.map();
     // a click anywhere on a villager's figure (not just their feet) means them; the nearest one wins
     const hit = m.npcs

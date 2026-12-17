@@ -16,6 +16,7 @@ import { loadBackdrop, paintArena, GRID_D, makeIso, type ArenaTheme, type Iso } 
 import { auraFx, ensureFxTextures, healFx, impactFx, puffFx } from './fx';
 import { installFx, ShockFX } from './shaders';
 import { sfx } from '../audio/sfx';
+import { music } from '../audio/music';
 
 interface View {
   f: Fighter;
@@ -78,6 +79,7 @@ export class BattleScene extends Phaser.Scene {
     stage.append(this.turnTag);
     this.ui = new CommandBar(stage, this);
     document.body.classList.add('in-battle');
+    music.play('battle');
     this.duelSeen.clear();
     const offs = this.b.duel ? [
       net.on('duel:round', (d) => void this.duelRound(d as DuelRoundView)),

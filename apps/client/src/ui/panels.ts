@@ -1,5 +1,6 @@
-import { CLASSES, ELEMENT_INFO, HEROES, ITEMS, PASSIVES, RARITY_INFO, SKILLS, SPECIES, STATUS_INFO, getSkill, applyXp, feedXp, type ClassId } from '@wildbond/shared';
+import { CLASSES, ELEMENT_INFO, HEROES, ITEMS, PASSIVES, RARITIES, RARITY_INFO, SKILLS, SPECIES, STATUS_INFO, getSkill, applyXp, feedXp, type ClassId } from '@wildbond/shared';
 import { api, ApiError, type CharacterView, type CreatureView } from '../api';
+import { sfx } from '../audio/sfx';
 import { creatureSvg } from '../art/creatureArt';
 import { portraitSvg } from '../art/portrait';
 import { itemSvg } from '../art/itemArt';
@@ -9,6 +10,8 @@ import { chibiSvg, playerChibi } from '../art/chibi';
 import { bar, chip, clear, h, svg, toast } from '../dom';
 import { store } from '../store';
 import { questPanel } from './quests';
+import { resetBounties } from './bounties';
+import { bankModal } from './bank';
 import { summonPanel } from './market';
 import { socialPanel } from './social';
 import { awardsPanel } from './live';
@@ -52,6 +55,7 @@ export function openDrawer(k: DrawerKind) {
   if (k !== 'pets') petFocus = null;
   if (k === 'formation') resetFormation();
   if (k === 'hall') resetHall();
+  if (k === 'quests') resetBounties();
   renderDrawer();
   onDrawerChange.forEach((f) => f(k));
 }
@@ -71,7 +75,7 @@ function renderDrawer() {
   if (current === 'pets') body.append(...petsPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'bag') body.append(...bagPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'dex') body.append(...dexPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
-  if (current === 'quests') body.append(...questPanel(c).filter((n): n is NonNullable<typeof n> => !!n));
+  if (current === 'quests') body.append(...questPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'awards') body.append(...awardsPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'formation') body.append(...formationPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
   if (current === 'social') body.append(...socialPanel(c, renderDrawer).filter((n): n is NonNullable<typeof n> => !!n));
@@ -171,12 +175,22 @@ function characterPanel(c: CharacterView) {
     h('section', { class: 'sect' }, h('h3', {}, 'Stats (with gear)'),
       h('div', { class: 'statgrid' }, stat('Attack', c.stats.atk), stat('Defense', c.stats.def), stat('Speed', c.stats.spd), stat('Crit', `${c.stats.crit}%`), stat('Resist', c.stats.res))),
     h('section', { class: 'sect' }, h('h3', {}, 'Equipment'),
-      h('ul', { class: 'items' }, ...(['weapon', 'armor', 'accessory'] as const).map((slot) => {
+      h('div', { class: 'paperdoll' }, ...([
+        ['weapon', '⚔ Weapon'],
+        ['armor', '🛡 Armor'],
+        ['accessory', '💍 Accessory'],
+      ] as const).map(([slot, label]) => {
         const e = c.equipment[slot];
         const it = e ? ITEMS[e.itemId] : null;
-        return h('li', { class: 'has-ic' }, it ? h('span', { class: 'it-ic' }, svg(itemSvg(e!.itemId))) : h('span', { class: 'it-ic empty' }),
-          h('div', {}, h('b', {}, it ? it.name : `No ${slot}`), h('small', {}, it ? statLine(it.stats) : 'Equip one from your bag.')),
-          it ? h('button', { class: 'btn small dark', onclick: () => run(api.unequip(slot)) }, 'Remove') : '');
+        const rar = it ? RARITY_INFO[it.rarity] : undefined;
+        const enh = e?.enhance ?? 0;
+        return h('div', { class: `pd-slot${it ? ' filled' : ''}`, style: rar ? `--rc:${rar.color}` : '' },
+          h('small', { class: 'pd-lbl' }, label),
+          it ? h('span', { class: 'it-ic pd-ic' }, svg(itemSvg(e!.itemId)), enh ? h('em', { class: 'enh-tag' }, `+${enh}`) : null)
+            : h('span', { class: 'it-ic pd-ic empty' }, '—'),
+          h('b', { style: rar ? `color:${rar.color}` : '' }, it ? it.name : 'Empty'),
+          h('small', { class: 'muted' }, it ? statLine(it.stats, 1 + enh * 0.1) : 'Equip from Bag'),
+          it ? h('button', { class: 'btn small dark', onclick: () => { sfx.equip(); void run(api.unequip(slot)); } }, 'Unequip') : null);
       }))),
     h('section', { class: 'sect' }, h('h3', {}, 'Skills'),
       h('ul', { class: 'skills' }, ...c.skills.map((id) => skillLi(id, true)),
@@ -204,7 +218,8 @@ function heroSection(c: CharacterView) {
       h('b', {}, hd.name), h('small', {}, hd.blurb));
     })));
 }
-const statLine = (s?: Partial<Record<string, number>>) => s ? Object.entries(s).map(([k, v]) => `+${v} ${k.toUpperCase()}`).join(' · ') : '';
+const statLine = (s?: Partial<Record<string, number>>, mult = 1) =>
+  s ? Object.entries(s).map(([k, v]) => `+${+(((v ?? 0) * mult).toFixed(1))} ${k.toUpperCase()}`).join(' · ') : '';
 
 function skillLi(id: string, character = false) {
   const s = getSkill(id);
@@ -365,25 +380,104 @@ function awakenSection(p: CreatureView) {
         [['Cancel', 'ghost', closeModal], ['Merge', 'primary', async () => { closeModal(); await go(d.id); }]]) }, `Merge ${d.name} Lv ${d.level}`))));
 }
 
-// ------------------------------------------------------------------ bag
+// ------------------------------------------------------------------ bag (MMORPG Icon Grid)
+type BagFilter = 'all' | 'gear' | 'potion' | 'capture' | 'material';
+type BagSort = 'category' | 'rarity' | 'name';
+let bagFilter: BagFilter = 'all';
+let bagSort: BagSort = 'category';
+let bagFocus: string | null = null;
+
+function bagMatches(cat: string, filter: BagFilter) {
+  if (filter === 'all') return true;
+  if (filter === 'gear') return cat === 'weapon' || cat === 'armor' || cat === 'accessory';
+  if (filter === 'potion') return cat === 'potion';
+  if (filter === 'capture') return cat === 'capture';
+  return cat === 'material' || cat === 'evolution' || cat === 'quest' || cat === 'summon';
+}
+
 function bagPanel(c: CharacterView) {
-  const counts = new Map<string, { qty: number; instanceId: string }>();
+  // stackable items group by itemId; non-stackable gear stays individual so each +enhance is distinct
+  interface BagEntry { key: string; instanceId: string; itemId: string; qty: number; enhance: number }
+  const grouped = new Map<string, BagEntry>();
   for (const r of c.inventory) {
-    const cur = counts.get(r.itemId);
-    counts.set(r.itemId, { qty: (cur?.qty ?? 0) + r.qty, instanceId: cur?.instanceId ?? r.instanceId });
+    const it = ITEMS[r.itemId];
+    if (!it) continue;
+    const key = it.stackable && r.enhance === 0 ? `s:${r.itemId}` : `i:${r.instanceId}`;
+    const cur = grouped.get(key);
+    if (cur) cur.qty += r.qty;
+    else grouped.set(key, { key, instanceId: r.instanceId, itemId: r.itemId, qty: r.qty, enhance: r.enhance });
   }
-  const order = ['capture', 'consumable', 'material', 'equipment', 'key'];
-  const rows = [...counts.entries()].sort((a, b) => order.indexOf(ITEMS[a[0]].category) - order.indexOf(ITEMS[b[0]].category));
+
+  const catOrder = ['capture', 'potion', 'weapon', 'armor', 'accessory', 'evolution', 'material', 'quest'];
+  const list = [...grouped.values()]
+    .filter((e) => bagMatches(ITEMS[e.itemId].category, bagFilter))
+    .sort((a, b) => {
+      const ia = ITEMS[a.itemId], ib = ITEMS[b.itemId];
+      if (bagSort === 'rarity') return RARITIES.indexOf(ib.rarity) - RARITIES.indexOf(ia.rarity) || b.enhance - a.enhance || ia.name.localeCompare(ib.name);
+      if (bagSort === 'name') return ia.name.localeCompare(ib.name) || b.enhance - a.enhance;
+      return (catOrder.indexOf(ia.category) - catOrder.indexOf(ib.category)) || (RARITIES.indexOf(ib.rarity) - RARITIES.indexOf(ia.rarity)) || b.enhance - a.enhance;
+    });
+
+  const selected = list.find((e) => e.key === bagFocus) ?? list[0] ?? null;
+  if (selected) bagFocus = selected.key;
+
+  const filters: [BagFilter, string][] = [['all', 'All'], ['gear', 'Gear'], ['potion', 'Potions'], ['capture', 'Seals'], ['material', 'Materials']];
+  const nextSort = (): BagSort => (bagSort === 'category' ? 'rarity' : bagSort === 'rarity' ? 'name' : 'category');
+
+  const detailCard = (() => {
+    if (!selected) return h('p', { class: 'muted' }, bagFilter === 'all' ? 'Your bag is empty.' : 'No items in this category.');
+    const it = ITEMS[selected.itemId];
+    const rar = RARITY_INFO[it.rarity];
+    const enh = selected.enhance;
+    return h('div', { class: 'bag-detail', style: `border-color:${rar.color}88` },
+      h('div', { class: 'bag-d-head' },
+        h('span', { class: 'it-ic' }, svg(itemSvg(selected.itemId))),
+        h('div', {},
+          h('b', { style: `color:${rar.color}` }, `${it.name}${enh ? ` +${enh}` : ''}`), ' ',
+          chip(rar.name, rar.color),
+          selected.qty > 1 ? h('span', { class: 'muted num' }, ` ×${selected.qty}`) : null,
+          h('small', { class: 'muted' }, it.desc),
+          it.stats ? h('small', { class: 'bag-stats' }, statLine(it.stats, 1 + enh * 0.1)) : null)),
+      h('div', { class: 'bag-d-acts' },
+        it.slot ? h('button', { class: 'btn small', onclick: () => { sfx.equip(); void run(api.equip(selected.instanceId), `Equipped ${it.name}`); } }, 'Equip') : null,
+        it.use && !it.use.captureMult ? h('button', { class: 'btn small', onclick: () => useItem(selected.itemId, c) }, 'Use') : null,
+        it.category !== 'quest' ? h('button', { class: 'btn small dark', onclick: async () => {
+          try {
+            const r = await api.bankDeposit(selected.instanceId, selected.qty);
+            store.setChar(r.character);
+            sfx.coin();
+            toast(r.message);
+          } catch (e) { toast(e instanceof ApiError ? e.message : 'Could not store item'); }
+        } }, selected.qty > 1 ? `Store All (${selected.qty})` : 'Store in Vault') : null));
+  })();
+
   return [
     h('div', { class: 'statgrid' }, ...Object.entries(c.wallet).map(([k, v]) => stat(k.replace('_', ' '), v))),
-    h('ul', { class: 'items' }, ...rows.map(([id, { qty, instanceId }]) => {
-      const it = ITEMS[id];
-      const btn = it.slot
-        ? h('button', { class: 'btn small', onclick: () => run(api.equip(instanceId), `Equipped ${it.name}`) }, 'Equip')
-        : it.use && !it.use.captureMult ? h('button', { class: 'btn small', onclick: () => useItem(id, c) }, 'Use') : '';
-      return h('li', { class: 'has-ic' }, h('span', { class: 'it-ic' }, svg(itemSvg(id))), h('div', {}, h('b', {}, it.name), ' ', h('span', { class: 'muted num' }, `×${qty}`), h('small', {}, it.desc + (it.stats ? ` (${statLine(it.stats)})` : ''))), btn);
-    })),
-    rows.length ? null : h('p', { class: 'muted' }, 'Your bag is empty.'),
+    h('div', { class: 'bag-bar' },
+      h('div', { class: 'bag-filters', role: 'tablist' }, ...filters.map(([id, label]) =>
+        h('button', { class: `bag-pill${bagFilter === id ? ' on' : ''}`, onclick: () => { bagFilter = id; sfx.click(); renderDrawer(); } }, label))),
+      h('div', { class: 'bag-tools' },
+        h('button', { class: 'btn small dark', title: 'Change sort order', onclick: () => { bagSort = nextSort(); sfx.click(); renderDrawer(); } }, `Sort: ${bagSort}`),
+        h('button', { class: 'btn small dark', onclick: () => { sfx.open(); void bankModal(); } }, '🏦 Vault'))),
+    list.length
+      ? h('div', { class: 'bag-grid', role: 'listbox', 'aria-label': 'Bag items' }, ...list.map((entry) => {
+        const it = ITEMS[entry.itemId];
+        const rar = RARITY_INFO[it.rarity];
+        const on = selected?.key === entry.key;
+        return h('button', {
+          type: 'button',
+          class: `bag-slot${on ? ' on' : ''}`,
+          style: `--rc:${rar.color}`,
+          title: `${it.name}${entry.enhance ? ` +${entry.enhance}` : ''}${entry.qty > 1 ? ` ×${entry.qty}` : ''}`,
+          'aria-selected': String(on),
+          onclick: () => { bagFocus = entry.key; sfx.click(); renderDrawer(); },
+        },
+        svg(itemSvg(entry.itemId)),
+        entry.enhance ? h('em', { class: 'enh-tag' }, `+${entry.enhance}`) : null,
+        entry.qty > 1 ? h('small', { class: 'qty-tag num' }, String(entry.qty)) : null);
+      }))
+      : null,
+    detailCard,
   ];
 }
 

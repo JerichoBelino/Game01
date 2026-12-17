@@ -151,6 +151,12 @@ export const api = {
   step: (dir: Dir) => call<StepResult>('POST', '/world/step', { dir }),
   interact: (x: number, y: number) => call<InteractResult>('POST', '/world/interact', { x, y }),
   travel: (to: string) => call<{ mapId: string; x: number; y: number; quests: QuestUpdate[]; character: CharacterView }>('POST', '/world/travel', { to }),
+  encounter: (x: number, y: number, speciesId?: string) => call<{ battle: BattleView; character: CharacterView }>('POST', '/world/encounter', { x, y, speciesId }),
+  bounties: () => call<{ board: BountyBoardView }>('GET', '/bounties'),
+  claimBounty: (index: number) => call<{ message: string; board: BountyBoardView; character: CharacterView }>('POST', `/bounties/${index}/claim`, {}),
+  bank: () => call<{ bank: BankView }>('GET', '/bank'),
+  bankDeposit: (instanceId: string, qty = 1) => call<{ message: string; bank: BankView; character: CharacterView }>('POST', '/bank/deposit', { instanceId, qty }),
+  bankWithdraw: (bankId: string, qty = 1) => call<{ message: string; bank: BankView; character: CharacterView }>('POST', '/bank/withdraw', { bankId, qty }),
   acceptQuest: (id: string) => call<{ message: string; character: CharacterView }>('POST', `/quests/${id}/accept`),
   abandonQuest: (id: string) => call<{ message: string; character: CharacterView }>('POST', `/quests/${id}/abandon`),
   buy: (shopId: string, itemId: string, qty: number) => call<{ message: string; character: CharacterView }>('POST', '/shop/buy', { shopId, itemId, qty }),
@@ -160,6 +166,13 @@ export const api = {
   buyStones: (qty: number) => call<{ message: string; character: CharacterView }>('POST', '/summon/stones', { qty }),
   summon: (count: 1 | 10) => call<{ results: { id: string; speciesId: string; tier: string; name: string; location: string }[]; pity: number; character: CharacterView }>('POST', '/summon', { count }),
   social: () => call<{ social: SocialView }>('GET', '/social'),
+  inspectPlayer: (name: string) => call<{ player: PlayerInspectView }>('GET', `/players/${encodeURIComponent(name)}/inspect`),
+  party: () => call<PartyStateView>('GET', '/party'),
+  partyInvite: (name: string) => call<PartyResult>('POST', '/party/invite', { name }),
+  partyAccept: (id: string) => call<PartyResult>('POST', '/party/accept', { id }),
+  partyDecline: (id: string) => call<PartyStateView>('POST', '/party/decline', { id }),
+  partyLeave: () => call<PartyResult>('POST', '/party/leave', {}),
+  partyKick: (id: string) => call<PartyResult>('POST', '/party/kick', { id }),
   addFriend: (name: string) => call<SocialResult>('POST', '/social/friends', { name }),
   acceptFriend: (id: string) => call<SocialResult>('POST', `/social/friends/${id}/accept`),
   removeFriend: (id: string) => call<SocialResult>('POST', `/social/friends/${id}/remove`),
@@ -233,6 +246,31 @@ export interface FarmView {
   den: { id: string; speciesId: string; name: string; level: number; fee: number; blocked: string | null }[];
 }
 export interface SocialResult { message?: string; social: SocialView; character: CharacterView }
+export interface PlayerInspectView {
+  id: string; name: string; classId: string; className: string; level: number; title: string | null; appearance: Appearance;
+  guild: { name: string; rank: string } | null; mapId: string; mapName: string; online: boolean; power: number;
+  stats: Record<'hp' | 'mp' | 'atk' | 'def' | 'spd' | 'crit' | 'res', number>;
+  equipment: Partial<Record<'weapon' | 'armor' | 'accessory', { itemId: string; enhance: number }>>;
+  team: { speciesId: string; name: string; level: number; awakening: number }[];
+  record: { won: number; caught: number };
+}
+export interface PartyMemberView {
+  id: string; name: string; classId: string; className: string; level: number; appearance: Appearance;
+  mapId: string; mapName: string; hp: number; maxHp: number; online: boolean; leader: boolean;
+}
+export interface PartyInviteView { fromId: string; fromName: string; fromLevel: number; fromClassId: string; expiresAt: number }
+export interface PartyStateView {
+  party: { id: string; leaderId: string; members: PartyMemberView[] } | null;
+  invites: PartyInviteView[];
+}
+export interface PartyResult extends PartyStateView { message?: string }
+export interface BankEntryView { bankId: string; itemId: string; qty: number; enhance: number }
+export interface BankView { capacity: number; items: BankEntryView[] }
+export interface BountySlotView {
+  index: 0 | 1 | 2; id: string; kind: string; title: string; desc: string; need: number; have: number; claimed: boolean; ready: boolean;
+  rewards: { xp: number; gold: number; gems: number; items: [string, number][] };
+}
+export interface BountyBoardView { day: string; bounties: [BountySlotView, BountySlotView, BountySlotView] }
 
 export interface MapView {
   id: string; name: string; width: number; height: number; tiles: string[]; spawn: { x: number; y: number }; solid: string; theme: 'meadow' | 'coast' | 'highland' | 'volcanic' | 'sanctum';

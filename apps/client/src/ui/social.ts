@@ -7,8 +7,9 @@ import { net } from '../net';
 import { store } from '../store';
 import { closeModal, modal } from './panels';
 import { farmHooks } from './farm';
+import { inspectPlayerModal, inviteToParty } from './inspect';
 
-type Tab = 'friends' | 'guild' | 'trades';
+type Tab = 'friends' | 'party' | 'guild' | 'trades';
 let tab: Tab = 'friends';
 let guildList: { name: string; members: number }[] | null = null;
 let redrawDrawer: () => void = () => {};
@@ -37,14 +38,17 @@ const who = (p: Person) => h('div', {}, dot(p), ' ', h('b', {}, p.name), h('smal
 export function socialPanel(c: CharacterView, redraw: () => void) {
   redrawDrawer = redraw;
   const s = net.social;
+  const pState = net.party;
   const incomingTrades = s?.trades.filter((t) => !t.mine && t.status === 'pending').length ?? 0;
   const incomingFriends = s?.friends.filter((f) => f.status === 'incoming').length ?? 0;
+  const incomingParties = pState?.invites.length ?? 0;
   const badge = (n: number) => (n ? h('span', { class: 'badge' }, String(n)) : null);
   return [
-    h('div', { class: 'tabs', role: 'tablist', style: 'grid-template-columns:repeat(3,1fr)' },
-      ...([['friends', 'Friends', incomingFriends], ['guild', 'Guild', 0], ['trades', 'Trades', incomingTrades]] as [Tab, string, number][]).map(([t, l, n]) =>
-        h('button', { role: 'tab', 'aria-selected': String(tab === t), onclick: () => { tab = t; if (t === 'guild') { if (!s?.guild) void loadGuilds(); void loadRaid(); } redraw(); } }, l, badge(n)))),
-    !s ? h('p', { class: 'muted' }, net.connected ? 'Loading…' : 'Connecting to the server…')
+    h('div', { class: 'tabs', role: 'tablist', style: 'grid-template-columns:repeat(4,1fr)' },
+      ...([['friends', 'Friends', incomingFriends], ['party', 'Party', incomingParties], ['guild', 'Guild', 0], ['trades', 'Trades', incomingTrades]] as [Tab, string, number][]).map(([t, l, n]) =>
+        h('button', { role: 'tab', 'aria-selected': String(tab === t), onclick: () => { tab = t; if (t === 'party' && !net.party) void net.refreshParty(); if (t === 'guild') { if (!s?.guild) void loadGuilds(); void loadRaid(); } redraw(); } }, l, badge(n)))),
+    tab === 'party' ? partyTab(c)
+      : !s ? h('p', { class: 'muted' }, net.connected ? 'Loading…' : 'Connecting to the server…')
       : tab === 'friends' ? friendsTab(s) : tab === 'guild' ? guildTab(s, c) : tradesTab(s),
   ];
 }
@@ -70,10 +74,59 @@ function friendsTab(s: SocialView) {
         : f.status === 'outgoing'
           ? [h('small', { class: 'muted' }, 'Asked'), h('button', { class: 'btn small ghost', onclick: () => act(api.removeFriend(f.id)) }, 'Cancel')]
           : [
+            h('button', { class: 'btn small dark', onclick: () => void inspectPlayerModal(f.name) }, 'Inspect'),
+            h('button', { class: 'btn small dark', disabled: !f.online, title: f.online ? '' : 'Offline', onclick: () => void inviteToParty(f.name) }, 'Party'),
             h('button', { class: 'btn small dark', disabled: !f.online, title: f.online ? '' : 'Offline', onclick: () => socialHooks.whisper(f.name) }, 'Whisper'),
             h('button', { class: 'btn small dark', onclick: () => tradeModal(f.name) }, 'Trade'),
             h('button', { class: 'btn small ghost', 'aria-label': `Remove ${f.name}`, onclick: () => confirmThen(`Remove ${f.name} from your friends?`, () => act(api.removeFriend(f.id))) }, '✕'),
           ]))))) : h('p', { class: 'muted' }, 'No friends yet. Add someone by their tamer name.'));
+}
+
+// ------------------------------------------------------------------ party
+async function partyAct(fn: () => Promise<{ party: NonNullable<typeof net.party>['party']; invites: NonNullable<typeof net.party>['invites']; message?: string }>) {
+  try {
+    const r = await fn();
+    net.setParty(r);
+    if (r.message) toast(r.message);
+    redrawDrawer();
+    return true;
+  } catch (e) {
+    toast(e instanceof ApiError ? e.message : 'Party action failed');
+    return false;
+  }
+}
+
+function partyTab(c: CharacterView) {
+  if (!net.party) void net.refreshParty();
+  const state = net.party;
+  const p = state?.party;
+  const invites = state?.invites ?? [];
+  const isLeader = p?.leaderId === c.id;
+  return h('div', { class: 'sect' },
+    h('p', { class: 'muted', style: 'margin:0 0 8px' }, 'Team up with up to 3 tamers! Fighting wild creatures or dungeons on the same map as a party ally grants +15% Party Bond XP, and you can talk privately in the Party chat tab (/p).'),
+    (!p || p.members.length < 3) ? nameForm('Tamer name', 'Invite to Party', (n) => partyAct(() => api.partyInvite(n))) : null,
+    invites.length ? h('div', { style: 'margin-top:10px' },
+      h('h3', {}, 'Party Invites'),
+      h('ul', { class: 'items' }, ...invites.map((inv) => h('li', {},
+        h('div', {}, h('b', {}, inv.fromName), h('small', {}, `Lv ${inv.fromLevel} ${CLASSES[inv.fromClassId as ClassId]?.name ?? ''}`)),
+        h('div', { class: 'buyrow' },
+          h('button', { class: 'btn small', onclick: () => void partyAct(() => api.partyAccept(inv.fromId)) }, 'Accept'),
+          h('button', { class: 'btn small dark', onclick: async () => { const r = await api.partyDecline(inv.fromId); net.setParty(r); redrawDrawer(); } }, 'Decline')))))) : null,
+    p ? h('div', { style: 'margin-top:10px' },
+      h('h3', {}, `Your Party (${p.members.length}/3)`),
+      h('ul', { class: 'items' }, ...p.members.map((m) => h('li', {},
+        h('div', {},
+          h('span', { class: `dot ${m.online ? 'on' : ''}` }), ' ',
+          h('b', {}, m.name),
+          m.leader ? h('span', { class: 'rank' }, ' ♛ Leader') : null,
+          h('small', {}, `Lv ${m.level} ${m.className} · ${m.mapName} · HP ${m.hp}/${m.maxHp}${m.id !== c.id && m.mapId === c.mapId ? ' (+15% XP)' : ''}`)),
+        m.id === c.id ? '' : h('div', { class: 'buyrow' },
+          h('button', { class: 'btn small dark', onclick: () => void inspectPlayerModal(m.name) }, 'Inspect'),
+          h('button', { class: 'btn small dark', onclick: () => socialHooks.whisper(m.name) }, 'Whisper'),
+          isLeader ? h('button', { class: 'btn small ghost', onclick: () => void partyAct(() => api.partyKick(m.id)) }, 'Remove') : null)))),
+      h('div', { class: 'row', style: 'margin-top:10px' },
+        h('button', { class: 'btn small danger', onclick: () => void partyAct(() => api.partyLeave()) }, 'Leave party')))
+      : h('p', { class: 'muted', style: 'margin-top:10px' }, 'You are not in a party yet. Invite a tamer above or click another player on the map!'));
 }
 
 function confirmThen(q: string, f: () => unknown) {
@@ -163,6 +216,8 @@ function guildTab(s: SocialView, c: CharacterView) {
       h('h3', {}, g.name), h('p', { class: 'muted', style: 'margin:0 0 8px' }, `${g.members.length} member${g.members.length === 1 ? '' : 's'} · ${g.members.filter((m) => m.online).length} online · use the Guild chat tab to talk`),
       h('ul', { class: 'items' }, ...members.map((m) => h('li', {}, h('div', {}, dot(m), ' ', h('b', {}, m.name), m.rank === 'leader' ? h('span', { class: 'rank' }, ' ♛ Leader') : null, h('small', {}, `Lv ${m.level} ${CLASSES[m.classId as ClassId]?.name ?? ''}`)),
         m.id === c.id ? '' : h('div', { class: 'buyrow' },
+          h('button', { class: 'btn small dark', onclick: () => void inspectPlayerModal(m.name) }, 'Inspect'),
+          h('button', { class: 'btn small dark', disabled: !m.online, onclick: () => void inviteToParty(m.name) }, 'Party'),
           h('button', { class: 'btn small dark', disabled: !m.online, onclick: () => socialHooks.whisper(m.name) }, 'Whisper'),
           leader ? h('button', { class: 'btn small ghost', onclick: () => confirmThen(`Remove ${m.name} from ${g.name}?`, () => act(api.kick(m.id))) }, 'Remove') : null)))),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn small danger', onclick: () => confirmThen(

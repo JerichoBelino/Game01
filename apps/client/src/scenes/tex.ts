@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Appearance, Dir } from '@wildbond/shared';
 import { CYCLE, strideFrame, strideLift } from './stride';
-import { creatureSvg, svgDataUrl } from '../art/creatureArt';
+import { creatureSvg, paintedCreatureUrl, svgDataUrl } from '../art/creatureArt';
 import { NPC_LOOKS, paintPerson, playerLook } from '../art/tiles';
 import { chibiSvg, NPC_CHIBI, type ChibiLook, type Facing } from '../art/chibi';
 
@@ -19,9 +19,28 @@ export function svgTexture(scene: Phaser.Scene, key: string, markup: string): Pr
   });
 }
 
-/** Creature texture; `flip` faces it left (enemies). Art can be swapped for a PNG later via the same key. */
+/** Creature texture; `flip` faces it left (enemies). Loads painted WebPs directly onto canvas for fast lazy caching. */
 export async function creatureTexture(scene: Phaser.Scene, speciesId: string, flip: boolean, size = 192) {
   const key = `cr-${speciesId}-${flip ? 'l' : 'r'}`;
+  if (scene.textures.exists(key)) return key;
+  const url = paintedCreatureUrl(speciesId);
+  if (url) {
+    const im = await loadImg(url);
+    if (im && !scene.textures.exists(key)) {
+      const cv = document.createElement('canvas');
+      cv.width = 200;
+      cv.height = 200;
+      const g = cv.getContext('2d')!;
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.beginPath();
+      g.ellipse(100, 177, 58, 10, 0, 0, Math.PI * 2);
+      g.fill();
+      if (flip) { g.translate(200, 0); g.scale(-1, 1); }
+      g.drawImage(im, 0, 0, 200, 200);
+      scene.textures.addCanvas(key, cv);
+      return key;
+    }
+  }
   await svgTexture(scene, key, creatureSvg(speciesId, { flip, size }));
   return key;
 }

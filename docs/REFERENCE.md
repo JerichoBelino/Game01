@@ -1209,7 +1209,10 @@ All under `/api`. Defined in `apps/server/src/app.ts`; logic in `apps/server/src
 | shop | `POST /shop/buy`<br>`POST /shop/sell` |
 | forge | `POST /forge/craft`<br>`POST /forge/enhance` |
 | summon | `POST /summon/stones`<br>`POST /summon` |
+| bank | `GET /bank`<br>`POST /bank/deposit`<br>`POST /bank/withdraw` |
 | social | `GET /social`<br>`POST /social/friends`<br>`POST /social/friends/:id/accept`<br>`POST /social/friends/:id/remove`<br>`POST /social/trades`<br>`POST /social/trades/:id/accept`<br>`POST /social/trades/:id/close` |
+| players | `GET /players/:name/inspect` |
+| party | `GET /party`<br>`POST /party/invite`<br>`POST /party/accept`<br>`POST /party/decline`<br>`POST /party/leave`<br>`POST /party/kick` |
 | guilds | `GET /guilds`<br>`POST /guilds`<br>`POST /guilds/join`<br>`POST /guilds/leave`<br>`GET /guilds/raid`<br>`POST /guilds/raid/fight`<br>`GET /guilds/farm`<br>`POST /guilds/farm/place`<br>`POST /guilds/farm/take`<br>`POST /guilds/farm/collect`<br>`POST /guilds/farm/tend`<br>`POST /guilds/farm/donate`<br>`POST /guilds/raid/claim`<br>`POST /guilds/kick` |
 | challenges | `GET /challenges` |
 | rankings | `GET /rankings/:board` |
@@ -1221,7 +1224,8 @@ All under `/api`. Defined in `apps/server/src/app.ts`; logic in `apps/server/src
 | achievements | `GET /achievements` |
 | formation | `GET /formation`<br>`POST /formation/active`<br>`POST /formation/upgrade`<br>`POST /formation/place` |
 | creatures | `POST /creatures/:id/move`<br>`POST /creatures/:id/rename`<br>`POST /creatures/:id/evolve`<br>`POST /creatures/:id/awaken`<br>`POST /creatures/:id/feed`<br>`POST /creatures/:id/release` |
-| world | `POST /world/step`<br>`POST /world/interact`<br>`POST /world/travel` |
+| world | `POST /world/step`<br>`POST /world/interact`<br>`POST /world/travel`<br>`POST /world/encounter` |
+| bounties | `GET /bounties`<br>`POST /bounties/:index/claim` |
 | quests | `POST /quests/:id/accept`<br>`POST /quests/:id/abandon` |
 | battles | `GET /battles/active`<br>`GET /battles/:id`<br>`POST /battles/:id/actions` |
 | duels | `POST /duels/challenge`<br>`POST /duels/accept`<br>`POST /duels/decline`<br>`POST /duels/:id/actions`<br>`POST /duels/:id/nudge`<br>`POST /duels/:id/forfeit` |
@@ -1232,7 +1236,7 @@ Defined in `apps/server/src/realtime/hub.ts`; the client side is `apps/client/sr
 
 - Client → server: `chat`
 - Server → client (broadcast): `chat`, `chat:history`, `player:join`, `player:leave`, `player:update`, `players`, `social`
-- Server → one player (`live().notify(id, …)`): `achievement`, `duel:declined`, `duel:invite`, `duel:round`, `duel:start`, `duel:wait`, `players`, `social`
+- Server → one player (`live().notify(id, …)`): `achievement`, `duel:declined`, `duel:invite`, `duel:round`, `duel:start`, `duel:wait`, `party`, `players`, `social`
 - Everything else (moving, battles, trades, guild actions) goes through the REST routes above.
 
 ## 19. Database tables
@@ -1255,6 +1259,7 @@ Defined in `apps/server/src/db/schema.ts` (Drizzle); migrations in `apps/server/
 | item_instances | itemInstances |
 | character_inventory | characterInventory |
 | character_equipment | characterEquipment |
+| character_bank | characterBank |
 | creature_instances | creatureInstances |
 | creature_storage | creatureStorage |
 | battles | battles |

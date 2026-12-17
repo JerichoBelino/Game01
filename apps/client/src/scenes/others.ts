@@ -38,14 +38,36 @@ export class OtherPlayers {
   private sprites = new Map<string, Sprite>();
   private loading = new Set<string>();
   private dead = false;
+  private selectedId: string | null = null;
+  private selectRing?: Phaser.GameObjects.Ellipse;
 
   constructor(private scene: Phaser.Scene, private iso: IsoWorld, private mapId: string) {
+    this.selectRing = scene.add.ellipse(0, 0, 42, 18, 0x7ae8ff, 0.18).setStrokeStyle(2, 0x9fe8ff, 0.9).setDepth(0).setVisible(false);
+    scene.tweens.add({ targets: this.selectRing, scaleX: 1.12, scaleY: 1.12, duration: 750, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     const off = net.on('players', () => this.sync());
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.dead = true; off(); this.sprites.clear(); });
     this.sync();
   }
 
   get count() { return this.sprites.size; }
+
+  setSelected(id: string | null) {
+    this.selectedId = id;
+    if (!id) this.selectRing?.setVisible(false);
+  }
+
+  /** Hit-tests a world click against visible remote tamer figures (nearest sprite wins). */
+  pickAt(wx: number, wy: number): Presence | null {
+    let best: { p: Presence; dist: number } | null = null;
+    for (const s of this.sprites.values()) {
+      if (!s.img.active) continue;
+      const dx = Math.abs(wx - s.img.x);
+      if (dx < 30 && wy < s.img.y + 14 && wy > s.img.y - 110) {
+        if (!best || dx < best.dist) best = { p: s.p, dist: dx };
+      }
+    }
+    return best?.p ?? null;
+  }
 
   private sync() {
     if (this.dead) return;
@@ -172,11 +194,20 @@ export class OtherPlayers {
 
   /** Keeps labels over heads and updates remote players' ActorAnimators every frame. */
   place(dt = 0.016) {
+    let ringTarget: Sprite | undefined;
     for (const s of this.sprites.values()) {
       s.anim.update(dt);
       s.name.setPosition(s.img.x, s.img.y - 90);
       s.title.setPosition(s.img.x, s.img.y - 106);
       s.fight.setPosition(s.img.x, s.img.y - (s.title.text ? 122 : 106));
+      if (this.selectedId && s.p.id === this.selectedId) ringTarget = s;
+    }
+    if (this.selectRing?.active) {
+      if (ringTarget) {
+        this.selectRing.setPosition(ringTarget.img.x, ringTarget.img.y + 1).setDepth(ringTarget.img.depth - 0.5).setVisible(true);
+      } else {
+        this.selectRing.setVisible(false);
+      }
     }
   }
 }

@@ -4,6 +4,7 @@ import { h, toast } from '../dom';
 import { store } from '../store';
 import { closeModal, modal } from './panels';
 import { currentGoal, onGoal, type Goal } from './guide';
+import { bountySection } from './bounties';
 
 const KIND: Record<QuestLogEntry['kind'], [string, string]> = { main: ['Main', '#f2c25c'], side: ['Side', '#7fc8f0'], daily: ['Daily', '#9be07a'] };
 const kindChip = (k: QuestLogEntry['kind']) => h('span', { class: 'qkind', style: `--c:${KIND[k][1]}` }, KIND[k][0]);
@@ -14,11 +15,12 @@ function rewardLine(r: QuestOffer['rewards']) {
 }
 
 // ------------------------------------------------------------------ quest log drawer
-export function questPanel(c: CharacterView) {
+export function questPanel(c: CharacterView, redraw: () => void) {
   const active = c.quests.filter((q) => q.status === 'active').sort((a, b) => order(a) - order(b));
   const done = c.quests.filter((q) => q.status === 'completed');
   const today = new Date().toISOString().slice(0, 10);
   return [
+    bountySection(redraw),
     h('section', { class: 'sect' },
       h('h3', {}, `Active (${active.length})`),
       active.length

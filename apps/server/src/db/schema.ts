@@ -165,6 +165,20 @@ export const characterEquipment = pgTable('character_equipment', {
   itemInstanceId: uuid('item_instance_id').notNull().references(() => itemInstances.id, { onDelete: 'cascade' }),
 }, (t) => [primaryKey({ columns: [t.characterId, t.slot] })]);
 
+/** Town Storage Vault (Bank): safely holds deposited gear (keeping enhance/rolls) and stacked items away from shops/forge. */
+export const characterBank = pgTable('character_bank', {
+  id: id(),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  itemId: text('item_id').notNull().references(() => items.id),
+  qty: integer('qty').notNull(),
+  enhance: integer('enhance').notNull().default(0),
+  rolls: jsonb('rolls').notNull().default({}),
+  ...ts,
+}, (t) => [
+  index('character_bank_char_idx').on(t.characterId),
+  check('bank_qty_pos', sql`${t.qty} > 0`),
+]);
+
 // ------------------------------------------------------------ owned creatures
 
 export const creatureInstances = pgTable('creature_instances', {

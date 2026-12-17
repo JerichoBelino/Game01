@@ -228,6 +228,16 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **Phases 4–7 — Full MMORPG Upgrade (Multiplayer Inspect & Party, Roaming Monsters, Daily Bounties, Town Bank, Grid Bag, Music & Bundle Optimization)**:
+  added zero-DB-query Socket.IO movement sync (`hub.move`), click-to-target MMO Target Frame &
+  public Player Inspect (`GET /api/players/:name/inspect`), live 3-tamer Party system with `[Party]`
+  chat and `+15%` same-map Bond XP bonus, visible roaming wild monsters on maps with idle/patrol/
+  aggro/leash AI and server-validated `/api/world/encounter`, 3 rotating Daily Bounties at town
+  Noticeboards and Quests (`J`), transactional PostgreSQL Town Storage Vault (`character_bank`,
+  `0006_cute_thundra.sql`), MMORPG icon-grid Bag (`B`) with filters/sort, Paper-Doll equipment in
+  Character (`C`), 1–4 Quick-Bar, polyphonic Web Audio regional & battle music engine (`music.ts`)
+  with Settings (`⚙`) volume/weather controls, and lazy-loaded creature WebP URLs + Phaser/realtime
+  vendor chunk splitting (cutting main app JS from 3.87 MB to 1.01 MB).
 - **Phase 3 — 100% painted creatures & arenas, painted cottage, night lighting & biome weather**:
   generated and cut out the final 9 missing creatures (74/74 painted) and 3 missing battle
   backdrops (`highland`, `volcanic`, `sanctum` — 6/6 painted); integrated painted isometric
@@ -275,10 +285,8 @@ The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 ## 7b. Open work and ideas (not started)
 - **Additional painted world props**: painted trees, streetlamps, and harbor sheds can be added next
   to match the new painted cottages (all 74 creatures and all 6 battle backdrops are now 100% painted!).
-- **Master Plan Phases 4–7**: Phase 4 (fast multiplayer sync, click-to-inspect players, Party system),
-  Phase 5 (visible roaming wild monsters on map, daily bounty noticeboards, town bank storage),
-  Phase 6 (MMO grid inventory/paper-doll, full music/audio + Settings window), Phase 7 (lazy asset
-  loading to cut the JS bundle size).
+- **All 7 Master Plan Phases complete!** Future ideas: co-op multi-player raid/party instances,
+  cosmetic dyes/mounts, and seasonal world festivals.
 - `README.md` and `docs/CHECKLIST.md` still describe the first phases and could be rewritten.
 - The local database task sometimes stops between sessions; restart it with `npm run db:local`.
 

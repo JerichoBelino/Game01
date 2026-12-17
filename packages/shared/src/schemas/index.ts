@@ -27,6 +27,11 @@ export const createCharacterSchema = z.object({
 export const stepSchema = z.object({ dir: z.enum(DIR_IDS) });
 export const travelSchema = z.object({ to: z.string().max(32) });
 export const interactSchema = z.object({ x: z.number().int().min(0).max(500), y: z.number().int().min(0).max(500) });
+export const encounterSchema = z.object({
+  x: z.number().int().min(0).max(500),
+  y: z.number().int().min(0).max(500),
+  speciesId: z.string().max(64).optional(),
+});
 
 export const actionSchema = z.object({
   actor: z.string().max(64),
@@ -50,11 +55,13 @@ export const craftSchema = z.object({ recipeId: z.string().max(64), times: z.num
 export const enhanceSchema = z.object({ instanceId: z.string().uuid() });
 export const buyStonesSchema = z.object({ qty: z.number().int().min(1).max(50) });
 export const summonSchema = z.object({ count: z.union([z.literal(1), z.literal(10)]) });
+export const bankDepositSchema = z.object({ instanceId: z.string().uuid(), qty: z.number().int().min(1).max(9999).default(1) });
+export const bankWithdrawSchema = z.object({ bankId: z.string().uuid(), qty: z.number().int().min(1).max(9999).default(1) });
 
 // ---------------------------------------------------------- social
 export const CHAT_MAX = 200;
 export const chatSchema = z.object({
-  channel: z.enum(['world', 'map', 'guild', 'whisper']),
+  channel: z.enum(['world', 'map', 'guild', 'party', 'whisper']),
   to: z.string().min(1).max(16).optional(),
   body: z.string().trim().min(1).max(CHAT_MAX),
 });

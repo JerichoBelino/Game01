@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import type { FarmPen, FarmView } from '../api';
 import { FarmHud } from '../ui/farm';
+import { music } from '../audio/music';
 import { creatureTexture } from './tex';
 import farmUrl from '../art/backdrops/farm.webp?url';
 
@@ -49,6 +50,7 @@ export class FarmScene extends Phaser.Scene {
 
   create() {
     document.body.classList.add('in-farm');
+    music.play('farm');
     this.hud = new FarmHud(document.querySelector('.stage') as HTMLElement);
     this.hud.onExit = () => this.leave();
     this.hud.onView = (v) => { void this.sync(v); };

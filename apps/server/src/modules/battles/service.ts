@@ -15,6 +15,8 @@ import { battleQuestEvents, questEvents, type QuestUpdate } from '../quests/serv
 import { modsFor } from '../live/events.js';
 import { dungeonStageDone } from '../live/dungeons.js';
 import { settleRaid } from '../social/raids.js';
+import { PARTY_XP_BONUS, partyAlliesOnMap } from '../social/party.js';
+import { recordBattleBounties } from '../quests/bounties.js';
 import { settleArena, settleWorldBoss, towerCleared } from '../challenges/service.js';
 
 type BattleRow = typeof battles.$inferSelect;
@@ -62,14 +64,16 @@ async function insertBattle(tx: Tx, c: CharacterRow, state: BattleState, seed: n
   return row;
 }
 
-export async function startWildBattle(tx: Tx, c: CharacterRow, zone: EncounterZone, rng: Rng) {
+export async function startWildBattle(tx: Tx, c: CharacterRow, zone: EncounterZone, rng: Rng, leadSpeciesId?: string) {
   const { ch, pets, active } = await allyFighters(tx, c);
   if (ch.hp <= 0 && !pets.some((p) => p.hp > 0)) return null;
   const size = Math.min(zone.maxGroup, rng.weighted<number>([[1, 6], [2, 3], [3, 1]]));
   // events can make rare (and rarer) creatures show up more often
   const { rare } = await modsFor(tx, c.mapId);
   const table = rare === 1 ? zone.table : zone.table.map(([sp, w]) => [sp, RARITIES.indexOf(getSpecies(sp).rarity) >= RARITIES.indexOf('rare') ? w * rare : w] as [string, number]);
-  const enemies = Array.from({ length: size }, (_, i) => wildFighter(rng.weighted(table), rng.int(zone.minLevel, zone.maxLevel), rng, `e${i}`));
+  const validLead = leadSpeciesId && zone.table.some(([sp]) => sp === leadSpeciesId) ? leadSpeciesId : undefined;
+  const enemies = Array.from({ length: size }, (_, i) =>
+    wildFighter(i === 0 && validLead ? validLead : rng.weighted(table), rng.int(zone.minLevel, zone.maxLevel), rng, `e${i}`));
   const seed = randomSeed();
   const state = createBattle({ kind: 'wild', character: ch, pets, active, enemies, seed });
   return insertBattle(tx, c, state, seed);
@@ -200,6 +204,15 @@ async function settleBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
 
   // ----- victory or capture
   const r = computeRewards(state, b.seed + b.turn, await modsFor(tx, c.mapId));
+  if (state.kind === 'wild' || state.kind === 'dungeon') {
+    const partyAllies = await partyAlliesOnMap(tx, characterId, c.mapId);
+    if (partyAllies > 0) {
+      const mult = 1 + PARTY_XP_BONUS;
+      r.charXp = Math.max(1, Math.round(r.charXp * mult));
+      for (const k of Object.keys(r.petXp)) r.petXp[k] = Math.max(1, Math.round(r.petXp[k] * mult));
+      lines.push(`Party Bond bonus: +15% XP (${partyAllies === 1 ? '1 party ally' : `${partyAllies} party allies`} nearby)!`);
+    }
+  }
   const levelUps: { name: string; level: number }[] = [];
   const evolveReady: string[] = [];
 
@@ -247,6 +260,7 @@ async function settleBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
     const boss = BOSSES[b.bossId];
     const first = !c.flags[boss.flag];
     const flags = { ...c.flags, [boss.flag]: true, ...(caught.some((x) => x.speciesId === BOSS_CORE[b.bossId!]) ? { [`caught_${b.bossId}`]: true } : {}) };
+    c.flags = flags;
     await tx.update(characters).set({ flags, ...(b.bossId === 'ilex' && first ? { title: 'Grove Champion' } : {}) }).where(eq(characters.id, characterId));
     if (first) {
       bossItems = boss.rewards.items;
@@ -272,5 +286,12 @@ async function settleBattle(tx: Tx, characterId: string, b: BattleRow, state: Ba
   }
   const defeated = state.enemies.filter((e) => e.hp <= 0 && e.speciesId).map((e) => e.speciesId!);
   const quests = await questEvents(tx, characterId, battleQuestEvents(c.mapId, defeated, caught.map((x) => x.speciesId), b.bossId));
+  const bountyLines = await recordBattleBounties(tx, c, {
+    kind: state.kind,
+    defeatedSpecies: defeated,
+    caughtCount: caught.length,
+    clearedStageOrFloor: Boolean(dungeon || tower?.cleared),
+  });
+  lines.push(...bountyLines);
   return { status: state.status, rewards: { ...r, levelUps, evolveReady, caught, bossItems, bossGems }, lines, quests, dungeon, tower };
 }

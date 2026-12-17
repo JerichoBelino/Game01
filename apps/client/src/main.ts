@@ -21,6 +21,10 @@ import { FarmScene } from './scenes/farm';
 import { forgetPatchSeen, openPatchNotes, patchNotesOnLogin } from './ui/patchNotes';
 import { EventBanner, watchAchievements } from './ui/live';
 import { MiniMap } from './ui/minimap';
+import { TargetFrame } from './ui/inspect';
+import { PartyHud } from './ui/party';
+import { QuickBar } from './ui/quickbar';
+import { openSettingsModal } from './ui/settings';
 import { refreshDrawer } from './ui/panels';
 import { icon } from './ui/icons';
 
@@ -71,15 +75,20 @@ async function startGame() {
     const b = h('button', { class: 'sys-btn', title: label, 'aria-label': label, onclick }, icon(name)) as HTMLButtonElement;
     return b;
   };
-  const soundBtn = sysBtn(sfx.muted ? 'muted' : 'sound', sfx.muted ? 'Sound is off' : 'Sound is on', () => {
-    const muted = sfx.toggle();
+  const syncSoundBtn = () => {
+    const muted = sfx.muted;
     soundBtn.replaceChildren(icon(muted ? 'muted' : 'sound'));
     soundBtn.setAttribute('aria-pressed', String(!muted));
     soundBtn.title = muted ? 'Sound is off' : 'Sound is on';
     soundBtn.setAttribute('aria-label', soundBtn.title);
+  };
+  const soundBtn = sysBtn(sfx.muted ? 'muted' : 'sound', sfx.muted ? 'Sound is off' : 'Sound is on', () => {
+    sfx.toggle();
   });
-  soundBtn.setAttribute('aria-pressed', String(!sfx.muted));
-  const sys = h('div', { class: 'sys' }, soundBtn,
+  sfx.onChange(syncSoundBtn);
+  syncSoundBtn();
+  const settingsBtn = h('button', { class: 'sys-btn', title: 'Audio & Game Settings', 'aria-label': 'Settings', onclick: () => openSettingsModal() }, '⚙') as HTMLButtonElement;
+  const sys = h('div', { class: 'sys' }, settingsBtn, soundBtn,
     sysBtn('logout', 'Log out', () => modal('Log out?', [h('p', { style: 'margin:0' }, 'Leave the game and return to the title screen?')],
       [['Stay', 'ghost', closeModal], ['Log out', 'primary', () => { closeModal(); void logout(); }]])));
   const nav = h('nav', { class: 'dock', 'aria-label': 'Panels' }, ...NAV.map(([k, label, key]) => {
@@ -156,6 +165,14 @@ async function startGame() {
   // duels: the Duel Grounds panel and challenge pop-ups; a started duel opens the battle scene
   const duels = new DuelPanel(stage, (b) => (game?.scene.getScene('world') as WorldScene | undefined)?.startBattle(b));
   const mini = new MiniMap(stage, () => toggleDrawer('map'));
+  const targetFrame = new TargetFrame(stage);
+  new PartyHud(stage);
+  new QuickBar(stage);
+  overlay.onSelectPlayer = (p) => {
+    if (p) targetFrame.select(p);
+    else targetFrame.clear();
+    (game?.scene.getScene('world') as WorldScene | undefined)?.setSelectedPlayer(targetFrame.currentId);
+  };
   overlay.onMapReady = (iso, map) => mini.setMap(iso, map);
   overlay.onHeroPos = (wx, wy) => mini.setHero(wx, wy);
   overlay.onMoved = () => { duels.refresh(); if (store.char) mini.setArea(store.char.area); };

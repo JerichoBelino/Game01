@@ -23,4 +23,5 @@ export * from './combat/ai.js';
 export * from './schemas/index.js';
 export * from './data/challenges.js';
 export * from './data/guildFarm.js';
+export * from './data/bounties.js';
 export * from './pathfinding.js';
