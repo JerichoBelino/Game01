@@ -3,7 +3,7 @@ import { areaName, BOSSES, BOSS_CORE, canStepGrid, DIR_DELTA, DUNGEONS, findChar
 import type { Db, Tx } from '../../db/client.js';
 import { characterStats as statsT, characters } from '../../db/schema.js';
 import { HttpError } from '../../middleware/errors.js';
-import { addItem, inventoryCounts } from '../economy/service.js';
+import { addItem, changeCurrency, inventoryCounts } from '../economy/service.js';
 import { healAllCreatures, teamOf } from '../creatures/service.js';
 import { healCharacter, lockCharacter, type CharacterRow } from '../characters/service.js';
 import { battleView, startBossBattle, startWildBattle } from '../battles/service.js';
@@ -166,6 +166,45 @@ export async function interact(db: Db, characterId: string, x: number, y: number
     if (t === 'm') return { lines: ['Heat shimmers above the magma fissure. Better not step too close.'] };
     if (t === 'R') return { lines: ['Ancient carved stone, worn smooth by centuries of wind.'] };
     if (t === 'B') return { lines: [map.theme === 'coast' ? 'A fisher\'s cottage. Nets hang drying by the door.' : map.theme === 'volcanic' ? 'A stout basalt outpost lodge.' : map.theme === 'sanctum' ? 'A quiet starlit sanctum hall.' : 'A cosy cottage. Smells like fresh bread.'] };
+    if (t === '1') return { lines: ['A lively Tamer\'s Tavern and Guildhall. Warm lantern light and laughter drift from inside.'] };
+    if (t === '2') return { lines: ['A roaring Blacksmith Forge Hall. The rhythmic clang of hammer on anvil echoes down the road.'] };
+    if (t === '3') return { lines: ['An ornate Alchemist Tower & Observatory. Brass astrolabes gleam behind stained-glass windows.'] };
+    if (t === '4') return { lines: [map.theme === 'coast' ? 'The Grand Harbor Lighthouse! Its golden beacon guides ships safely past Wreckers\' Reef.' : 'A tall stone watchtower overlooking the frontier roads and wild habitats.'] };
+    if (t === '5') return { lines: ['A bustling open-air Market Pavilion hung with colourful banners and lanterns.'] };
+    if (t === '^') {
+      await healAllCreatures(tx, c.id);
+      await healCharacter(tx, c);
+      return { lines: ['You rest beside the crackling frontier campfire. Your hero and creature team are fully restored!'], refresh: true };
+    }
+    if (t === '*') {
+      await healAllCreatures(tx, c.id);
+      await healCharacter(tx, c);
+      const lore: Record<string, string> = {
+        meadow: 'The Emerald Blessing Shrine hums with warm sunlight. Your team\'s HP and MP are fully restored!',
+        coast: 'The Tide-Caller Shrine shimmers with cool sea mist. Your team\'s HP and MP are fully restored!',
+        volcanic: 'The Ember Blessing Shrine radiates steady warmth. Your team\'s HP and MP are fully restored!',
+        highland: 'The Sky-Crest Shrine sings in the alpine wind. Your team\'s HP and MP are fully restored!',
+        sanctum: 'The Starlight Blessing Shrine bathes your team in silver light. HP and MP are fully restored!',
+      };
+      return { lines: [lore[map.theme] ?? 'The ancient Blessing Shrine restores your entire team to full health!'], refresh: true };
+    }
+    if (t === '$') {
+      const flagKey = `chest_${map.id}_${x}_${y}`;
+      if (c.flags[flagKey]) return { lines: ['The treasure chest is empty. You already claimed its hoard.'] };
+      const tier = Math.max(1, Math.floor((map.minLevel ?? 1) / 8) + 1);
+      const goldAmt = 180 * tier;
+      const gemAmt = 15 + tier * 10;
+      const bonusItem = tier >= 4 ? 'prime_seal' : tier >= 2 ? 'great_seal' : 'bond_seal';
+      const ref = { kind: 'treasure_chest', refType: 'chest', refId: flagKey };
+      const flags = { ...c.flags, [flagKey]: true };
+      await tx.update(characters).set({ flags }).where(eq(characters.id, c.id));
+      await changeCurrency(tx, c.id, 'gold', goldAmt, ref);
+      await changeCurrency(tx, c.id, 'gems', gemAmt, ref);
+      await addItem(tx, c.id, bonusItem, 2, ref);
+      await addItem(tx, c.id, 'forge_stone', 1, ref);
+      const itemLabel = bonusItem === 'prime_seal' ? '2 Prime Seals' : bonusItem === 'great_seal' ? '2 Great Seals' : '2 Bond Seals';
+      return { lines: [`Treasure discovered! You found ${goldAmt} gold, ${gemAmt} gems, ${itemLabel}, and 1 Forge Stone!`], refresh: true };
+    }
     if (t === 'P') return { lines: ['A tall palm sways in the sea breeze.'] };
     if (t === 'O' && map.waystone) return waystone(tx, c, map);
     if (!npc) return { lines: [] };

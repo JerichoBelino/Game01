@@ -5,6 +5,7 @@
  * NPCs: I (Storm Outfitter Iva), L (Wind-Sage Lin), D (Cloud Sanctum), Z (Tempestral Sovereign).
  */
 import type { MapDef } from './types.js';
+import { expandRegion } from './expand.js';
 
 const RAW = [
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 0
@@ -50,10 +51,10 @@ const RAW = [
 const W = Math.max(...RAW.map((r) => r.length));
 const tiles = RAW.map((r) => r.padEnd(W, 'T'));
 
-export const STORMSPIRE: MapDef = {
+const BASE: MapDef = {
   id: 'storm_spire',
   name: 'Stormspire Plateau',
-  desc: 'Highland peaks above the cloudline where Wind and Lightning creatures clash, and the icy Frostfang Scree below the camp.',
+  desc: 'Highland peaks above the cloudline where Wind and Lightning creatures clash, expanding to Gale Observatory and Snowdrift Basin.',
   minLevel: 28,
   tiles,
   width: W,
@@ -92,9 +93,50 @@ export const STORMSPIRE: MapDef = {
     { name: 'Cloudcrest Meadows', x0: 24, y0: 0, x1: 45, y1: 23 },
   ],
   warps: {
-    '0,12': { map: 'cinder_crags', x: 46, y: 8, facing: 'left', label: 'Cinder Crags' },
+    '0,12': { map: 'cinder_crags', x: 82, y: 8, facing: 'left', label: 'Cinder Crags' },
     '45,6': { map: 'astral_sanctum', x: 1, y: 12, facing: 'right', minLevel: 38, label: 'Astral Sanctum' },
   },
   waystone: { x: 10, y: 7, name: 'Windwatch Camp' },
   theme: 'highland',
 };
+
+export const STORMSPIRE: MapDef = expandRegion(BASE, {
+  width: 84,
+  height: 66,
+  border: 'T',
+  ground: '.',
+  liquid: 'w',
+  zoneEast: 'c',
+  zoneSouth: 'r',
+  eastGateY: 18,
+  southGateX: 22,
+  buildings: [
+    ['3', 59, 46], // Gale Observatory Spire
+    ['1', 67, 46], // Skyfarer's Meadhall
+    ['4', 73, 14], // Stormbeacon Watchtower
+    ['5', 59, 53], // Highland Outfitter Tent
+    ['2', 28, 46], // Frostforge Workshop
+    ['B', 68, 53], // Alpine Chalet
+  ],
+  npc: {
+    id: 'orin', char: 'i', name: 'Sky-Scholar Orin', role: 'villager', x: 63, y: 49,
+    lines: [
+      'Sky-Scholar Orin: From Gale Observatory we chart every lightning front rolling toward the Astral Gate.',
+      'Sky-Scholar Orin: Zephyrines and Hailhorns nest in the southern Snowdrift Basin — bring sturdy armor!',
+    ],
+  },
+  chests: [[77, 10], [76, 33], [18, 59], [77, 59]],
+  shrines: [[64, 15], [22, 55]],
+  campfires: [[55, 19], [65, 51], [35, 51]],
+  signs: [
+    [52, 17, ['Thunderpeak Aerie & Gale Observatory. The Astral Gate lies far east along the northern ridge.']],
+    [62, 48, ['Gale Observatory Plaza. Observatory Tower west, Skyfarer\'s Meadhall east.']],
+    [23, 44, ['Snowdrift Basin. Icy gusts blow down from the peaks.']],
+  ],
+  areas: [
+    { name: 'Thunderpeak Aerie', x0: 46, y0: 0, x1: 83, y1: 38 },
+    { name: 'Gale Observatory', x0: 46, y0: 39, x1: 83, y1: 65 },
+    { name: 'Snowdrift Basin', x0: 0, y0: 39, x1: 45, y1: 65 },
+  ],
+  duel: { name: 'Cloudcrest Ring', x0: 54, y0: 53, x1: 58, y1: 57 },
+});

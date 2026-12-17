@@ -5,6 +5,7 @@
  * NPCs: E (Sage Rowan), N (Elder Maple), Q (Quartermaster Bram), K (Smith Hale), D (Mossy Hollow), W (Warden Ilex), A (Aurelion).
  */
 import type { MapDef } from './types.js';
+import { expandRegion } from './expand.js';
 
 const RAW = [
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 0
@@ -50,10 +51,10 @@ const RAW = [
 const W = Math.max(...RAW.map((r) => r.length));
 const tiles = RAW.map((r) => r.padEnd(W, 'T'));
 
-export const SUNMEADOW: MapDef = {
+const BASE: MapDef = {
   id: 'sunmeadow',
   name: 'Sunmeadow',
-  desc: 'Rolling green meadows, a quiet tamer village, the shadowed Dusk Thicket, and the misty hamlet of Willowbrook to the south.',
+  desc: 'Rolling green meadows, a quiet tamer village, the shadowed Dusk Thicket, Willowbrook, and the vast Sunlit Frontier to the east and south.',
   minLevel: 1,
   tiles,
   width: W,
@@ -107,3 +108,43 @@ export const SUNMEADOW: MapDef = {
   duel: { name: 'Duel Grounds', x0: 8, y0: 10, x1: 13, y1: 13 },
   theme: 'meadow',
 };
+
+export const SUNMEADOW: MapDef = expandRegion(BASE, {
+  width: 84,
+  height: 66,
+  border: 'T',
+  ground: '.',
+  liquid: 'w',
+  zoneEast: 'h',
+  zoneSouth: 'c',
+  eastGateY: 21,
+  southGateX: 22,
+  buildings: [
+    ['1', 59, 46], // Grand Tamer Tavern in Sunlit Crossroads
+    ['5', 67, 46], // Frontier Market Pavilion
+    ['2', 59, 53], // Millstone Smithy
+    ['4', 73, 14], // Whispering Woods Watchtower
+    ['3', 28, 46], // Meadow Alchemist Tower
+    ['B', 68, 53], // Frontier Cottage
+  ],
+  npc: {
+    id: 'pip', char: 'm', name: 'Frontier Scout Pip', role: 'villager', x: 63, y: 49,
+    lines: [
+      'Frontier Scout Pip: Welcome to Sunlit Crossroads! The new eastern woods and Emerald Falls are packed with wild creatures.',
+      'Frontier Scout Pip: Keep an eye out for golden treasure chests and glowing Blessing Shrines hidden off the main roads!',
+    ],
+  },
+  chests: [[77, 8], [76, 33], [18, 59], [77, 59]],
+  shrines: [[64, 15], [22, 55]],
+  campfires: [[55, 22], [65, 51], [35, 51]],
+  signs: [
+    [52, 20, ['Whispering Woods & Sunlit Crossroads ahead. Follow the cobblestone road south to the Tavern Square.']],
+    [62, 48, ['Sunlit Crossroads. Grand Tavern west, Market Pavilion east, Emerald Falls far south.']],
+    [23, 44, ['Emerald Falls & Southern Glade. A Blessing Shrine rests further down the path.']],
+  ],
+  areas: [
+    { name: 'Whispering Woods', x0: 48, y0: 0, x1: 83, y1: 38 },
+    { name: 'Sunlit Crossroads', x0: 48, y0: 39, x1: 83, y1: 65 },
+    { name: 'Emerald Falls', x0: 0, y0: 39, x1: 47, y1: 65 },
+  ],
+});

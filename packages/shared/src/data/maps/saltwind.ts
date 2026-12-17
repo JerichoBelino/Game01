@@ -5,6 +5,7 @@
  * NPCs: C (Harbormaster Coral), F (Fisher Tamsin), D (Tidecaller Grotto), Y (Tidewyrm boss).
  */
 import type { MapDef } from './types.js';
+import { expandRegion } from './expand.js';
 
 const RAW = [
   'TTTTTTTTTTTTTTTTTTTTTTTT,TTTTTTTTTTTwwwwwwwwwwww', // 0 (24,0) -> cinder_crags
@@ -49,10 +50,10 @@ const RAW = [
 const W = Math.max(...RAW.map((r) => r.length));
 const tiles = RAW.map((r) => r.padEnd(W, 'w'));
 
-export const SALTWIND: MapDef = {
+const BASE: MapDef = {
   id: 'saltwind',
   name: 'Saltwind Coast',
-  desc: 'A sun-drenched harbor town between seagrass dunes and electric tidepools, with Coral Isle and its old lighthouse across the southern pier.',
+  desc: 'A sun-drenched harbor town between seagrass dunes and electric tidepools, with Coral Isle, Sunken Atoll, and Lighthouse Point.',
   minLevel: 10,
   tiles,
   width: W,
@@ -92,9 +93,52 @@ export const SALTWIND: MapDef = {
     { name: 'West Dunes', x0: 0, y0: 0, x1: 9, y1: 13 },
   ],
   warps: {
-    '0,10': { map: 'sunmeadow', x: 46, y: 21, facing: 'left', label: 'Sunmeadow' },
+    '0,10': { map: 'sunmeadow', x: 82, y: 21, facing: 'left', label: 'Sunmeadow' },
     '24,0': { map: 'cinder_crags', x: 12, y: 22, facing: 'up', minLevel: 18, label: 'Cinder Crags' },
   },
   waystone: { x: 10, y: 6, name: 'Saltwind Harbor' },
   theme: 'coast',
 };
+
+export const SALTWIND: MapDef = expandRegion(BASE, {
+  width: 84,
+  height: 64,
+  border: 'w',
+  ground: 'd',
+  liquid: 'w',
+  zoneEast: 'p',
+  zoneSouth: 'r',
+  eastGateY: 29,
+  eastRoadFromX: 25,
+  southGateX: 20,
+  southRoadFromY: 33,
+  buildings: [
+    ['4', 68, 45], // Grand Harbor Lighthouse
+    ['1', 59, 45], // Salty Anchor Tavern
+    ['5', 60, 52], // Pearl Market Wharf
+    ['2', 74, 14], // Driftwood Boatyard
+    ['3', 28, 45], // Tide-Caller Observatory
+    ['B', 68, 52], // Fisher's Lodge
+  ],
+  npc: {
+    id: 'maren', char: 'u', name: 'Captain Maren', role: 'villager', x: 63, y: 48,
+    lines: [
+      'Captain Maren: Ahoy, tamer! Beyond Coral Isle lie the Sunken Atoll and Smuggler\'s Cove — rich hunting for Water and Lightning packs.',
+      'Captain Maren: Check the coves for washed-up treasure chests. The tide leaves good loot behind!',
+    ],
+  },
+  chests: [[76, 8], [76, 33], [16, 57], [77, 57]],
+  shrines: [[64, 15], [20, 54]],
+  campfires: [[55, 29], [65, 50], [32, 50]],
+  signs: [
+    [52, 28, ['Sunken Atoll Pier. Cross east to reach Pearl Market Wharf and the Grand Lighthouse.']],
+    [62, 47, ['Pearl Market Wharf. Salty Anchor Tavern west, Grand Lighthouse east.']],
+    [21, 43, ['Smuggler\'s Cove & Lighthouse Point. Watch the reef shallows!']],
+  ],
+  areas: [
+    { name: 'Sunken Atoll', x0: 48, y0: 0, x1: 83, y1: 37 },
+    { name: 'Pearl Market Wharf', x0: 48, y0: 38, x1: 83, y1: 63 },
+    { name: 'Smuggler\'s Cove', x0: 0, y0: 38, x1: 47, y1: 63 },
+  ],
+  duel: { name: 'Harbor Sparring Ring', x0: 54, y0: 52, x1: 58, y1: 56 },
+});

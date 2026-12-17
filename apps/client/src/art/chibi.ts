@@ -317,4 +317,10 @@ export const NPC_CHIBI: Record<string, ChibiLook & { title: string }> = {
   x: { title: 'Stormchaser', skin: '#d8a680', hair: '#f0d030', outfit: '#3a3a6a', hairStyle: 'spiky', gear: 'striker', eyes: '#f0c030' },
   y: { title: 'Star-Gardener', skin: '#e8c8b8', hair: '#f0a8d8', outfit: '#3a5a4a', hairStyle: 'bun', gear: 'beastcaller', eyes: '#c87ae0' },
   l: { title: 'Comet Seer', skin: '#c89878', hair: '#8ab0f0', outfit: '#2a2a5a', hairStyle: 'wizard', gear: 'sage', beard: true, eyes: '#8ab0f0' },
+  // 3x expanded frontier NPCs
+  m: { title: 'Frontier Scout', skin: '#e8be96', hair: '#8a4a24', outfit: '#3b7242', hairStyle: 'cap', gear: 'warden', eyes: '#4a8a4a' },
+  u: { title: 'Harbor Captain', skin: '#b87d52', hair: '#2a1d14', outfit: '#223e68', hairStyle: 'cap', gear: 'vanguard', beard: true, eyes: '#3a78b8' },
+  k: { title: 'Pyromancer', skin: '#d6a47e', hair: '#c83e22', outfit: '#7a2216', hairStyle: 'spiky', gear: 'sage', eyes: '#ff8a3a' },
+  i: { title: 'Sky-Scholar', skin: '#f0ccb2', hair: '#b8d8f8', outfit: '#2f587c', hairStyle: 'wizard', gear: 'sage', eyes: '#6ab8ff' },
+  v: { title: 'Star-Weaver', skin: '#e2c4d4', hair: '#d8b4ff', outfit: '#44266e', hairStyle: 'long', gear: 'mystic', eyes: '#b88aff' },
 };

@@ -228,6 +228,14 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **3× World & Region Expansion (New Frontiers, 6 Building Types, Chests, Shrines & 10 Quests)**:
+  created `packages/shared/src/data/maps/expand.ts` to expand all 5 regions 3× larger (`84×66` /
+  `84×64`, ~5,500+ tiles each) while keeping original town coordinates intact; added 15 new named
+  frontiers, 5 new NPCs (`pip`, `maren`, `kaelen`, `orin`, `lyris`), 10 new frontier quests & 5
+  titles, 20 one-time server-validated Treasure Chests (`$`), 10 wild Blessing Shrines (`*`),
+  frontier Campfires (`^`), 5 new isometric fantasy building painters (`tavernProp`, `forgeHallProp`,
+  `observatoryProp`, `watchtowerProp`, `pavilionProp`), 18 roaming wild monsters per map, and
+  `2048×2048` chunked map/water texture uploads in `world.ts` for mobile GPU compatibility.
 - **Modular Articulated Locomotion, Smooth Damped Camera & Zone Hysteresis**: added
   `apps/client/src/scenes/characterAnimator.ts` (dual-backend `CharacterAnimator` supporting Rive
   `.riv` skeletal state machines and 8-frame transparent PNG spritesheets across 5 base directions

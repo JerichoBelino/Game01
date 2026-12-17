@@ -497,9 +497,9 @@ Summon altar settings:
 ## 7. Maps, areas, encounters and NPCs
 
 ### Sunmeadow (`sunmeadow`)
-Rolling green meadows, a quiet tamer village, the shadowed Dusk Thicket, and the misty hamlet of Willowbrook to the south. Theme: meadow. Size 48×39. Needs level 1. Waystone: Sunmeadow Village. Duel Grounds: Duel Grounds.
+Rolling green meadows, a quiet tamer village, the shadowed Dusk Thicket, Willowbrook, and the vast Sunlit Frontier to the east and south. Theme: meadow. Size 84×66. Needs level 1. Waystone: Sunmeadow Village. Duel Grounds: Duel Grounds.
 
-Areas: Mistfen Marsh, Willowbrook, Old Orchard, Dusk Thicket, Sunmeadow Village, East Meadow, West Meadow, North Meadow.
+Areas: Whispering Woods, Sunlit Crossroads, Emerald Falls, Mistfen Marsh, Willowbrook, Old Orchard, Dusk Thicket, Sunmeadow Village, East Meadow, West Meadow, North Meadow.
 
 | Encounter zone | Levels | Rate/step | Max group | Creatures (weight) |
 |---|---|---|---|---|
@@ -519,13 +519,14 @@ Areas: Mistfen Marsh, Willowbrook, Old Orchard, Dusk Thicket, Sunmeadow Village,
 | Aurelion | aurelion | boss | boss aurelion |
 | Herbalist Wren | wren | villager |  |
 | Lamplighter Tobin | tobin | villager |  |
+| Frontier Scout Pip | pip | villager |  |
 
 Exits: Saltwind Coast (Lv 10+), Cinder Crags (Lv 18+).
 
 ### Saltwind Coast (`saltwind`)
-A sun-drenched harbor town between seagrass dunes and electric tidepools, with Coral Isle and its old lighthouse across the southern pier. Theme: coast. Size 48×38. Needs level 10. Waystone: Saltwind Harbor. 
+A sun-drenched harbor town between seagrass dunes and electric tidepools, with Coral Isle, Sunken Atoll, and Lighthouse Point. Theme: coast. Size 84×64. Needs level 10. Waystone: Saltwind Harbor. Duel Grounds: Harbor Sparring Ring.
 
-Areas: Coral Isle, Tidepools, Seagrass Dunes, Saltwind Harbor, West Dunes.
+Areas: Sunken Atoll, Pearl Market Wharf, Smuggler's Cove, Coral Isle, Tidepools, Seagrass Dunes, Saltwind Harbor, West Dunes.
 
 | Encounter zone | Levels | Rate/step | Max group | Creatures (weight) |
 |---|---|---|---|---|
@@ -541,13 +542,14 @@ Areas: Coral Isle, Tidepools, Seagrass Dunes, Saltwind Harbor, West Dunes.
 | Tidewyrm | tidewyrm | boss | boss tidewyrm |
 | Lighthouse Keeper Nell | nell | villager |  |
 | Diver Osk | osk | villager |  |
+| Captain Maren | maren | villager |  |
 
 Exits: Sunmeadow, Cinder Crags (Lv 18+).
 
 ### Cinder Crags (`cinder_crags`)
-Basalt cliffs and smouldering calderas forged by Earth and Fire creatures, with a miners' camp on the Obsidian Steppe to the south. Theme: volcanic. Size 48×39. Needs level 18. Waystone: Basalt Outpost. 
+Basalt cliffs and smouldering calderas forged by Earth and Fire creatures, expanding across the Brimstone Terrace and Ironclad Foundry. Theme: volcanic. Size 84×66. Needs level 18. Waystone: Basalt Outpost. Duel Grounds: Caldera Arena.
 
-Areas: Obsidian Steppe, Basalt Outpost, Shattered Ridge, Ember Caldera.
+Areas: Brimstone Terrace, Ironclad Foundry, Magma Crossing, Obsidian Steppe, Basalt Outpost, Shattered Ridge, Ember Caldera.
 
 | Encounter zone | Levels | Rate/step | Max group | Creatures (weight) |
 |---|---|---|---|---|
@@ -564,13 +566,14 @@ Areas: Obsidian Steppe, Basalt Outpost, Shattered Ridge, Ember Caldera.
 | Terraclast Alpha | terraclast_alpha | boss | boss terraclast_alpha |
 | Miner Garrick | garrick | villager |  |
 | Ember Monk Sol | sol | villager |  |
+| Pyromancer Kaelen | kaelen | villager |  |
 
 Exits: Sunmeadow, Saltwind Coast, Stormspire Plateau (Lv 28+).
 
 ### Stormspire Plateau (`storm_spire`)
-Highland peaks above the cloudline where Wind and Lightning creatures clash, and the icy Frostfang Scree below the camp. Theme: highland. Size 46×39. Needs level 28. Waystone: Windwatch Camp. 
+Highland peaks above the cloudline where Wind and Lightning creatures clash, expanding to Gale Observatory and Snowdrift Basin. Theme: highland. Size 84×66. Needs level 28. Waystone: Windwatch Camp. Duel Grounds: Cloudcrest Ring.
 
-Areas: Frostfang Scree, Windwatch Camp, Thunder Ridge, Cloudcrest Meadows.
+Areas: Thunderpeak Aerie, Gale Observatory, Snowdrift Basin, Frostfang Scree, Windwatch Camp, Thunder Ridge, Cloudcrest Meadows.
 
 | Encounter zone | Levels | Rate/step | Max group | Creatures (weight) |
 |---|---|---|---|---|
@@ -586,13 +589,14 @@ Areas: Frostfang Scree, Windwatch Camp, Thunder Ridge, Cloudcrest Meadows.
 | Tempestral Sovereign | tempestral_boss | boss | boss tempestral_boss |
 | Glacier Guide Yuki | yuki | villager |  |
 | Stormchaser Brisk | brisk | villager |  |
+| Sky-Scholar Orin | orin | villager |  |
 
 Exits: Cinder Crags, Astral Sanctum (Lv 38+).
 
 ### Astral Sanctum (`astral_sanctum`)
-Ancient starlit ruins where Light, Dark, and Mythical creatures gather, and the glowing Moonpetal Gardens to the south. Theme: sanctum. Size 48×39. Needs level 38. Waystone: Starfall Landing. 
+Ancient starlit ruins where Light, Dark, and Mythical creatures gather, expanding into the Celestial Conservatory and Starlight Terrace. Theme: sanctum. Size 84×66. Needs level 38. Waystone: Starfall Landing. Duel Grounds: Astral Duel Dais.
 
-Areas: Moonpetal Gardens, Starfall Landing, Twilight Ruins, Starlit Shoals.
+Areas: Celestial Conservatory, Nebula Spire, Starlight Terrace, Moonpetal Gardens, Starfall Landing, Twilight Ruins, Starlit Shoals.
 
 | Encounter zone | Levels | Rate/step | Max group | Creatures (weight) |
 |---|---|---|---|---|
@@ -609,6 +613,7 @@ Areas: Moonpetal Gardens, Starfall Landing, Twilight Ruins, Starlit Shoals.
 | Eonwhale | eonwhale | boss | boss eonwhale |
 | Star-Gardener Elowen | elowen | villager |  |
 | Comet Seer Quill | quill | villager |  |
+| Star-Weaver Lyris | lyris | villager |  |
 
 Exits: Stormspire Plateau.
 
@@ -653,6 +658,16 @@ Exits: Stormspire Plateau.
 | daily_reef_sweep | daily | Reef Sweep | nell | 14 |  | Defeat creatures on Saltwind Coast | 500 XP, 300 gold, 15 gems, Great Seal ×1 |
 | daily_storm_watch | daily | Storm Watch | brisk | 30 |  | Defeat creatures on Stormspire | 1500 XP, 800 gold, 20 gems, Greater Draught ×2 |
 | daily_sanctum_vigil | daily | Astral Vigil | sera | 38 |  | Defeat creatures in Astral Sanctum | 2400 XP, 1200 gold, 30 gems, Elixir Draught ×2, Prime Seal ×1 |
+| frontier_sunlit_crossroads | side | Beyond the Crossroads | pip | 4 |  | Defeat creatures in Sunmeadow | 280 XP, 240 gold, 20 gems, Great Seal ×2, Greater Draught ×2, title "Frontier Scout" |
+| frontier_emerald_bond | side | Spirits of Emerald Falls | pip | 6 | frontier_sunlit_crossroads | Bond with creatures in Sunmeadow | 420 XP, 320 gold, 25 gems, Forge Stone ×2, Great Seal ×2 |
+| frontier_sunken_atoll | side | Tides of the Sunken Atoll | maren | 12 |  | Defeat creatures on Saltwind Coast | 780 XP, 520 gold, 25 gems, Great Seal ×2, Greater Draught ×3, title "Reef Explorer" |
+| frontier_pearl_wharf | side | Pearl Wharf Bounty | maren | 14 | frontier_sunken_atoll | Bond with Water creatures on Saltwind Coast | 980 XP, 640 gold, 30 gems, Ember Core ×1, Great Seal ×2 |
+| frontier_brimstone_terrace | side | Brimstone Patrol | kaelen | 19 |  | Defeat creatures in Cinder Crags | 1650 XP, 880 gold, 35 gems, Forge Stone ×3, Greater Draught ×3, title "Caldera Warden" |
+| frontier_foundry_flame | side | Heart of the Foundry | kaelen | 21 | frontier_brimstone_terrace | Bond with creatures in Cinder Crags | 2000 XP, 1050 gold, 40 gems, Ember Core ×1, Prime Seal ×1 |
+| frontier_gale_observatory | side | Storms of the Aerie | orin | 29 |  | Defeat creatures on Stormspire Plateau | 2900 XP, 1450 gold, 45 gems, Prime Seal ×2, Elixir Draught ×2, title "Skyfarer" |
+| frontier_snowdrift_bond | side | Wings of Snowdrift | orin | 31 | frontier_gale_observatory | Bond with creatures on Stormspire Plateau | 3400 XP, 1700 gold, 50 gems, Ember Core ×1, Forge Stone ×3 |
+| frontier_celestial_conservatory | side | Keepers of the Conservatory | lyris | 40 |  | Defeat creatures in Astral Sanctum | 5200 XP, 2400 gold, 65 gems, Prime Seal ×2, Elixir Draught ×3, title "Starbound" |
+| frontier_nebula_bond | side | Constellation Pact | lyris | 42 | frontier_celestial_conservatory | Bond with creatures in Astral Sanctum | 6400 XP, 3000 gold, 80 gems, Ember Core ×2, Prime Seal ×2 |
 
 ## 9. Story bosses
 

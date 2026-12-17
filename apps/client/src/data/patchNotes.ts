@@ -6,6 +6,15 @@ export interface PatchNote { id: string; date: string; title: string; items: str
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-17-3x-world-expansion', date: 'December 17, 2026', title: '3× Bigger World & Regions, New Fantasy Buildings, Treasure Chests, Shrines & 10 New Quests',
+    items: [
+      'Every single region in Wildbond (Sunmeadow, Saltwind Coast, Cinder Crags, Stormspire Plateau, and Astral Sanctum) is now 3× larger (~84×66 tiles each!) with 15 brand-new named frontiers to explore.',
+      'Six distinct fantasy building types now dot towns and frontier plazas: Storybook Cottages, Grand Tamer Taverns & Guildhalls, Blacksmith Forge Halls, Wizard Observatories, Stone Watchtowers & Harbor Lighthouses, and Open-Air Market Pavilions.',
+      'New interactive world features: discover 20 hidden golden Treasure Chests across the 5 regions (each paying gold, gems, seals, and Forge Stones), heal your whole team out in the wild at 10 glowing Blessing Shrines and frontier Campfires, and spar in new regional Duel Rings.',
+      '5 new frontier NPCs (Scout Pip, Captain Maren, Pyromancer Kaelen, Sky-Scholar Orin, and Star-Weaver Lyris) offering 10 brand-new frontier quests and 5 unlockable titles, plus 2× more roaming wild creatures and chunked 2048px map textures for smooth mobile performance.',
+    ],
+  },
+  {
     id: '2026-12-17-mmorpg-complete', date: 'December 17, 2026', title: 'Parties, Player Inspect, Roaming Monsters, Bounties, Storage Vault, Grid Bag & Music',
     items: [
       'Click-to-Inspect & 3-Tamer Parties: tap any tamer on the map to target them, inspect their gear and active team, whisper, trade, duel, or invite up to 3 tamers into a Party with [Party] chat (/p) and a +15% Bond XP bonus when fighting on the same map.',

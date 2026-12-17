@@ -1208,4 +1208,28 @@ describe('roaming encounters, daily bounties and town bank', () => {
     const w1 = (await a.agent.post('/api/bank/withdraw').send({ bankId: bankSword.bankId, qty: 1 }).expect(200)).body;
     expect(w1.character.inventory.find((i: { itemId: string }) => i.itemId === 'iron_sword')).toMatchObject({ enhance: 4 });
   });
+
+  it('opens frontier treasure chests once and heals at wild blessing shrines', async () => {
+    const a = await newPlayer('TreasureSeeker');
+    const chest = findChar(SUNMEADOW, '$')!;
+    expect(chest).toBeTruthy();
+    await place(a.character.id, 'sunmeadow', chest.x - 1, chest.y);
+    const g0 = await gold(a.character.id);
+    const open1 = (await a.agent.post('/api/world/interact').send({ x: chest.x, y: chest.y }).expect(200)).body;
+    expect(open1.lines[0]).toMatch(/Treasure discovered/);
+    expect(await gold(a.character.id)).toBeGreaterThan(g0);
+    // second interact yields empty chest
+    const open2 = (await a.agent.post('/api/world/interact').send({ x: chest.x, y: chest.y }).expect(200)).body;
+    expect(open2.lines[0]).toMatch(/empty/i);
+
+    // blessing shrine heals wounded character to full HP
+    const shrine = findChar(SUNMEADOW, '*')!;
+    expect(shrine).toBeTruthy();
+    await db.update(characterStats).set({ hp: 50 }).where(eq(characterStats.characterId, a.character.id));
+    await place(a.character.id, 'sunmeadow', shrine.x - 1, shrine.y);
+    const blessed = (await a.agent.post('/api/world/interact').send({ x: shrine.x, y: shrine.y }).expect(200)).body;
+    expect(blessed.lines[0]).toMatch(/restored/i);
+    const chAfter = (await a.agent.get('/api/character').expect(200)).body.character;
+    expect(chAfter.hp).toBe(chAfter.stats.hp);
+  });
 });

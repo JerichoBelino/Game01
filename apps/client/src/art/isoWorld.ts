@@ -9,6 +9,7 @@ const CLIFF = 44;
 type G = CanvasRenderingContext2D;
 interface MapLike { width: number; height: number; tiles: string[]; theme?: string }
 
+export type BuildingKind = 'cottage' | 'tavern' | 'forge' | 'observatory' | 'watchtower' | 'pavilion';
 export interface DecorSpot { kind: 'lamp' | 'crates' | 'flowers' | 'board'; x: number; y: number; depthY: number }
 
 export interface IsoWorld {
@@ -19,7 +20,7 @@ export interface IsoWorld {
   height: number;
   /** screen point at the middle of a tile's diamond (where feet stand) */
   center(x: number, y: number): { x: number; y: number };
-  houses: { x: number; y: number; w: number; h: number }[];
+  houses: { x: number; y: number; w: number; h: number; kind: BuildingKind }[];
   /** automatic town & harbor scenery props (streetlamps, crates, flower beds, noticeboards) */
   decor: DecorSpot[];
   /** world coordinates of cottage chimney tops for animated smoke wisps */
@@ -33,9 +34,10 @@ const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
 
 const GROUND_OF: Record<string, string> = {
   T: '.', S: '.', H: '.', B: '.', E: '.', N: '.', Q: '.', K: '.', D: '.', O: '.', R: '.',
+  '1': '.', '2': '.', '3': '.', '4': '.', '5': '.', $: '.', '*': ',', '^': '.',
   W: 'G', A: 'G', C: '.', F: '.', P: 'd', Y: 'p',
   V: '.', M: '.', X: 'v', I: '.', L: '.', Z: 'c', J: '.', U: 'u', e: 'a',
-  j: 'd', o: 'd',
+  j: 'd', o: 'd', m: ',', u: ',', k: ',', i: ',', v: ',',
 };
 const TUFTS: Record<string, [string, string, number, string]> = {
   g: ['#2f5a1a', '#5f9036', 18, '#a8d060'],
@@ -260,19 +262,26 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
   g.fillStyle = lg; g.fillRect(0, 0, width, height);
   g.restore();
 
-  // cottages: each block of 'B' tiles becomes one building
+  // buildings: each contiguous block of 'B' or '1'..'5' becomes a distinct fantasy building
+  const BLD_MAP: Record<string, BuildingKind> = {
+    B: 'cottage', '1': 'tavern', '2': 'forge', '3': 'observatory', '4': 'watchtower', '5': 'pavilion',
+  };
   const houses: IsoWorld['houses'] = [];
   const chimneys: IsoWorld['chimneys'] = [];
   const decor: DecorSpot[] = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (m.tiles[y][x] !== 'B' || m.tiles[y - 1]?.[x] === 'B' || m.tiles[y][x - 1] === 'B') continue;
+    const ch = m.tiles[y][x];
+    const kind = BLD_MAP[ch];
+    if (!kind || m.tiles[y - 1]?.[x] === ch || m.tiles[y][x - 1] === ch) continue;
     let w = 1, h = 1;
-    while (m.tiles[y][x + w] === 'B') w++;
-    while (m.tiles[y + h]?.[x] === 'B') h++;
-    houses.push({ x, y, w, h });
+    while (m.tiles[y][x + w] === ch) w++;
+    while (m.tiles[y + h]?.[x] === ch) h++;
+    houses.push({ x, y, w, h, kind });
     const foot = center(x + w - 0.5, y + h - 0.5);
-    chimneys.push({ x: foot.x + (w * TW) * 0.18, y: foot.y - 122 });
-    // tuck decorative flower bed or cargo crates right beside the house wall (never blocking roads)
+    if (kind === 'cottage' || kind === 'tavern' || kind === 'forge') {
+      chimneys.push({ x: foot.x + (w * TW) * (kind === 'forge' ? 0.24 : 0.18), y: foot.y - (kind === 'tavern' ? 142 : 122) });
+    }
+    // tuck decorative flower bed or cargo crates right beside the building wall (never blocking roads)
     if (m.tiles[y + h]?.[x] === '.' || m.tiles[y + h]?.[x] === 'd') {
       const sp = center(x, y + h);
       decor.push({ kind: (x + y) % 2 === 0 ? 'flowers' : 'crates', x: sp.x + 8, y: sp.y - 4, depthY: sp.y - 6 });
@@ -930,5 +939,249 @@ export function noticeboardProp(): Prop {
   // shingled little roof
   g.fillStyle = '#9a3e1c'; g.beginPath(); g.moveTo(ax - 23, ay - 43); g.lineTo(ax, ay - 56); g.lineTo(ax + 23, ay - 43); g.closePath(); g.fill();
   g.strokeStyle = '#3a1608'; g.lineWidth = 1.8; g.stroke();
+  return { canvas: cv, ax, ay };
+}
+
+// ------------------------------------------------------------------ 3x Expansion: Diverse Fantasy Buildings & Interactive Props
+
+/** Grand Tamer's Tavern / Guildhall (2x2): timber-framed hall, slate-blue gabled roof, glowing windows, hanging golden crest. */
+export function tavernProp(): Prop {
+  const w = 220, h = 210, ax = 110, ay = 186;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax, ay + 4, 86, 36, 'rgba(0,0,0,.38)');
+  // stone foundation + cream plaster isometric walls
+  const drawWall = (x0: number, y0: number, x1: number, y1: number, wallH: number, c1: string, c2: string) => {
+    const gr = g.createLinearGradient(x0, y0 - wallH, x1, y1);
+    gr.addColorStop(0, c1); gr.addColorStop(1, c2);
+    g.fillStyle = gr;
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.lineTo(x1, y1 - wallH); g.lineTo(x0, y0 - wallH); g.closePath(); g.fill();
+    g.strokeStyle = '#3a2210'; g.lineWidth = 2.2; g.stroke();
+  };
+  drawWall(ax - 68, ay - 26, ax, ay + 6, 70, '#e8d5b0', '#c4aa82');
+  drawWall(ax, ay + 6, ax + 68, ay - 26, 70, '#c8b08a', '#967c5a');
+  // half-timber beams
+  g.strokeStyle = '#4a2b14'; g.lineWidth = 4;
+  for (const t of [0.33, 0.66]) {
+    g.beginPath(); g.moveTo(ax - 68 * t, ay + 6 - 32 * t); g.lineTo(ax - 68 * t, ay - 64 - 32 * t); g.stroke();
+    g.beginPath(); g.moveTo(ax + 68 * t, ay + 6 - 32 * t); g.lineTo(ax + 68 * t, ay - 64 - 32 * t); g.stroke();
+  }
+  // arched doorway & warm glowing windows
+  g.fillStyle = '#4a2a12'; g.beginPath(); g.roundRect(ax - 38, ay - 46, 20, 34, [10, 10, 0, 0]); g.fill();
+  g.strokeStyle = '#e2b85c'; g.lineWidth = 1.6; g.stroke();
+  for (const [wx, wy] of [[ax - 56, ay - 62], [ax - 18, ay - 52], [ax + 18, ay - 52], [ax + 44, ay - 62]]) {
+    g.fillStyle = '#ffdf88'; g.fillRect(wx, wy, 14, 16);
+    g.strokeStyle = '#4a2a12'; g.lineWidth = 1.8; g.strokeRect(wx, wy, 14, 16);
+  }
+  // steep slate-blue guildhall roof + stone chimney
+  g.fillStyle = '#5c5852'; g.fillRect(ax + 24, ay - 148, 16, 44);
+  g.strokeStyle = '#282420'; g.lineWidth = 2; g.strokeRect(ax + 24, ay - 148, 16, 44);
+  const roofL = g.createLinearGradient(ax - 76, ay - 145, ax, ay - 55);
+  roofL.addColorStop(0, '#446894'); roofL.addColorStop(1, '#263d5c');
+  g.fillStyle = roofL;
+  g.beginPath(); g.moveTo(ax - 78, ay - 92); g.lineTo(ax, ay - 156); g.lineTo(ax, ay - 60); g.closePath(); g.fill();
+  g.strokeStyle = '#18263a'; g.lineWidth = 2.4; g.stroke();
+  const roofR = g.createLinearGradient(ax, ay - 156, ax + 78, ay - 92);
+  roofR.addColorStop(0, '#36547a'); roofR.addColorStop(1, '#1b2e47');
+  g.fillStyle = roofR;
+  g.beginPath(); g.moveTo(ax, ay - 156); g.lineTo(ax + 78, ay - 92); g.lineTo(ax, ay - 60); g.closePath(); g.fill();
+  g.stroke();
+  // golden crest banner on gable
+  g.fillStyle = '#c0392b'; g.beginPath(); g.moveTo(ax - 8, ay - 122); g.lineTo(ax + 8, ay - 122); g.lineTo(ax + 8, ay - 96); g.lineTo(ax, ay - 88); g.lineTo(ax - 8, ay - 96); g.closePath(); g.fill();
+  g.strokeStyle = '#f5d98c'; g.lineWidth = 1.6; g.stroke();
+  ell(g, ax, ay - 108, 4.5, 4.5, '#ffe07a');
+  return { canvas: cv, ax, ay };
+}
+
+/** Blacksmith Forge Hall (2x2): dark basalt walls, glowing molten furnace hearth, smoking brick stack, iron awning. */
+export function forgeHallProp(): Prop {
+  const w = 220, h = 200, ax = 110, ay = 176;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax, ay + 4, 84, 34, 'rgba(0,0,0,.42)');
+  // dark stone masonry walls
+  g.fillStyle = '#56504b';
+  g.beginPath(); g.moveTo(ax - 66, ay - 24); g.lineTo(ax, ay + 6); g.lineTo(ax, ay - 60); g.lineTo(ax - 66, ay - 90); g.closePath(); g.fill();
+  g.strokeStyle = '#24201c'; g.lineWidth = 2.2; g.stroke();
+  g.fillStyle = '#3f3a36';
+  g.beginPath(); g.moveTo(ax, ay + 6); g.lineTo(ax + 66, ay - 24); g.lineTo(ax + 66, ay - 90); g.lineTo(ax, ay - 60); g.closePath(); g.fill(); g.stroke();
+  // glowing molten hearth arch
+  const fire = g.createRadialGradient(ax - 30, ay - 22, 2, ax - 30, ay - 22, 24);
+  fire.addColorStop(0, '#fff4b0'); fire.addColorStop(0.45, '#ff8a2a'); fire.addColorStop(1, '#8a2208');
+  g.fillStyle = fire;
+  g.beginPath(); g.roundRect(ax - 44, ay - 46, 28, 32, [14, 14, 0, 0]); g.fill();
+  g.strokeStyle = '#281810'; g.lineWidth = 2.2; g.stroke();
+  // tall brick forge chimney
+  g.fillStyle = '#6c3424'; g.fillRect(ax + 20, ay - 150, 22, 68);
+  g.strokeStyle = '#2a120a'; g.lineWidth = 2; g.strokeRect(ax + 20, ay - 150, 22, 68);
+  // iron-trimmed dark shingle roof
+  g.fillStyle = '#5a2b20';
+  g.beginPath(); g.moveTo(ax - 74, ay - 88); g.lineTo(ax, ay - 134); g.lineTo(ax + 74, ay - 88); g.lineTo(ax, ay - 56); g.closePath(); g.fill();
+  g.strokeStyle = '#241008'; g.lineWidth = 2.4; g.stroke();
+  // anvil silhouette out front
+  g.fillStyle = '#2c323a'; g.fillRect(ax - 8, ay + 2, 16, 8); g.fillRect(ax - 12, ay - 4, 24, 6);
+  return { canvas: cv, ax, ay };
+}
+
+/** Alchemist Tower / Wizard Observatory (2x2): tall cylindrical stone tower, indigo-gold spire, glowing stained glass & brass finial. */
+export function observatoryProp(theme = 'meadow'): Prop {
+  const w = 180, h = 230, ax = 90, ay = 204;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax, ay + 4, 60, 26, 'rgba(0,0,0,.4)');
+  // stone cylinder body
+  const body = g.createLinearGradient(ax - 44, 0, ax + 44, 0);
+  body.addColorStop(0, theme === 'sanctum' ? '#7a6ea8' : '#b2aa9a');
+  body.addColorStop(0.55, theme === 'sanctum' ? '#584c82' : '#8a8274');
+  body.addColorStop(1, theme === 'sanctum' ? '#362c54' : '#585248');
+  g.fillStyle = body;
+  g.beginPath(); g.roundRect(ax - 42, ay - 118, 84, 120, [10, 10, 26, 26]); g.fill();
+  g.strokeStyle = '#2a2434'; g.lineWidth = 2.2; g.stroke();
+  // glowing arcane lancet windows
+  for (const [wx, wy] of [[ax - 22, ay - 96], [ax + 10, ay - 96], [ax - 6, ay - 56]]) {
+    g.fillStyle = '#a8e4ff';
+    g.beginPath(); g.roundRect(wx, wy, 12, 24, [6, 6, 2, 2]); g.fill();
+    g.strokeStyle = '#e2b85c'; g.lineWidth = 1.6; g.stroke();
+  }
+  // conical royal-indigo spire roof
+  const spire = g.createLinearGradient(ax - 54, ay - 196, ax + 54, ay - 112);
+  spire.addColorStop(0, '#5a3c9e'); spire.addColorStop(0.6, '#342264'); spire.addColorStop(1, '#1c123a');
+  g.fillStyle = spire;
+  g.beginPath(); g.moveTo(ax - 54, ay - 112); g.lineTo(ax, ay - 196); g.lineTo(ax + 54, ay - 112); g.quadraticCurveTo(ax, ay - 98, ax - 54, ay - 112); g.fill();
+  g.strokeStyle = '#e2b85c'; g.lineWidth = 2; g.stroke();
+  // brass astrolabe finial
+  g.strokeStyle = '#ffe07a'; g.lineWidth = 2.2;
+  g.beginPath(); g.moveTo(ax, ay - 196); g.lineTo(ax, ay - 214); g.stroke();
+  g.beginPath(); g.arc(ax, ay - 208, 7, 0, Math.PI * 2); g.stroke();
+  return { canvas: cv, ax, ay };
+}
+
+/** Stone Watchtower / Harbor Lighthouse (2x2): striped lighthouse on coast, crenellated watchtower inland, with glowing golden lantern top. */
+export function watchtowerProp(theme = 'meadow'): Prop {
+  const w = 170, h = 232, ax = 85, ay = 206;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax, ay + 4, 56, 24, 'rgba(0,0,0,.4)');
+  const coastal = theme === 'coast';
+  // tapered tower shaft
+  g.fillStyle = coastal ? '#f2ece0' : '#8e887e';
+  g.beginPath(); g.moveTo(ax - 38, ay); g.lineTo(ax - 26, ay - 148); g.lineTo(ax + 26, ay - 148); g.lineTo(ax + 38, ay); g.closePath(); g.fill();
+  g.strokeStyle = '#2a221c'; g.lineWidth = 2.2; g.stroke();
+  if (coastal) {
+    // bold crimson lighthouse bands
+    g.fillStyle = '#c4382c';
+    g.fillRect(ax - 33, ay - 46, 66, 20);
+    g.fillRect(ax - 29, ay - 102, 58, 20);
+  } else {
+    // stone crenellations & timber balcony
+    g.fillStyle = '#5c564e'; g.fillRect(ax - 34, ay - 154, 68, 14);
+    g.strokeRect(ax - 34, ay - 154, 68, 14);
+  }
+  // glowing golden beacon lantern room
+  const glow = g.createRadialGradient(ax, ay - 168, 2, ax, ay - 168, 26);
+  glow.addColorStop(0, '#fff9cc'); glow.addColorStop(0.5, '#ffd858'); glow.addColorStop(1, 'rgba(255,200,60,0)');
+  g.fillStyle = glow; g.beginPath(); g.arc(ax, ay - 168, 26, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ffe88a'; g.fillRect(ax - 16, ay - 180, 32, 24);
+  g.strokeStyle = '#3a2410'; g.lineWidth = 2; g.strokeRect(ax - 16, ay - 180, 32, 24);
+  // dome cap
+  g.fillStyle = coastal ? '#b83226' : '#3d4c5c';
+  g.beginPath(); g.moveTo(ax - 22, ay - 180); g.lineTo(ax, ay - 204); g.lineTo(ax + 22, ay - 180); g.closePath(); g.fill(); g.stroke();
+  return { canvas: cv, ax, ay };
+}
+
+/** Open-Air Striped Market Pavilion (2x2): carved timber posts, festive canopy roof, hanging lanterns & merchant barrels. */
+export function pavilionProp(theme = 'meadow'): Prop {
+  const w = 210, h = 160, ax = 105, ay = 136;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax, ay + 4, 78, 30, 'rgba(0,0,0,.35)');
+  // 4 timber posts
+  g.fillStyle = '#5a361a';
+  for (const [px, py] of [[ax - 54, ay - 16], [ax + 54, ay - 16], [ax, ay + 12], [ax, ay - 44]]) {
+    g.fillRect(px - 3, py - 56, 6, 56);
+  }
+  // merchant counter & barrels inside
+  g.fillStyle = '#8a5a2c'; g.fillRect(ax - 26, ay - 22, 52, 16);
+  g.strokeStyle = '#3a2210'; g.lineWidth = 1.6; g.strokeRect(ax - 26, ay - 22, 52, 16);
+  // striped tent canopy
+  const mainC = theme === 'coast' ? '#2c78a8' : theme === 'volcanic' ? '#b84224' : theme === 'sanctum' ? '#6a42a8' : '#c84232';
+  g.fillStyle = mainC;
+  g.beginPath(); g.moveTo(ax - 68, ay - 62); g.lineTo(ax, ay - 114); g.lineTo(ax + 68, ay - 62); g.lineTo(ax, ay - 36); g.closePath(); g.fill();
+  g.strokeStyle = '#3a1a0e'; g.lineWidth = 2.2; g.stroke();
+  // cream canopy stripes
+  g.fillStyle = '#f7ebd0';
+  g.beginPath(); g.moveTo(ax - 32, ay - 48); g.lineTo(ax, ay - 114); g.lineTo(ax + 12, ay - 42); g.closePath(); g.fill();
+  // hanging golden lanterns
+  for (const [lx, ly] of [[ax - 42, ay - 52], [ax + 42, ay - 52]]) {
+    ell(g, lx, ly + 8, 5, 6, '#ffe27a');
+  }
+  return { canvas: cv, ax, ay };
+}
+
+/** Interactive Golden-Banded Treasure Chest ('$'). */
+export function chestProp(opened = false): Prop {
+  const w = 56, h = 52, ax = 28, ay = 42;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax, ay + 2, 18, 7, 'rgba(0,0,0,.38)');
+  // chest body
+  g.fillStyle = opened ? '#5a3a1e' : '#8a5222';
+  g.beginPath(); g.roundRect(ax - 16, ay - 18, 32, 19, 4); g.fill();
+  g.strokeStyle = '#2a1608'; g.lineWidth = 2; g.stroke();
+  // arched lid
+  g.fillStyle = opened ? '#3a2210' : '#a8662c';
+  g.beginPath(); g.roundRect(ax - 17, ay - (opened ? 30 : 26), 34, 12, [7, 7, 2, 2]); g.fill(); g.stroke();
+  // gold bands & lock clasp
+  g.fillStyle = '#f5d26a';
+  g.fillRect(ax - 12, ay - 25, 4, 25);
+  g.fillRect(ax + 8, ay - 25, 4, 25);
+  g.fillRect(ax - 4, ay - 18, 8, 7);
+  if (!opened) {
+    // subtle sparkle glint on unopened chests
+    g.fillStyle = '#fff9cc';
+    g.beginPath(); g.arc(ax + 11, ay - 26, 2.8, 0, Math.PI * 2); g.fill();
+  }
+  return { canvas: cv, ax, ay };
+}
+
+/** Wild Frontier Blessing Shrine ('*'): glowing crystal obelisk restoring HP & MP in the wild. */
+export function shrineProp(theme = 'meadow'): Prop {
+  const w = 72, h = 104, ax = 36, ay = 90;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  const col = theme === 'volcanic' ? '#ff9444' : theme === 'sanctum' ? '#c89eff' : theme === 'coast' ? '#6ae4ff' : '#8ef09a';
+  ell(g, ax, ay + 2, 24, 9, 'rgba(0,0,0,.38)');
+  // carved stone pedestal
+  g.fillStyle = '#787268';
+  g.beginPath(); g.roundRect(ax - 18, ay - 14, 36, 15, 4); g.fill();
+  g.strokeStyle = '#2a2622'; g.lineWidth = 2; g.stroke();
+  // tall glowing crystal spire
+  const gr = g.createLinearGradient(ax, ay - 78, ax, ay - 14);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.4, col); gr.addColorStop(1, '#263844');
+  g.fillStyle = gr;
+  g.beginPath(); g.moveTo(ax, ay - 80); g.lineTo(ax + 13, ay - 46); g.lineTo(ax + 10, ay - 14); g.lineTo(ax - 10, ay - 14); g.lineTo(ax - 13, ay - 46); g.closePath(); g.fill();
+  g.strokeStyle = '#1c242c'; g.lineWidth = 1.8; g.stroke();
+  return { canvas: cv, ax, ay };
+}
+
+/** Stone-Ringed Frontier Campfire ('^'). */
+export function campfireProp(): Prop {
+  const w = 52, h = 48, ax = 26, ay = 38;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax, ay + 1, 17, 7, 'rgba(0,0,0,.35)');
+  // stone ring
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ell(g, ax + Math.cos(a) * 12, ay - 1 + Math.sin(a) * 5, 4, 2.8, i % 2 ? '#8a8478' : '#645e56');
+  }
+  // crossed logs
+  g.strokeStyle = '#4a2a12'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(ax - 9, ay + 1); g.lineTo(ax + 9, ay - 5); g.moveTo(ax + 9, ay + 1); g.lineTo(ax - 9, ay - 5); g.stroke();
+  // bright flame
+  g.fillStyle = '#ff6a1a';
+  g.beginPath(); g.moveTo(ax - 8, ay - 2); g.quadraticCurveTo(ax, ay - 24, ax + 8, ay - 2); g.closePath(); g.fill();
+  g.fillStyle = '#ffe270';
+  g.beginPath(); g.moveTo(ax - 4, ay - 2); g.quadraticCurveTo(ax, ay - 16, ax + 4, ay - 2); g.closePath(); g.fill();
   return { canvas: cv, ax, ay };
 }

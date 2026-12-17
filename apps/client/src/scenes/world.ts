@@ -3,7 +3,7 @@ import { sfx } from '../audio/sfx';
 import { music } from '../audio/music';
 import Phaser from 'phaser';
 import { api, ApiError, type BattleView, type Dir, type MapView } from '../api';
-import { buildIsoWorld, cratesProp, flowerBedProp, houseProp, lampProp, noticeboardProp, palmProp, signProp, treeProp, TW, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type IsoWorld, type Prop } from '../art/isoWorld';
+import { buildIsoWorld, campfireProp, chestProp, cratesProp, flowerBedProp, forgeHallProp, houseProp, lampProp, noticeboardProp, observatoryProp, palmProp, pavilionProp, shrineProp, signProp, tavernProp, treeProp, TW, watchtowerProp, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type IsoWorld, type Prop } from '../art/isoWorld';
 import cottageUrl from '../art/props/cottage.webp?url';
 import { h, toast } from '../dom';
 import { store } from '../store';
@@ -26,7 +26,7 @@ import { dungeonModal, runModal } from '../ui/live';
 
 const DIRS = DIR_DELTA;
 const CARDINAL_DIRS: readonly Dir[] = ['up', 'down', 'left', 'right'];
-const TALKABLE = 'SwBENQKWAOCFPYD';
+const TALKABLE = 'SwBENQKWAOCFPYD12345$*^bnjosqtxylmukiv';
 
 /** Shared HTML overlays for the world (dialog box, area tag, touch pad). */
 export class WorldOverlay {
@@ -167,17 +167,30 @@ export class WorldScene extends Phaser.Scene {
     this.ensureQuestBubbles();
     const m = this.map();
     this.mapId = m.id;
-    // ground: the whole isometric island painted once into one canvas texture
+    // ground: slice into <=2048x2048 chunks so 3x expanded maps stay fast on mobile GPUs (MAX_TEXTURE_SIZE=4096 safe)
     this.iso = buildIsoWorld(m);
-    if (this.textures.exists('map')) this.textures.remove('map');
-    this.textures.addCanvas('map', this.iso.ground);
-    this.add.image(0, 0, 'map').setOrigin(0).setDepth(-1000);
+    const addChunked = (prefix: string, src: HTMLCanvasElement, depth: number, pipeline?: typeof WaterFX) => {
+      for (const k of this.textures.getTextureKeys()) if (k.startsWith(`${prefix}-`)) this.textures.remove(k);
+      const MAX = 2048;
+      for (let sy = 0, row = 0; sy < src.height; sy += MAX, row++) {
+        for (let sx = 0, col = 0; sx < src.width; sx += MAX, col++) {
+          const cw = Math.min(MAX, src.width - sx);
+          const ch = Math.min(MAX, src.height - sy);
+          const chunk = document.createElement('canvas');
+          chunk.width = cw;
+          chunk.height = ch;
+          chunk.getContext('2d')!.drawImage(src, sx, sy, cw, ch, 0, 0, cw, ch);
+          const key = `${prefix}-${col}-${row}`;
+          this.textures.addCanvas(key, chunk);
+          const img = this.add.image(sx, sy, key).setOrigin(0).setDepth(depth);
+          if (pipeline) img.setPostPipeline(pipeline);
+        }
+      }
+    };
+    addChunked('map', this.iso.ground, -1000);
     this.gpu = installFx(this.game);
     if (this.gpu && this.iso.water) {
-      // moving light on the water, drawn by the water shader from a depth mask of the same shape
-      if (this.textures.exists('water')) this.textures.remove('water');
-      this.textures.addCanvas('water', this.iso.water);
-      this.add.image(0, 0, 'water').setOrigin(0).setDepth(-999).setPostPipeline(WaterFX);
+      addChunked('water', this.iso.water, -999, WaterFX);
     } else {
       // no WebGL: little streaks of light that fade in and out instead
       for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) {
@@ -223,6 +236,27 @@ export class WorldScene extends Phaser.Scene {
           place('waystone', waystoneProp(), c.x, c.y + 4);
           if (m.waystone) this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 96, m.waystone.name, nameStyle('#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
         }
+        else if (t === '$') {
+          const opened = !!store.char?.flags[`chest_${m.id}_${x}_${y}`];
+          place(`chest-${opened ? 'o' : 'c'}`, chestProp(opened), c.x, c.y + 4);
+          if (!opened) {
+            const sparkle = this.add.circle(c.x, c.y - 16, 18, 0xffe478, 0.14).setBlendMode(Phaser.BlendModes.ADD).setDepth(c.y + 5);
+            this.tweens.add({ targets: sparkle, scale: { from: 0.85, to: 1.25 }, alpha: { from: 0.1, to: 0.24 }, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+          }
+        }
+        else if (t === '*') {
+          place(`shrine-${m.theme}`, shrineProp(m.theme), c.x, c.y + 4);
+          const aura = this.add.ellipse(c.x, c.y - 42, 42, 42, 0x9ef5d8, 0.16).setBlendMode(Phaser.BlendModes.ADD).setDepth(c.y + 5);
+          this.tweens.add({ targets: aura, scale: { from: 0.88, to: 1.18 }, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+          this.nightLights.push({ obj: aura, dayA: 0.12, nightA: 0.34 });
+          this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 92, '✦ Blessing Shrine', nameStyle('#9ef5d8', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+        }
+        else if (t === '^') {
+          place('campfire', campfireProp(), c.x, c.y + 4);
+          const fireGlow = this.add.ellipse(c.x, c.y - 4, 68, 28, 0xff9a3a, 0.14).setBlendMode(Phaser.BlendModes.ADD).setDepth(c.y - 1);
+          this.tweens.add({ targets: fireGlow, scale: { from: 0.92, to: 1.12 }, duration: 680 + Math.random() * 300, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+          this.nightLights.push({ obj: fireGlow, dayA: 0.12, nightA: 0.36 });
+        }
       }
     }
     // duel grounds: a marked square on the ground with a banner
@@ -251,11 +285,23 @@ export class WorldScene extends Phaser.Scene {
     for (const hs of this.iso.houses) {
       const foot = this.iso.center(hs.x + hs.w - 0.5, hs.y + hs.h - 0.5); // bottom corner of the footprint
       const v = (hs.x + hs.y) % 2;
-      const img = place(`house-${hs.w}x${hs.h}-v${v}`, houseProp(hs.w, hs.h, v), foot.x, foot.y, foot.y - 2);
-      houseSprites.push({ img, w: hs.w, h: hs.h, flip: v === 1, footX: foot.x, footY: foot.y });
-      // warm dusk/night lantern pool beside the cottage entrance
-      const hGlow = this.add.ellipse(foot.x, foot.y - 12, 84, 34, 0xffc864, 0.04).setBlendMode(Phaser.BlendModes.ADD).setDepth(foot.y - 1);
-      this.nightLights.push({ obj: hGlow, dayA: 0.03, nightA: 0.24 });
+      if (hs.kind === 'cottage') {
+        const img = place(`house-${hs.w}x${hs.h}-v${v}`, houseProp(hs.w, hs.h, v), foot.x, foot.y, foot.y - 2);
+        houseSprites.push({ img, w: hs.w, h: hs.h, flip: v === 1, footX: foot.x, footY: foot.y });
+      } else if (hs.kind === 'tavern') {
+        place('bld-tavern', tavernProp(), foot.x, foot.y + 4, foot.y - 2);
+      } else if (hs.kind === 'forge') {
+        place('bld-forge', forgeHallProp(), foot.x, foot.y + 4, foot.y - 2);
+      } else if (hs.kind === 'observatory') {
+        place(`bld-obs-${m.theme}`, observatoryProp(m.theme), foot.x, foot.y + 4, foot.y - 2);
+      } else if (hs.kind === 'watchtower') {
+        place(`bld-tower-${m.theme}`, watchtowerProp(m.theme), foot.x, foot.y + 4, foot.y - 2);
+      } else if (hs.kind === 'pavilion') {
+        place(`bld-pav-${m.theme}`, pavilionProp(m.theme), foot.x, foot.y + 4, foot.y - 2);
+      }
+      // warm dusk/night lantern pool beside the building entrance
+      const hGlow = this.add.ellipse(foot.x, foot.y - 12, 92, 38, 0xffc864, 0.05).setBlendMode(Phaser.BlendModes.ADD).setDepth(foot.y - 1);
+      this.nightLights.push({ obj: hGlow, dayA: 0.04, nightA: 0.28 });
     }
     // upgrade cottages to the painted isometric storybook cottage art once loaded
     if (houseSprites.length) {

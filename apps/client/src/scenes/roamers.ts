@@ -39,7 +39,7 @@ interface Roamer {
   alert: Phaser.GameObjects.Text;
 }
 
-const MAX_ROAMERS = 9;
+const MAX_ROAMERS = 18;
 const LABEL_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   fontFamily: 'Nunito', fontSize: '11px', fontStyle: '800', color: '#fff3d6', stroke: '#1a0f08', strokeThickness: 3.5,
 };

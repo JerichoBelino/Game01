@@ -5,6 +5,7 @@
  * NPCs: E (Astral Oracle Sera), J (Archivist Joren), D (Eclipsed Rift), U (Umbraxis boss), e (Eonwhale boss).
  */
 import type { MapDef } from './types.js';
+import { expandRegion } from './expand.js';
 
 const RAW = [
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', // 0
@@ -50,10 +51,10 @@ const RAW = [
 const W = Math.max(...RAW.map((r) => r.length));
 const tiles = RAW.map((r) => r.padEnd(W, 'T'));
 
-export const ASTRAL_SANCTUM: MapDef = {
+const BASE: MapDef = {
   id: 'astral_sanctum',
   name: 'Astral Sanctum',
-  desc: 'Ancient starlit ruins where Light, Dark, and Mythical creatures gather, and the glowing Moonpetal Gardens to the south.',
+  desc: 'Ancient starlit ruins where Light, Dark, and Mythical creatures gather, expanding into the Celestial Conservatory and Starlight Terrace.',
   minLevel: 38,
   tiles,
   width: W,
@@ -92,8 +93,49 @@ export const ASTRAL_SANCTUM: MapDef = {
     { name: 'Starlit Shoals', x0: 27, y0: 0, x1: 47, y1: 23 },
   ],
   warps: {
-    '0,12': { map: 'storm_spire', x: 44, y: 6, facing: 'left', label: 'Stormspire Plateau' },
+    '0,12': { map: 'storm_spire', x: 82, y: 6, facing: 'left', label: 'Stormspire Plateau' },
   },
   waystone: { x: 10, y: 7, name: 'Starfall Landing' },
   theme: 'sanctum',
 };
+
+export const ASTRAL_SANCTUM: MapDef = expandRegion(BASE, {
+  width: 84,
+  height: 66,
+  border: 'T',
+  ground: '.',
+  liquid: 'w',
+  zoneEast: 'a',
+  zoneSouth: 'c',
+  eastGateY: 18,
+  southGateX: 24,
+  buildings: [
+    ['3', 59, 46], // Celestial Observatory
+    ['4', 67, 46], // Nebula Beacon Spire
+    ['5', 59, 53], // Starlit Pavilion
+    ['1', 73, 14], // Astral Pilgrim Hall
+    ['2', 28, 46], // Starforge Cloister
+    ['B', 68, 53], // Sanctum Lodge
+  ],
+  npc: {
+    id: 'lyris', char: 'v', name: 'Star-Weaver Lyris', role: 'villager', x: 63, y: 49,
+    lines: [
+      'Star-Weaver Lyris: The Celestial Conservatory preserves constellations older than the meadows below.',
+      'Star-Weaver Lyris: Seek out the hidden Astral Chests and Starlight Shrines across the terrace to prepare for Eonwhale.',
+    ],
+  },
+  chests: [[77, 9], [76, 33], [18, 59], [77, 59]],
+  shrines: [[64, 15], [24, 55]],
+  campfires: [[55, 19], [65, 51], [35, 51]],
+  signs: [
+    [52, 17, ['Celestial Conservatory. Ancient starlit bridges lead toward the Nebula Spire.']],
+    [62, 48, ['Nebula Spire Plaza. Celestial Observatory west, Nebula Beacon east.']],
+    [25, 44, ['Starlight Terrace. Moonstags and Petalwisps wander beneath the stars.']],
+  ],
+  areas: [
+    { name: 'Celestial Conservatory', x0: 48, y0: 0, x1: 83, y1: 38 },
+    { name: 'Nebula Spire', x0: 48, y0: 39, x1: 83, y1: 65 },
+    { name: 'Starlight Terrace', x0: 0, y0: 39, x1: 47, y1: 65 },
+  ],
+  duel: { name: 'Astral Duel Dais', x0: 54, y0: 53, x1: 58, y1: 57 },
+});
