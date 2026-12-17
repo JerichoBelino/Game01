@@ -14,6 +14,7 @@ export const PATCH_NOTES: PatchNote[] = [
       'Town Storage Vault (Bank): safely store extra gear (keeping +enhancement ranks!) and stacked materials away from shops, crafting, and trades via Bag (B), Quick-Bar [4], or any shop.',
       'Classic MMORPG Grid Bag, Paper-Doll Equipment & 1-4 Quick-Bar: Bag (B) is now an icon slot grid with rarity borders, category filters, and sorting; Character (C) shows visual Paper-Doll gear slots; keys 1-4 give instant access to Draughts, Tonics, Bounties, and your Vault.',
       'Fantasy Music Engine, Settings Window & Faster Loading: added original looping music for every region, battles, and the Guild Farm, a new Settings (⚙) window with Master/Music/SFX volume sliders and Weather toggle, plus lazy-loaded creature art and split bundles for much faster page loads.',
+      'Heroic HP & Combat Numbers: hero and creature HP now start at 1,000+ from Level 1 and scale smoothly into the tens of thousands as you level up, with equipment HP, combat damage, and boss pools aligned 1:1 while MP, XP, and battle pacing stay the same.',
     ],
   },
   {

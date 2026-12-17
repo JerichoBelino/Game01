@@ -228,6 +228,11 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **Heroic 1,000+ HP & aligned damage scaling**: added `HP_SCALE = 75` in `packages/shared/src/formulas.ts`
+  so Level 1 pets (`1,050+`) and Level 1 heroes (`2,850–3,600`) start at 1,000+ HP and scale smoothly
+  into the tens of thousands by Level 60, with combat damage, gear HP bonuses, raid/world boss pools,
+  and `fighterPower` aligned 1:1 while MP, XP, gold economy, and turn counts stay identical; added
+  one-time migration `0007_scale_hp.sql` so existing live characters and creatures scale cleanly.
 - **Phases 4–7 — Full MMORPG Upgrade (Multiplayer Inspect & Party, Roaming Monsters, Daily Bounties, Town Bank, Grid Bag, Music & Bundle Optimization)**:
   added zero-DB-query Socket.IO movement sync (`hub.move`), click-to-target MMO Target Frame &
   public Player Inspect (`GET /api/players/:name/inspect`), live 3-tamer Party system with `[Party]`

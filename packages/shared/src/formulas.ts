@@ -12,6 +12,8 @@ export const ACTIVE_PETS = 4;
 export const DEN_SIZE = 60;
 export const MAX_CHAR_LEVEL = 60;
 export const MAX_AWAKENING = 5;
+/** Unified HP & combat damage scale so Level 1 heroes & pets start at 1,000+ HP while MP, XP and turn counts stay identical. */
+export const HP_SCALE = 75;
 
 export function rollIvs(rng: Rng): Ivs {
   return { hp: rng.int(0, 15), atk: rng.int(0, 15), def: rng.int(0, 15), spd: rng.int(0, 15) };
@@ -23,7 +25,7 @@ export function creatureStats(speciesId: string, level: number, ivs: Ivs, awaken
   const stat = (b: number, iv: number) => Math.floor(((b * 2 + iv) * level) / 100 * m) + 5;
   const quick = sp.passive === 'quick_feet' ? 1.1 : 1;
   return {
-    hp: Math.floor(((sp.base.hp * 2 + ivs.hp) * level) / 100 * m) + level + 12,
+    hp: (Math.floor(((sp.base.hp * 2 + ivs.hp) * level) / 100 * m) + level + 12) * HP_SCALE,
     atk: stat(sp.base.atk, ivs.atk),
     def: stat(sp.base.def, ivs.def),
     spd: Math.floor(stat(sp.base.spd, ivs.spd) * quick),
@@ -34,7 +36,8 @@ export function creatureStats(speciesId: string, level: number, ivs: Ivs, awaken
 export function characterStats(classId: ClassId, level: number, bonus: Partial<ClassStats> = {}): ClassStats {
   const c = CLASSES[classId];
   const g = (k: keyof ClassStats) => Math.floor(c.base[k] + c.growth[k] * (level - 1) + (bonus[k] ?? 0));
-  return { hp: g('hp'), mp: g('mp'), atk: g('atk'), def: g('def'), spd: g('spd'), crit: g('crit'), res: g('res') };
+  const hp = Math.floor((c.base.hp + c.growth.hp * (level - 1)) * HP_SCALE + (bonus.hp ?? 0));
+  return { hp, mp: g('mp'), atk: g('atk'), def: g('def'), spd: g('spd'), crit: g('crit'), res: g('res') };
 }
 
 /** XP needed to go from `level` to `level + 1`. */

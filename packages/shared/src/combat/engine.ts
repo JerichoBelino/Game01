@@ -9,7 +9,7 @@ import { RAID, RAIDS } from '../data/raids.js';
 import { ARENA, WORLD_BOSS, WORLD_BOSSES, towerFloor, type ArenaBot } from '../data/challenges.js';
 import { getItem } from '../data/items.js';
 import { RARITY_INFO } from '../rarities.js';
-import { captureChance, characterStats, creatureStats, goldYield, rollIvs, xpYield, ACTIVE_PETS as ACTIVE, type Ivs } from '../formulas.js';
+import { captureChance, characterStats, creatureStats, goldYield, HP_SCALE, rollIvs, xpYield, ACTIVE_PETS as ACTIVE, type Ivs } from '../formulas.js';
 import { Rng } from '../rng.js';
 import type { Action, BattleEvent, BattleKind, BattleState, Fighter, Inventory, RoundResult, Side, StatusInst } from './types.js';
 import { chooseEnemyAction } from './ai.js';
@@ -45,7 +45,7 @@ export function petFighter(p: PetInput, side: 'ally' | 'enemy', id: string): Fig
 
 export function wildFighter(speciesId: string, level: number, rng: Rng, id: string): Fighter {
   const ivs = rollIvs(rng);
-  const f = petFighter({ instanceId: '', speciesId, level, ivs, hp: 99999 }, 'enemy', id);
+  const f = petFighter({ instanceId: '', speciesId, level, ivs, hp: 9_999_999 }, 'enemy', id);
   f.ivs = ivs;
   return f;
 }
@@ -143,7 +143,7 @@ export function arenaBotFighters(bot: ArenaBot, seed: number): Fighter[] {
   const st = characterStats(bot.classId, bot.level);
   const ch = { ...characterFighter({ name: bot.name, classId: bot.classId, level: bot.level, stats: st, hp: st.hp, mp: st.mp }), id: 'o', side: 'enemy' as const };
   const pets = bot.pets.map((p, i) => {
-    const f = petFighter({ instanceId: '', speciesId: p.speciesId, level: p.level, ivs: rollIvs(rng), hp: 99999 }, 'enemy', `e${i}`);
+    const f = petFighter({ instanceId: '', speciesId: p.speciesId, level: p.level, ivs: rollIvs(rng), hp: 9_999_999 }, 'enemy', `e${i}`);
     return f;
   });
   return [ch, ...pets];
@@ -502,7 +502,7 @@ function hit(ctx: Ctx, att: Fighter, def: Fighter, sk: Skill): boolean {
   }
   const A = effective(att, 'atk');
   const D = Math.max(1, effective(def, 'def') * (1 - (sk.pierce ?? 0)));
-  let dmg = ((2 * att.level) / 5 + 2) * sk.power * (A / D) / 50 + 2;
+  let dmg = (((2 * att.level) / 5 + 2) * sk.power * (A / D) / 50 + 2) * HP_SCALE;
   const mult = elementMultiplier(sk.element, def.element);
   dmg *= mult;
   if (sk.element !== 'neutral' && sk.element === att.element) dmg *= 1.2;

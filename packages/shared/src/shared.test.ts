@@ -16,9 +16,9 @@ const ivs = { hp: 8, atk: 8, def: 8, spd: 8 };
 
 function setup(opts: { enemies?: Fighter[]; pets?: string[]; level?: number; seed?: number } = {}): BattleState {
   const level = opts.level ?? 10;
-  const ch = characterFighter({ name: 'Ash', classId: 'striker', level, stats: characterStats('striker', level), hp: 999, mp: 999 });
+  const ch = characterFighter({ name: 'Ash', classId: 'striker', level, stats: characterStats('striker', level), hp: 999_999, mp: 999 });
   const pets = (opts.pets ?? ['cindrel', 'brookit']).map((s, i) =>
-    petFighter({ instanceId: `inst${i}`, speciesId: s, level, ivs, hp: 9999 }, 'ally', `p${i}`));
+    petFighter({ instanceId: `inst${i}`, speciesId: s, level, ivs, hp: 999_999 }, 'ally', `p${i}`));
   const rng = new Rng(1);
   return createBattle({ kind: 'wild', character: ch, pets, enemies: opts.enemies ?? [wildFighter('mossbun', 5, rng, 'e0')], seed: opts.seed ?? 42 });
 }
@@ -62,7 +62,12 @@ describe('elements', () => {
 });
 
 describe('formulas', () => {
-  it('stats grow with level and rarity', () => {
+  it('stats grow with level and rarity, with 1000+ HP from level 1', () => {
+    const lv1Pet = creatureStats('cindrel', 1, ivs);
+    const lv1Hero = characterStats('mystic', 1);
+    expect(lv1Pet.hp).toBeGreaterThanOrEqual(1000);
+    expect(lv1Hero.hp).toBeGreaterThanOrEqual(1000);
+    expect(lv1Hero.mp).toBe(40);
     const a = creatureStats('cindrel', 5, ivs);
     const b = creatureStats('cindrel', 20, ivs);
     expect(b.hp).toBeGreaterThan(a.hp);
@@ -136,7 +141,7 @@ describe('combat engine', () => {
   });
   it('cooldowns block reuse and MP is spent', () => {
     const s = setup({ level: 12 });
-    s.enemies[0].maxHp = s.enemies[0].hp = 9999;
+    s.enemies[0].maxHp = s.enemies[0].hp = 999_999;
     s.enemies[0].statuses = [{ id: 'sleep', turns: 3 }];
     const acts: Action[] = attackAll(s).map((a) =>
       a.actor === 'p0' ? { ...a, kind: 'skill', skillId: 'ember_spin' } : a.actor === 'c' ? { ...a, kind: 'skill', skillId: 'twin_slash' } : a);
@@ -202,7 +207,7 @@ describe('combat engine', () => {
   });
   it('boss fights cannot be fled and Ilex enters phase 2', () => {
     const rng = new Rng(5);
-    const ch = characterFighter({ name: 'Ash', classId: 'vanguard', level: 12, stats: characterStats('vanguard', 12), hp: 999, mp: 999 });
+    const ch = characterFighter({ name: 'Ash', classId: 'vanguard', level: 12, stats: characterStats('vanguard', 12), hp: 999_999, mp: 999 });
     const s = createBattle({ kind: 'boss', bossId: 'ilex', character: ch, pets: [], enemies: bossFighters('ilex', rng), seed: 3 });
     expect(validateActions(s, [{ actor: 'c', kind: 'flee' }], {})).toMatch(/cannot run/);
     s.enemies[0].hp = Math.floor(s.enemies[0].maxHp * 0.1);
@@ -219,7 +224,7 @@ describe('combat engine', () => {
 
 describe('tidewyrm boss', () => {
   const start = () => {
-    const ch = characterFighter({ name: 'Ash', classId: 'striker', level: 20, stats: characterStats('striker', 20), hp: 999, mp: 999 });
+    const ch = characterFighter({ name: 'Ash', classId: 'striker', level: 20, stats: characterStats('striker', 20), hp: 999_999, mp: 999 });
     const pets: Fighter[] = [];
     return createBattle({ kind: 'boss', bossId: 'tidewyrm', character: ch, pets, enemies: bossFighters('tidewyrm', new Rng(5)), seed: 9 });
   };

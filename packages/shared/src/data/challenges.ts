@@ -1,4 +1,5 @@
 import { ELEMENTS, type Element } from '../elements.js';
+import { HP_SCALE } from '../formulas.js';
 import { CLASS_IDS, type ClassId } from './classes.js';
 import { HERO_IDS } from './heroes.js';
 import { SPECIES } from './creatures.js';
@@ -113,10 +114,10 @@ export const WORLD_BOSS = {
   /** the boss stands this many levels above the challenger */
   levelsAbove: 6,
   /** its health: base + perTamer × tamers seen in the last 3 days */
-  hpBase: 2000,
-  hpPerTamer: 600,
-  hpMax: 2_000_000,
-  goldPerDamage: 1,
+  hpBase: 150_000,
+  hpPerTamer: 45_000,
+  hpMax: 150_000_000,
+  goldPerDamage: 1 / 75,
   /** rewards by damage rank once the boss leaves or falls; `upTo` = last rank in the bracket */
   ranks: [
     { upTo: 1, label: '1st', reward: { gold: 6000, gems: 200, items: [['prime_seal', 1], ['mega_potion', 3]] } },
@@ -131,7 +132,7 @@ export const WORLD_BOSS = {
 export const WORLD_BOSSES: Record<string, WorldBossDef> = {
   pyrothrax: {
     id: 'pyrothrax', name: 'Pyrothrax', title: 'the Cinder Titan', element: 'fire', art: 'wb_pyrothrax', tint: 0xff7a3a,
-    atk: 112, def: 78, spd: 66, baseHp: 900, skills: ['blaze_rush', 'ember_spin', 'cinder_flick'],
+    atk: 112, def: 78, spd: 66, baseHp: 67500, skills: ['blaze_rush', 'ember_spin', 'cinder_flick'],
     intro: 'The ground glows red. A titan of living cinders tears out of the earth.',
     powers: [
       { name: 'Scorched Earth', text: 'Every 3rd round the ground burns: every ally loses 15% of their health and catches fire.' },
@@ -140,7 +141,7 @@ export const WORLD_BOSSES: Record<string, WorldBossDef> = {
   },
   nethrys: {
     id: 'nethrys', name: 'Nethrys', title: 'the Abyss Leviathan', element: 'water', art: 'wb_nethrys', tint: 0x5ab8ff,
-    atk: 102, def: 92, spd: 58, baseHp: 1000, skills: ['tide_lash', 'frost_bite', 'splash_shot'],
+    atk: 102, def: 92, spd: 58, baseHp: 75000, skills: ['tide_lash', 'frost_bite', 'splash_shot'],
     intro: 'The sea pulls back from the shore. Something vast rises from the deep.',
     powers: [
       { name: 'Undertow', text: 'Every round the current drags your fastest fighter down: their speed drops.' },
@@ -149,7 +150,7 @@ export const WORLD_BOSSES: Record<string, WorldBossDef> = {
   },
   zephyrax: {
     id: 'zephyrax', name: 'Zephyrax', title: 'the Storm Sovereign', element: 'wind', art: 'wb_zephyrax', tint: 0xb8f0ff,
-    atk: 108, def: 70, spd: 96, baseHp: 850, skills: ['gust', 'cyclone', 'sky_dive'],
+    atk: 108, def: 70, spd: 96, baseHp: 63750, skills: ['gust', 'cyclone', 'sky_dive'],
     intro: 'The clouds start to spin. A sovereign of the high winds descends.',
     powers: [
       { name: 'Tailwind', text: 'It grows faster as the fight goes on.' },
@@ -158,7 +159,7 @@ export const WORLD_BOSSES: Record<string, WorldBossDef> = {
   },
   gravemaul: {
     id: 'gravemaul', name: 'Gravemaul', title: 'the Stone Colossus', element: 'earth', art: 'wb_gravemaul', tint: 0xd8b07a,
-    atk: 96, def: 110, spd: 40, baseHp: 1100, skills: ['rock_slam', 'earthsplitter', 'stone_skin'],
+    atk: 96, def: 110, spd: 40, baseHp: 82500, skills: ['rock_slam', 'earthsplitter', 'stone_skin'],
     intro: 'A mountain stands up. Its footsteps shake the whole region.',
     powers: [
       { name: 'Living Rock', text: 'It gains a stone shield at the end of every round. Hit hard to break through.' },
@@ -244,4 +245,4 @@ export const BOARDS: { id: BoardId; name: string; unit: string }[] = [
 
 /** One number for how strong a fighter is; a team's power is the sum over everyone who fights. */
 export const fighterPower = (f: { maxHp: number; atk: number; def: number; spd: number; crit?: number; level: number }) =>
-  Math.round(f.maxHp * 0.6 + f.atk * 2.2 + f.def * 1.6 + f.spd * 1.2 + (f.crit ?? 0) * 3 + f.level * 4);
+  Math.round((f.maxHp / HP_SCALE) * 0.6 + f.atk * 2.2 + f.def * 1.6 + f.spd * 1.2 + (f.crit ?? 0) * 3 + f.level * 4);

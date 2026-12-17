@@ -343,7 +343,7 @@ Power is damage power (damage skills) or % of max HP healed (heal skills). Pets 
 | ember_core | Ember Core | evolution | rare | 400 |  | A resonant core used to awaken creatures at Sage Rowan or regional shrines. |
 | mega_potion | Elixir Draught | potion | rare | 220 | heal 1 (ally) | Fully restores an ally's HP. |
 | wooden_blade | Training Blade | weapon | common | 50 | weapon +3 atk | Every tamer starts somewhere. |
-| traveler_coat | Traveller's Coat | armor | common | 50 | armor +3 def +10 hp | Sturdy cloth for long roads. |
+| traveler_coat | Traveller's Coat | armor | common | 50 | armor +3 def +750 hp | Sturdy cloth for long roads. |
 | hi_potion | Greater Draught | potion | uncommon | 90 | heal 0.75 (ally) | Restores 75% of an ally's max HP. |
 | prime_seal | Prime Seal | capture | epic | 400 | captureMult 2.4 (enemy) | A forge-made seal: 2.4× bind chance. |
 | ember_shard | Ember Shard | material | common | 14 |  | Still warm. Dropped by Fire creatures. |
@@ -359,17 +359,17 @@ Power is damage power (damage skills) or % of max HP healed (heal skills). Pets 
 | ember_blade | Ember Blade | weapon | rare | 700 | weapon +12 atk +2 spd | Forged with ember shards; warm to the touch. |
 | storm_staff | Storm Staff | weapon | rare | 650 | weapon +9 atk +25 mp | Crackles when raised. Favoured by mystics. |
 | coral_spear | Coral Spear | weapon | epic | 1100 | weapon +15 atk +3 crit | A reef-grown spear with a wicked edge. |
-| obsidian_maul | Obsidian Maul | weapon | epic | 1800 | weapon +22 atk +30 hp | Volcanic glass bound in iron. Heavy and devastating. |
+| obsidian_maul | Obsidian Maul | weapon | epic | 1800 | weapon +22 atk +2250 hp | Volcanic glass bound in iron. Heavy and devastating. |
 | astral_staff | Astral Staff | weapon | legendary | 3200 | weapon +28 atk +45 mp +5 crit | Starlit crystal humming with ancient power. |
-| leather_vest | Leather Vest | armor | uncommon | 280 | armor +7 def +25 hp | Light and tough. |
-| tideguard_mail | Tideguard Mail | armor | epic | 1200 | armor +13 def +50 hp | Scales of pearl over linked rings. |
-| gale_cloak | Gale Cloak | armor | epic | 1900 | armor +17 def +65 hp +5 spd | Woven highland wool that rides the wind. |
-| starforged_plate | Starforged Plate | armor | legendary | 3400 | armor +26 def +110 hp | Dark astral steel edged with sunlight. |
+| leather_vest | Leather Vest | armor | uncommon | 280 | armor +7 def +1875 hp | Light and tough. |
+| tideguard_mail | Tideguard Mail | armor | epic | 1200 | armor +13 def +3750 hp | Scales of pearl over linked rings. |
+| gale_cloak | Gale Cloak | armor | epic | 1900 | armor +17 def +4875 hp +5 spd | Woven highland wool that rides the wind. |
+| starforged_plate | Starforged Plate | armor | legendary | 3400 | armor +26 def +8250 hp | Dark astral steel edged with sunlight. |
 | swift_anklet | Swift Anklet | accessory | uncommon | 350 | accessory +6 spd | Light feet, quick turns. |
 | lucky_charm | Lucky Charm | accessory | uncommon | 400 | accessory +4 crit | A four-leaf clover in glass. |
-| pearl_pendant | Pearl Pendant | accessory | rare | 750 | accessory +25 hp +20 mp | Calm as still water. |
+| pearl_pendant | Pearl Pendant | accessory | rare | 750 | accessory +1875 hp +20 mp | Calm as still water. |
 | storm_crest | Storm Crest | accessory | epic | 1600 | accessory +6 atk +9 spd +5 crit | A crackling highland talisman. |
-| eclipse_signet | Eclipse Signet | accessory | legendary | 2800 | accessory +10 atk +10 def +50 hp +30 mp +6 crit | A ring uniting twilight and dawn. |
+| eclipse_signet | Eclipse Signet | accessory | legendary | 2800 | accessory +10 atk +10 def +3750 hp +30 mp +6 crit | A ring uniting twilight and dawn. |
 | ilex_badge | Grove Badge | quest | rare | 0 |  | Proof you bested Warden Ilex. |
 
 Selling pays half the price (quest items sell for 0). Max 99 per purchase. Element materials drop 40% of the time, forge stones 6%.
@@ -744,8 +744,8 @@ Weekly rotation: eclipse_twins → forge_titans → storm_hydra. Week starts Mon
   "fightsPerDay": 3,
   "turnLimit": 10,
   "levelsAbove": 4,
-  "hpBase": 600,
-  "hpPerMember": 500,
+  "hpBase": 45000,
+  "hpPerMember": 37500,
   "reward": {
     "gold": 2500,
     "gems": 120,
@@ -769,7 +769,7 @@ Weekly rotation: eclipse_twins → forge_titans → storm_hydra. Week starts Mon
     60,
     30
   ],
-  "goldPerDamage": 2
+  "goldPerDamage": 0.02666666666666667
 }
 ```
 
@@ -952,10 +952,10 @@ Rotation: pyrothrax → nethrys → zephyrax → gravemaul.
   "fightsPerWindow": 3,
   "turnLimit": 10,
   "levelsAbove": 6,
-  "hpBase": 2000,
-  "hpPerTamer": 600,
-  "hpMax": 2000000,
-  "goldPerDamage": 1,
+  "hpBase": 150000,
+  "hpPerTamer": 45000,
+  "hpMax": 150000000,
+  "goldPerDamage": 0.013333333333333334,
   "ranks": [
     {
       "upTo": 1,
@@ -1035,10 +1035,10 @@ Rotation: pyrothrax → nethrys → zephyrax → gravemaul.
 
 | Id | Name | Element | Details |
 |---|---|---|---|
-| pyrothrax | Pyrothrax | fire | id: pyrothrax; title: the Cinder Titan; art: wb_pyrothrax; tint: 16742970; atk: 112; def: 78; spd: 66; baseHp: 900; skills: ["blaze_rush","ember_spin","cinder_flick"]; intro: The ground glows red. A titan of living cinders tears out of the earth.; powers: [{"name":"Scorched Earth","text":"Every 3rd round the ground burns: every ally loses 15% of their health and catches fire."},{"name":"Kindling Rage","text":"Each time it is set on fire it only grows angrier: burns raise its attack instead of hurting it."}] |
-| nethrys | Nethrys | water | id: nethrys; title: the Abyss Leviathan; art: wb_nethrys; tint: 5945599; atk: 102; def: 92; spd: 58; baseHp: 1000; skills: ["tide_lash","frost_bite","splash_shot"]; intro: The sea pulls back from the shore. Something vast rises from the deep.; powers: [{"name":"Undertow","text":"Every round the current drags your fastest fighter down: their speed drops."},{"name":"Tidal Crush","text":"Every 3rd round a wall of water hits every ally for 18% of their health."}] |
-| zephyrax | Zephyrax | wind | id: zephyrax; title: the Storm Sovereign; art: wb_zephyrax; tint: 12120319; atk: 108; def: 70; spd: 96; baseHp: 850; skills: ["gust","cyclone","sky_dive"]; intro: The clouds start to spin. A sovereign of the high winds descends.; powers: [{"name":"Tailwind","text":"It grows faster as the fight goes on."},{"name":"Cyclone","text":"Every 4th round a cyclone tears through your team: 22% of their health, and their attack drops."}] |
-| gravemaul | Gravemaul | earth | id: gravemaul; title: the Stone Colossus; art: wb_gravemaul; tint: 14200954; atk: 96; def: 110; spd: 40; baseHp: 1100; skills: ["rock_slam","earthsplitter","stone_skin"]; intro: A mountain stands up. Its footsteps shake the whole region.; powers: [{"name":"Living Rock","text":"It gains a stone shield at the end of every round. Hit hard to break through."},{"name":"Quake","text":"Every 3rd round the earth heaves: 12% of every ally's health, and one random fighter is stunned."}] |
+| pyrothrax | Pyrothrax | fire | id: pyrothrax; title: the Cinder Titan; art: wb_pyrothrax; tint: 16742970; atk: 112; def: 78; spd: 66; baseHp: 67500; skills: ["blaze_rush","ember_spin","cinder_flick"]; intro: The ground glows red. A titan of living cinders tears out of the earth.; powers: [{"name":"Scorched Earth","text":"Every 3rd round the ground burns: every ally loses 15% of their health and catches fire."},{"name":"Kindling Rage","text":"Each time it is set on fire it only grows angrier: burns raise its attack instead of hurting it."}] |
+| nethrys | Nethrys | water | id: nethrys; title: the Abyss Leviathan; art: wb_nethrys; tint: 5945599; atk: 102; def: 92; spd: 58; baseHp: 75000; skills: ["tide_lash","frost_bite","splash_shot"]; intro: The sea pulls back from the shore. Something vast rises from the deep.; powers: [{"name":"Undertow","text":"Every round the current drags your fastest fighter down: their speed drops."},{"name":"Tidal Crush","text":"Every 3rd round a wall of water hits every ally for 18% of their health."}] |
+| zephyrax | Zephyrax | wind | id: zephyrax; title: the Storm Sovereign; art: wb_zephyrax; tint: 12120319; atk: 108; def: 70; spd: 96; baseHp: 63750; skills: ["gust","cyclone","sky_dive"]; intro: The clouds start to spin. A sovereign of the high winds descends.; powers: [{"name":"Tailwind","text":"It grows faster as the fight goes on."},{"name":"Cyclone","text":"Every 4th round a cyclone tears through your team: 22% of their health, and their attack drops."}] |
+| gravemaul | Gravemaul | earth | id: gravemaul; title: the Stone Colossus; art: wb_gravemaul; tint: 14200954; atk: 96; def: 110; spd: 40; baseHp: 82500; skills: ["rock_slam","earthsplitter","stone_skin"]; intro: A mountain stands up. Its footsteps shake the whole region.; powers: [{"name":"Living Rock","text":"It gains a stone shield at the end of every round. Hit hard to break through."},{"name":"Quake","text":"Every 3rd round the earth heaves: 12% of every ally's health, and one random fighter is stunned."}] |
 
 ### Tower
 

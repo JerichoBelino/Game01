@@ -35,7 +35,7 @@ export const BOSSES: Record<string, BossDef> = {
     victory: ['Warden Ilex: You fight as one. Take the Grove Badge.', 'Warden Ilex: The heart of the thicket is open to you now. Something bright sleeps there.'],
     defeat: ['Warden Ilex: Rest, train, and return. The grove will wait.'],
     team: [
-      { name: 'Warden Ilex', element: 'nature', level: 12, skills: ['vine_whip', 'bloom_heal', 'howl', 'sand_veil'], stats: { hp: 110, atk: 24, def: 22, spd: 18 } },
+      { name: 'Warden Ilex', element: 'nature', level: 12, skills: ['vine_whip', 'bloom_heal', 'howl', 'sand_veil'], stats: { hp: 8250, atk: 24, def: 22, spd: 18 } },
       { speciesId: 'bouldrake', level: 11 },
       { speciesId: 'mothwisp', level: 11 },
     ],

@@ -523,8 +523,8 @@ describe('guilds', () => {
     const a = await newPlayer('Founder'), b = await newPlayer('Joiner');
     await a.agent.post('/api/guilds').send({ name: 'Dawn Riders' }).expect(409); // level 1
     await place(a.character.id, 'sunmeadow', 9, 4, { level: 12 });
-    await db.update(characterStats).set({ hp: 400, mp: 100 }).where(eq(characterStats.characterId, a.character.id));
-    await db.update(creatureInstances).set({ level: 16, hp: 250 }).where(eq(creatureInstances.ownerId, a.character.id));
+    await db.update(characterStats).set({ hp: 30_000, mp: 100 }).where(eq(characterStats.characterId, a.character.id));
+    await db.update(creatureInstances).set({ level: 16, hp: 18_000 }).where(eq(creatureInstances.ownerId, a.character.id));
     await db.update(currencies).set({ amount: 1500 }).where(sql`${currencies.characterId} = ${a.character.id} and ${currencies.kind} = 'gold'`);
     const g = await a.agent.post('/api/guilds').send({ name: 'Dawn Riders' }).expect(200);
     expect(g.body.social.guild).toMatchObject({ name: 'Dawn Riders', rank: 'leader' });
@@ -548,8 +548,8 @@ describe('guild raids', () => {
     await a.agent.get('/api/guilds/raid').expect(200).then((r) => expect(r.body.raid).toBeNull());
     await a.agent.post('/api/guilds/raid/fight').send({}).expect(409); // no guild
     await place(a.character.id, 'sunmeadow', 9, 4, { level: 12 });
-    await db.update(characterStats).set({ hp: 400, mp: 100 }).where(eq(characterStats.characterId, a.character.id));
-    await db.update(creatureInstances).set({ level: 16, hp: 250 }).where(eq(creatureInstances.ownerId, a.character.id));
+    await db.update(characterStats).set({ hp: 30_000, mp: 100 }).where(eq(characterStats.characterId, a.character.id));
+    await db.update(creatureInstances).set({ level: 16, hp: 18_000 }).where(eq(creatureInstances.ownerId, a.character.id));
     await db.update(currencies).set({ amount: 1500 }).where(sql`${currencies.characterId} = ${a.character.id} and ${currencies.kind} = 'gold'`);
     await a.agent.post('/api/guilds').send({ name: 'Raid Club' }).expect(200);
     const v = (await a.agent.get('/api/guilds/raid').expect(200)).body.raid;
@@ -595,8 +595,8 @@ describe('guild raids', () => {
   it('allows only a few raid fights a day', async () => {
     const a = await newPlayer('Tiredraider');
     await place(a.character.id, 'sunmeadow', 9, 4, { level: 12 });
-    await db.update(characterStats).set({ hp: 400, mp: 100 }).where(eq(characterStats.characterId, a.character.id));
-    await db.update(creatureInstances).set({ level: 16, hp: 250 }).where(eq(creatureInstances.ownerId, a.character.id));
+    await db.update(characterStats).set({ hp: 30_000, mp: 100 }).where(eq(characterStats.characterId, a.character.id));
+    await db.update(creatureInstances).set({ level: 16, hp: 18_000 }).where(eq(creatureInstances.ownerId, a.character.id));
     await db.update(currencies).set({ amount: 1500 }).where(sql`${currencies.characterId} = ${a.character.id} and ${currencies.kind} = 'gold'`);
     await a.agent.post('/api/guilds').send({ name: 'Sleepy Club' }).expect(200);
     for (let i = 0; i < RAID.fightsPerDay; i++) {
@@ -672,7 +672,7 @@ describe('dungeons', () => {
   /** Makes a character strong enough to sweep a dungeon with basic attacks. */
   async function powerUp(id: string) {
     await db.update(characters).set({ level: 40 }).where(eq(characters.id, id));
-    await db.update(characterStats).set({ hp: 9999, mp: 9999 }).where(eq(characterStats.characterId, id));
+    await db.update(characterStats).set({ hp: 999_999, mp: 9999 }).where(eq(characterStats.characterId, id));
     for (const p of await db.select().from(creatureInstances).where(eq(creatureInstances.ownerId, id))) {
       await db.update(creatureInstances).set({ level: 50, hp: creatureStats(p.speciesId, 50, p.ivs).hp }).where(eq(creatureInstances.id, p.id));
     }
