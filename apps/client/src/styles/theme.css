@@ -447,9 +447,10 @@ body.in-battle .chat, body.in-battle .chat-open { display: none; }
 .fm-mini { display: grid; grid-template-columns: repeat(3, 10px); gap: 2px; flex: none; }
 .fm-mini i { width: 10px; height: 10px; border-radius: 2px; background: #3a2c1f; }
 .fm-mini i.on { background: #5fc85a; }
-.fm-main { display: grid; gap: 6px; align-content: start; }
+.fm-main { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.fm-team-sect { margin: 0; }
 .fm-stage { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 14px; align-items: center; padding: 14px 10px; border-radius: 12px; border: 1px solid var(--edge);
-  background: radial-gradient(120% 90% at 40% 30%, #6ec3e0, #2f7fa8 70%, #215c7c); }
+  background: radial-gradient(120% 90% at 40% 30%, #6ec3e0, #2f7fa8 70%, #215c7c); overflow: hidden; }
 .fm-board { display: grid; gap: 6px; transform: perspective(600px) rotateX(38deg) rotateZ(-8deg) scale(.86); transform-origin: 50% 60%; padding: 6px 0 14px; }
 .fm-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .fm-cell { aspect-ratio: 1; border-radius: 6px; border: 2px solid #c8b88e; background: #e9dfc3; position: relative; padding: 0; box-shadow: 0 6px 0 #9c8a5e; }

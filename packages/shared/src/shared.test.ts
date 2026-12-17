@@ -427,9 +427,9 @@ describe('formations', () => {
     expect(r.bench).toEqual([]);
     expect(new Set([r.charCell, ...r.pets.map((p) => p.cell)]).size).toBe(5);
   });
-  it('opens pet spots by formation level: 1, 2, 3, 3, then 4 from level 5', () => {
+  it('opens pet spots by formation level: 1, 2, 3, then 4 from level 4', () => {
     const n = (lv: number) => arrangeFormation({ active: 'cross', levels: { cross: lv }, place: {} }, 20, team).pets.length;
-    expect([1, 2, 3, 4, 5, 10].map(n)).toEqual([1, 2, 3, 3, 4, 4]);
+    expect([1, 2, 3, 4, 5, 10].map(n)).toEqual([1, 2, 3, 4, 4, 4]);
   });
   it('applies bonuses and position to a fighter', () => {
     const ch = characterFighter({ name: 'T', classId: 'striker', level: 10, stats: { hp: 100, mp: 20, atk: 100, def: 100, spd: 100, crit: 5, res: 0 }, hp: 100, mp: 20 });

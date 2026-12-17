@@ -98,6 +98,24 @@ export function formationPanel(c: CharacterView, redraw: () => void) {
     held = null;
     setDraft(next);
   };
+  const autoFill = () => {
+    const next = { ...place };
+    if (!Object.values(next).includes('c')) {
+      const charSpot = f.cells.find((x) => !next[x] && x % 3 === 0) ?? f.cells.find((x) => !next[x]) ?? f.cells[0];
+      next[charSpot] = 'c';
+    }
+    const openSpots = f.cells.filter((x) => !next[x]).sort((a, b) => (b % 3) - (a % 3));
+    let count = Object.values(next).filter((x) => x !== 'c').length;
+    for (const p of team) {
+      if (count >= f.slots || !openSpots.length) break;
+      if (tooStrong(p.level) || p.hp <= 0 || Object.values(next).includes(p.id)) continue;
+      const cell = openSpots.shift()!;
+      next[cell] = p.id;
+      count++;
+    }
+    held = null;
+    setDraft(next);
+  };
 
   const board = h('div', { class: 'fm-board', role: 'grid', 'aria-label': `${f.name} formation grid. Left is your back line, right is the front line, nearest the enemy.` },
     ...[0, 1, 2].map((r) => h('div', { class: 'fm-row', role: 'row' }, ...[0, 1, 2].map((col) => {
@@ -137,8 +155,10 @@ export function formationPanel(c: CharacterView, redraw: () => void) {
   }));
 
   const gold = c.wallet.gold ?? 0;
+  const hasEmptyPetSpot = f.learned && placedPets < f.slots && team.some((p) => !tooStrong(p.level) && p.hp > 0 && !Object.values(place).includes(p.id));
   const actions = h('div', { class: 'fm-actions' },
     f.learned && f.id !== v.active ? h('button', { class: 'btn', disabled: busy, onclick: () => act(api.formationUse(f.id), redraw) }, 'Use this formation') : null,
+    hasEmptyPetSpot ? h('button', { class: 'btn', disabled: busy, onclick: autoFill }, 'Fill empty spots') : null,
     f.learned && dirty ? h('button', { class: 'btn', disabled: busy || !Object.values(place).includes('c'), onclick: () => act(api.formationPlace(f.id, place), redraw) }, 'Save placement') : null,
     f.learned && dirty ? h('button', { class: 'btn ghost', onclick: () => { draft = null; held = null; redraw(); } }, 'Undo') : null,
     !f.learned ? h('button', {
@@ -169,17 +189,17 @@ export function formationPanel(c: CharacterView, redraw: () => void) {
     h('div', { class: 'fm-top' }, list,
       h('div', { class: 'fm-main' },
         h('div', { class: 'fm-stage' }, board, grades),
-        h('p', { class: 'fm-blurb muted' }, f.blurb))),
-    actions,
-    f.learned ? h('section', { class: 'sect' },
-      h('h3', {}, `Place your team · ${placedPets}/${f.slots} pets`),
-      h('p', { class: 'muted fm-help' }, held
-        ? 'Now pick a green spot on the grid.'
-        : 'Pick yourself or a pet, then a green spot. Pick someone on the grid to move them. Empty pet spots fill from your team in order.'),
-      roster) : null,
+        h('p', { class: 'fm-blurb muted' }, f.blurb),
+        actions,
+        f.learned ? h('section', { class: 'sect fm-team-sect' },
+          h('h3', {}, `Your team · ${placedPets}/${f.slots} pets`),
+          h('p', { class: 'muted fm-help' }, held
+            ? 'Now tap a green spot on the grid.'
+            : 'Tap a pet below, then tap an empty green spot on the grid. Tap someone on the grid to move them.'),
+          roster) : null)),
     h('ul', { class: 'fm-notes muted' },
       h('li', {}, 'Front line (right) gets +8% defense. Back line (left) gets +6% offense.'),
-      h('li', {}, 'Upgrading raises every bonus and opens pet spots: 1 pet at Lv 1, 2 at Lv 2, 3 at Lv 3, 4 at Lv 5. A pet that faints stays down until the battle ends.'),
+      h('li', {}, 'Upgrading raises every bonus and opens pet spots: 1 pet at Lv 1, 2 at Lv 2, 3 at Lv 3, 4 at Lv 4. A pet that faints stays down until the battle ends.'),
       h('li', {}, `A pet more than ${FORMATION_LEVEL_GAP} levels above you cannot join the battle.`)),
   ];
 }
