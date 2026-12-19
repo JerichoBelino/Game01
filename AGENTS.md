@@ -238,7 +238,9 @@ The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
   `kelpmare_mount` +40%, `cloudhart_mount` +45%, `aurelion_mount` +50%) in
   `packages/shared/src/data/mounts.ts`, `apps/server/src/modules/world/mounts.ts`,
   `apps/client/src/ui/mounts.ts`, `[V]` toggle + Stable button in `quickbar.ts`, and live mounted
-  sprite + gallop bob + speed scaling in `world.ts` (auto-dismounting indoors).
+  sprite + gallop bob + speed scaling in `world.ts` (auto-dismounting indoors), later upgraded
+  with a larger 118×118 crisp mount sprite, soft ground aura, seated rider lift (`CharacterAnimator.setMounted`),
+  true left/right orientation, and continuous velocity-blended gallop stride with hoof dust.
 - **100% Hand-Painted Isometric Buildings & Classic MMORPG UI Overhaul**: generated and cut out 7
   original hand-painted isometric WebP building sprites (`tavern.webp`, `forge.webp`,
   `observatory.webp`, `watchtower.webp`, `pavilion.webp`, `bank.webp`, `dojo.webp` in

@@ -351,6 +351,27 @@ export class CharacterAnimator {
   private lastContactHalf = -1;
   private clock = 0;
   private action: { kind: OneShotAction; t: number; dur: number } | null = null;
+  private mounted = false;
+  private mountBobPx = 0;
+  private mountMoveBlend = 0;
+
+  get currentFacing(): FacingInfo { return this.facing; }
+  get smoothSpeedPx(): number { return this.smoothSpeed; }
+
+  setMounted(mounted: boolean) {
+    this.mounted = mounted;
+    this.shadow.setVisible(!mounted);
+    if (!mounted && this.sprite.active) {
+      this.mountBobPx = 0;
+      this.mountMoveBlend = 0;
+      this.sprite.setOrigin(0.5, 1.0);
+    }
+  }
+
+  setMountBob(bobPx: number, moveBlend = 0) {
+    this.mountBobPx = bobPx;
+    this.mountMoveBlend = moveBlend;
+  }
 
   constructor(
     private scene: Phaser.Scene,
@@ -462,7 +483,10 @@ export class CharacterAnimator {
     this.cycleNorm = (this.cycleNorm + (safeDt * baseFps * timeScale) / this.cfg.framesPerCycle) % 1;
 
     // 4. Trigger footstep & dust hooks on the 2 exact boot-contact points of each cycle (0.25 = left, 0.75 = right)
-    if (this.state !== 'idle') {
+    if (this.mounted) {
+      this.state = 'idle';
+      this.lastContactHalf = -1;
+    } else if (this.state !== 'idle') {
       const contactHalf = this.cycleNorm >= 0.25 && this.cycleNorm < 0.75 ? 0 : (this.cycleNorm >= 0.75 || prevCycle > this.cycleNorm ? 1 : -1);
       if (contactHalf !== -1 && contactHalf !== this.lastContactHalf) {
         this.lastContactHalf = contactHalf;
@@ -471,13 +495,16 @@ export class CharacterAnimator {
     }
 
     // 5. Apply active backend frame (Rive skeletal rig OR 8-frame spritesheet)
-    const speedNorm = Math.min(2, this.smoothSpeed / MOVEMENT_CONFIG.walkSpeedPx);
+    const speedNorm = this.mounted ? 0 : Math.min(2, this.smoothSpeed / MOVEMENT_CONFIG.walkSpeedPx);
     this.backend.apply(this.state, this.facing, this.cycleNorm, speedNorm, safeDt);
 
-    // 6. Subtle boot-grounded scale (no fake floating/sliding tilt) + one-shot action overlay
+    // 6. Subtle boot-grounded scale (or seated lift when mounted) + one-shot action overlay
     let sx = 1;
     let sy = 1;
     let ang = 0;
+    if (this.mounted) {
+      ang += this.facing.signX * 3.5 * this.mountMoveBlend;
+    }
     if (this.action) {
       this.action.t += safeDt;
       const p = Math.min(1, this.action.t / this.action.dur);
@@ -489,6 +516,12 @@ export class CharacterAnimator {
       if (p >= 1) this.action = null;
     }
     this.sprite.setScale(this.cfg.scale * sx, this.cfg.scale * sy).setAngle(ang);
+    if (this.mounted) {
+      const dispH = Math.max(1, this.sprite.height * this.cfg.scale);
+      this.sprite.setOrigin(0.5, 1.0 + (26 + this.mountBobPx) / dispH);
+    } else {
+      this.sprite.setOrigin(0.5, 1.0);
+    }
 
     // 7. Grounded Y-sorting depth & pulsing oval contact shadow right beneath the boots
     const footY = this.sprite.y;
@@ -496,6 +529,7 @@ export class CharacterAnimator {
     const lift = this.state === 'idle' ? 0 : Math.abs(Math.sin(this.cycleNorm * Math.PI * 2));
     const shScale = 1 - lift * (this.state === 'run' ? 0.18 : 0.11);
     this.shadow
+      .setVisible(!this.mounted)
       .setPosition(this.sprite.x, footY - 1)
       .setScale(shScale, shScale)
       .setAlpha(0.44 - lift * 0.12)

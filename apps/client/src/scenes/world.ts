@@ -169,8 +169,14 @@ export class WorldScene extends Phaser.Scene {
   private gearHalo?: Phaser.GameObjects.Ellipse;
   private mountSprite?: Phaser.GameObjects.Image;
   private mountShadow?: Phaser.GameObjects.Ellipse;
+  private mountAura?: Phaser.GameObjects.Ellipse;
   private mountSpecies: string | null = null;
   private mountLoading = false;
+  private mountPhase = 0;
+  private mountMoveBlend = 0;
+  private mountFaceSign: -1 | 1 = 1;
+  private mountLastLanding = -1;
+  private mountBaseScale = 1;
   private knownLevel = 0;
   private stepActive = false;
   private stepRun = false;
@@ -208,8 +214,14 @@ export class WorldScene extends Phaser.Scene {
     this.marks = [];
     this.mountSprite = undefined;
     this.mountShadow = undefined;
+    this.mountAura = undefined;
     this.mountSpecies = null;
     this.mountLoading = false;
+    this.mountPhase = 0;
+    this.mountMoveBlend = 0;
+    this.mountFaceSign = 1;
+    this.mountLastLanding = -1;
+    this.mountBaseScale = 1;
     this.ensureQuestBubbles();
     const m = this.map();
     this.mapId = m.id;
@@ -812,8 +824,9 @@ export class WorldScene extends Phaser.Scene {
   }
   private placeTags() {
     if (!this.player || !this.nameTag || !this.titleTag) return;
-    this.nameTag.setPosition(this.player.x, this.player.y - 90);
-    this.titleTag.setPosition(this.player.x, this.player.y - 106);
+    const mountLift = this.mountSprite?.active ? 26 : 0;
+    this.nameTag.setPosition(this.player.x, this.player.y - 90 - mountLift);
+    this.titleTag.setPosition(this.player.x, this.player.y - 106 - mountLift);
     this.gearHalo?.setPosition(this.player.x, this.player.y + 1).setDepth(this.player.depth - 0.3);
     // Fade NPC labels the player is standing over, so the two sets don't pile up.
     for (const n of this.npcLabels) {
@@ -976,9 +989,13 @@ export class WorldScene extends Phaser.Scene {
     if (!mount) {
       this.mountSprite?.destroy();
       this.mountShadow?.destroy();
+      this.mountAura?.destroy();
       this.mountSprite = undefined;
       this.mountShadow = undefined;
+      this.mountAura = undefined;
       this.mountSpecies = null;
+      this.charAnim?.setMounted(false);
+      this.placeTags();
       return;
     }
     if (this.mountSpecies === mount.speciesId && this.mountSprite?.active) return;
@@ -986,29 +1003,66 @@ export class WorldScene extends Phaser.Scene {
     if (this.mountLoading) return;
     this.mountLoading = true;
     const sp = mount.speciesId;
-    void creatureTexture(this, sp, true, 128).then((key) => {
+    void creatureTexture(this, sp, true, 200).then((key) => {
       this.mountLoading = false;
       if (!this.sys.isActive() || this.mountSpecies !== sp || !this.player?.active) return;
       this.mountSprite?.destroy();
       this.mountShadow?.destroy();
-      this.mountShadow = this.add.ellipse(this.player.x, this.player.y + 12, 54, 20, 0x000000, 0.34).setDepth(this.player.depth - 0.8);
-      this.mountSprite = this.add.image(this.player.x, this.player.y + 14, key).setOrigin(0.5, 0.88).setDisplaySize(76, 76).setDepth(this.player.depth - 0.5);
+      this.mountAura?.destroy();
+      this.mountShadow = this.add.ellipse(this.player.x, this.player.y + 8, 76, 26, 0x000000, 0.36).setDepth(this.player.depth - 0.9);
+      this.mountAura = this.add.ellipse(this.player.x, this.player.y + 8, 84, 30, 0xffe48a, 0.14).setStrokeStyle(1.6, 0xffe9a6, 0.48).setDepth(this.player.depth - 0.85);
+      this.mountSprite = this.add.image(this.player.x, this.player.y + 10, key).setOrigin(0.5, 0.86).setDisplaySize(118, 118).setDepth(this.player.depth - 0.5);
+      this.mountBaseScale = this.mountSprite.scaleX;
+      this.charAnim?.setMounted(true);
+      this.placeTags();
     }).catch(() => { this.mountLoading = false; });
   }
 
   private animatePlayer(dt: number) {
-    this.charAnim?.update(dt, this.stepRun, this.facing);
-    if (this.mountSprite?.active && this.player?.active) {
-      const gallop = this.stepActive ? Math.abs(Math.sin(this.time.now * 0.018)) * 5 : Math.sin(this.time.now * 0.004) * 1.2;
-      const flipLeft = this.facing === 'left' || this.facing === 'up_left' || this.facing === 'down_left';
+    if (this.mountSprite?.active && this.player?.active && this.charAnim) {
+      const targetMove = (this.stepActive || this.charAnim.smoothSpeedPx >= 18) ? 1 : 0;
+      this.mountMoveBlend += (targetMove - this.mountMoveBlend) * (1 - Math.exp(-10 * dt));
+      const prevCycle = Math.floor(this.mountPhase / (Math.PI * 2));
+      this.mountPhase += dt * (2.6 + this.mountMoveBlend * 9.6);
+      const curCycle = Math.floor(this.mountPhase / (Math.PI * 2));
+
+      const face = this.charAnim.currentFacing;
+      if (face.compass !== 'N' && face.compass !== 'S') this.mountFaceSign = face.signX;
+
+      const wave = Math.sin(this.mountPhase);
+      const gallopLift = this.mountMoveBlend * ((wave * 0.5 + 0.5) * 7.5) + (1 - this.mountMoveBlend) * (wave * 1.4);
+      const stretch = Math.cos(this.mountPhase) * 0.075 * this.mountMoveBlend;
+      const pitch = this.mountFaceSign * Math.cos(this.mountPhase + 0.35) * 5.5 * this.mountMoveBlend;
+      const sx = this.mountBaseScale * (1 + stretch);
+      const sy = this.mountBaseScale * (1 - stretch * 0.85);
+
+      this.charAnim.setMountBob(gallopLift * 0.72, this.mountMoveBlend);
+      this.charAnim.update(dt, this.stepRun, this.facing);
+
       this.mountSprite
-        .setPosition(this.player.x, this.player.y + 14 - gallop)
-        .setFlipX(flipLeft)
+        .setPosition(this.player.x + this.mountFaceSign * 5, this.player.y + 10 - gallopLift)
+        .setFlipX(this.mountFaceSign > 0)
+        .setScale(sx, sy)
+        .setAngle(pitch)
         .setDepth(this.player.depth - 0.5);
+      const shScale = 1 - (gallopLift / 38);
       this.mountShadow
-        ?.setPosition(this.player.x, this.player.y + 12)
-        .setScale(this.stepActive ? 1 - gallop * 0.025 : 1)
-        .setDepth(this.player.depth - 0.8);
+        ?.setPosition(this.player.x + this.mountFaceSign * 3, this.player.y + 8)
+        .setScale(shScale, shScale)
+        .setAlpha(0.38 - (gallopLift / 50))
+        .setDepth(this.player.depth - 0.9);
+      this.mountAura
+        ?.setPosition(this.player.x + this.mountFaceSign * 3, this.player.y + 8)
+        .setScale(1 + this.mountMoveBlend * 0.06, 1 + this.mountMoveBlend * 0.06)
+        .setDepth(this.player.depth - 0.85);
+
+      if (this.mountMoveBlend > 0.35 && curCycle !== prevCycle && curCycle !== this.mountLastLanding) {
+        this.mountLastLanding = curCycle;
+        sfx.step(true);
+        this.dust(true, this.player.x - this.mountFaceSign * 10, this.player.y + 8, this.mountFaceSign);
+      }
+    } else {
+      this.charAnim?.update(dt, this.stepRun, this.facing);
     }
     for (const n of this.npcSprites) n.anim.update(dt);
   }
@@ -1180,8 +1234,9 @@ export class WorldScene extends Phaser.Scene {
       setTimeout(() => (this.moving = false), 90);
       return;
     }
-    // natural walk -> run flow: first 2 steps walk calmly, 3rd+ continuous step accelerates smoothly into a run (or hold Shift / long click)
-    const run = this.keys.SHIFT?.isDown || this.route.length >= 3 || this.stepStreak >= 2;
+    // natural walk -> run flow: first 2 steps walk calmly, 3rd+ continuous step accelerates smoothly into a run (or hold Shift / long click / mounted)
+    const mount = store.char ? activeMountFromFlags(store.char.flags, this.map().id) : null;
+    const run = !!mount || this.keys.SHIFT?.isDown || this.route.length >= 3 || this.stepStreak >= 2;
     this.stepStreak++;
     this.stepActive = true;
     this.stepRun = run;
@@ -1189,10 +1244,8 @@ export class WorldScene extends Phaser.Scene {
     const stepReq = api.step(dir);
     const to = this.iso.center(nx, ny);
     // Normalize step duration to true 2:1 isometric ground-plane distance and apply active Mount speed bonus!
-    const mount = store.char ? activeMountFromFlags(store.char.flags, this.map().id) : null;
     const baseDur = isoStepDurationMs(this.player.x, this.player.y, to.x, to.y + 2, run);
-    const stepDur = mount ? Math.max(105, Math.round(baseDur / mount.speedMult)) : baseDur;
-    if (mount) this.dust(true, this.player.x, this.player.y + 10, dx < 0 ? -1 : 1);
+    const stepDur = mount ? Math.max(135, Math.round(baseDur / mount.speedMult)) : baseDur;
     const tween = Promise.race([
       new Promise<void>((res) => {
         this.tweens.add({

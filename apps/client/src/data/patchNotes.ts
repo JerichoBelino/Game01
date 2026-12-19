@@ -11,6 +11,7 @@ export const PATCH_NOTES: PatchNote[] = [
       '7 New Hand-Painted World Props: Oak Trees, Coastal Palms, Wrought-Iron Streetlamps, Treasure Chests, Blessing Shrines, Waystones, and Campfires are now hand-painted isometric art across the world, matching all 8 painted buildings.',
       'Cozy Grand Tavern Interior: stepping inside any Grand Tavern now surrounds you with warm polished oak floorboards, woven burgundy-and-gold carpets, timber wainscot walls, round tavern tables with tankards & candles, golden hearth motes, and a cheerful looping tavern melody.',
       'Tamable Mounts (Press V!): unlock and ride 4 swift mounts from the new Mounts Stable button (Meadow Grovestag +35%, Tide Kelpmare +40%, Gale Cloudhart +45%, Radiant Aurelion +50%) to travel rapidly across the 3× bigger regions. Mounts automatically dismount indoors!',
+      'Upgraded Mount Visibility & Smooth Riding: mounts are now much larger and clearer beneath you with a golden ground aura, seated hero posture, true left/right facing, and a silky-smooth continuous gallop stride with stretch-and-squash and rhythmic hoof dust.',
       'Mobile Battle HUD Fix: on phone screens, the TURN badge now sits cleanly in the top-right corner with zero overlap on your hero plate, and the side Panels dock hides neatly during battles.',
     ],
   },
