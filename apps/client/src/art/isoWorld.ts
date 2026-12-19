@@ -56,6 +56,7 @@ const CLIFF_PAL: Record<string, [string, string, string]> = {
   volcanic: ['#342824', '#1a1210', '#4a3228'],
   highland: ['#545e66', '#343c44', '#567062'],
   sanctum: ['#282040', '#120c24', '#463872'],
+  tavern: ['#3a2212', '#221309', '#6e4726'],
 };
 
 export function buildIsoWorld(m: MapLike): IsoWorld {
@@ -108,6 +109,7 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
       let kind = GROUND_OF[ch] ?? (TILE_PAINTERS[ch] ? ch : '.');
       if (kind === 'w' || kind === 'p' || kind === 'a') kind = landNear(x, y);
       if (kind === '.' && TILE_PAINTERS[`.${theme}`]) kind = `.${theme}`;
+      if (theme === 'tavern' && (kind === ',' || kind === '=' || kind === '.')) kind = `${kind}tavern`;
       const t = top(x, y);
       g.save();
       g.beginPath();
@@ -197,10 +199,10 @@ export function buildIsoWorld(m: MapLike): IsoWorld {
     }
   }
 
-  // carved stone curbs + grass creeping over the edges of cobbled paths
+  // carved stone curbs + grass creeping over the edges of cobbled paths (outdoor maps only)
   const isPath = (x: number, y: number) => m.tiles[y]?.[x] === ',';
   g.lineCap = 'round';
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  if (theme !== 'tavern') for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (!isPath(x, y)) continue;
     const t = top(x, y);
     const corners = [t, { x: t.x + TW / 2, y: t.y + TH / 2 }, { x: t.x, y: t.y + TH }, { x: t.x - TW / 2, y: t.y + TH / 2 }];
@@ -1252,5 +1254,72 @@ export function dojoProp(): Prop {
     g.fillStyle = '#ffbc38';
     g.beginPath(); g.arc(ax + lx, ay - 44, 5, 0, Math.PI * 2); g.fill();
   }
+  return { canvas: cv, ax, ay };
+}
+
+/** Cozy indoor timber-and-stone tavern wall panel ('T' inside tavern_hall). */
+export function tavernWallProp(variant = 0): Prop {
+  const w = 72, h = 92, ax = 36, ay = 78;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  // stone foundation plinth
+  g.fillStyle = '#5a5046';
+  g.beginPath(); g.moveTo(ax, ay - 26); g.lineTo(ax + 32, ay - 10); g.lineTo(ax + 32, ay + 6); g.lineTo(ax, ay + 16); g.lineTo(ax - 32, ay + 6); g.lineTo(ax - 32, ay - 10); g.closePath(); g.fill();
+  // left plaster/timber face
+  g.fillStyle = '#6c4324';
+  g.beginPath(); g.moveTo(ax - 32, ay - 10); g.lineTo(ax, ay + 6); g.lineTo(ax, ay - 54); g.lineTo(ax - 32, ay - 70); g.closePath(); g.fill();
+  // right shaded timber face
+  g.fillStyle = '#4e2f18';
+  g.beginPath(); g.moveTo(ax + 32, ay - 10); g.lineTo(ax, ay + 6); g.lineTo(ax, ay - 54); g.lineTo(ax + 32, ay - 70); g.closePath(); g.fill();
+  // warm cream plaster inlay on upper wall
+  g.fillStyle = '#d8c39c';
+  g.beginPath(); g.moveTo(ax - 27, ay - 20); g.lineTo(ax - 5, ay - 9); g.lineTo(ax - 5, ay - 46); g.lineTo(ax - 27, ay - 57); g.closePath(); g.fill();
+  g.fillStyle = '#b9a27c';
+  g.beginPath(); g.moveTo(ax + 27, ay - 20); g.lineTo(ax + 5, ay - 9); g.lineTo(ax + 5, ay - 46); g.lineTo(ax + 27, ay - 57); g.closePath(); g.fill();
+  // top cap beam
+  g.fillStyle = '#3b2210';
+  g.beginPath(); g.moveTo(ax, ay - 86); g.lineTo(ax + 32, ay - 70); g.lineTo(ax, ay - 54); g.lineTo(ax - 32, ay - 70); g.closePath(); g.fill();
+  g.strokeStyle = '#8b5e34'; g.lineWidth = 1.4; g.stroke();
+  // optional wall sconce candle glow
+  if (variant % 3 === 0) {
+    g.fillStyle = '#ffcb52';
+    g.beginPath(); g.arc(ax - 15, ay - 35, 3.6, 0, Math.PI * 2); g.fill();
+    const gl = g.createRadialGradient(ax - 15, ay - 35, 0, ax - 15, ay - 35, 16);
+    gl.addColorStop(0, 'rgba(255,210,100,.55)'); gl.addColorStop(1, 'rgba(255,210,100,0)');
+    g.fillStyle = gl; g.beginPath(); g.arc(ax - 15, ay - 35, 16, 0, Math.PI * 2); g.fill();
+  }
+  return { canvas: cv, ax, ay };
+}
+
+/** Round oak tavern table with wooden stools, foaming tankards, and candle ('R' inside tavern_hall). */
+export function tavernTableProp(): Prop {
+  const w = 78, h = 68, ax = 39, ay = 52;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d')!;
+  ell(g, ax, ay + 4, 30, 12, 'rgba(0,0,0,.38)');
+  // small stools
+  for (const [sx, sy] of [[-24, -4], [24, -4], [0, 8]] as const) {
+    g.fillStyle = '#4a2a12'; g.fillRect(ax + sx - 4, ay + sy - 4, 8, 8);
+    ell(g, ax + sx, ay + sy - 5, 7, 3.5, '#7c4e28');
+    ell(g, ax + sx, ay + sy - 6, 5.5, 2.5, '#9b6534');
+  }
+  // table pedestal leg
+  g.fillStyle = '#3b210e'; g.fillRect(ax - 4, ay - 16, 8, 20);
+  // oak tabletop
+  ell(g, ax, ay - 14, 24, 11, '#543218');
+  ell(g, ax, ay - 17, 24, 11, '#8c5a2c');
+  ell(g, ax, ay - 18, 20, 8.5, '#a66d36');
+  // plank lines
+  g.strokeStyle = 'rgba(56,30,12,.45)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(ax - 17, ay - 19); g.lineTo(ax + 17, ay - 19); g.moveTo(ax - 15, ay - 15); g.lineTo(ax + 15, ay - 15); g.stroke();
+  // two foaming tankards
+  for (const [tx, ty] of [[-9, -19], [9, -17]] as const) {
+    g.fillStyle = '#b48246'; g.fillRect(ax + tx - 3, ay + ty - 7, 6, 7);
+    g.fillStyle = '#fff5d6'; ell(g, ax + tx, ay + ty - 7, 3.2, 1.5, '#fff5d6');
+  }
+  // central brass candle
+  g.fillStyle = '#f2c95c'; ell(g, ax, ay - 19, 3.5, 1.8, '#f2c95c');
+  g.fillStyle = '#fff0c8'; g.fillRect(ax - 1.4, ay - 26, 2.8, 7);
+  g.fillStyle = '#ffcb47'; g.beginPath(); g.arc(ax, ay - 28, 2.4, 0, Math.PI * 2); g.fill();
   return { canvas: cv, ax, ay };
 }

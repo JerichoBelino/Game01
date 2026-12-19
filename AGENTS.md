@@ -228,6 +228,17 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **Hand-Painted World Props, Cozy Tavern Interior, Mobile Battle Fix & Tamable Mounts**:
+  generated and cut out 7 original hand-painted isometric world prop WebPs (`tree.webp`,
+  `palm.webp`, `lamp.webp`, `chest.webp`, `shrine.webp`, `waystone.webp`, `campfire.webp` in
+  `apps/client/src/art/props/`); gave `tavern_hall` its own indoor `tavern` theme (oak floorboards,
+  burgundy-and-gold rugs, timber wainscot walls, round oak tavern tables, hearth motes, and a warm
+  tavern lute score); fixed phone (`390×844`) battle HUD overlaps (hiding the side dock during
+  battles and placing `.turn-tag` top-right); and added **Tamable Mounts** (`grovestag_mount` +35%,
+  `kelpmare_mount` +40%, `cloudhart_mount` +45%, `aurelion_mount` +50%) in
+  `packages/shared/src/data/mounts.ts`, `apps/server/src/modules/world/mounts.ts`,
+  `apps/client/src/ui/mounts.ts`, `[V]` toggle + Stable button in `quickbar.ts`, and live mounted
+  sprite + gallop bob + speed scaling in `world.ts` (auto-dismounting indoors).
 - **100% Hand-Painted Isometric Buildings & Classic MMORPG UI Overhaul**: generated and cut out 7
   original hand-painted isometric WebP building sprites (`tavern.webp`, `forge.webp`,
   `observatory.webp`, `watchtower.webp`, `pavilion.webp`, `bank.webp`, `dojo.webp` in

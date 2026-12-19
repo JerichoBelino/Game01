@@ -12,11 +12,11 @@ const ROLE_COLOR: Record<string, string> = { boss: '#ff5a5a', dungeon: '#ffb86a'
 function tileColor(m: MapView, ch: string): string {
   if (m.zones[ch]) return { r: '#7c725a', v: '#8a3e22', z: '#4f7a8a', c: '#a8c8c0', u: '#5a4290', a: '#2a3a78', g: '#4f8a34', h: '#7a9c40', k: '#a8a060', p: '#3c8c9a', G: '#2a5232' }[ch] ?? '#6a9a4a';
   switch (ch) {
-    case 'T': return { volcanic: '#2a1a16', highland: '#2a4a44', sanctum: '#3a2c66', coast: '#2f5a2a', meadow: '#1f4a22' }[m.theme] ?? '#1f4a22';
+    case 'T': return { volcanic: '#2a1a16', highland: '#2a4a44', sanctum: '#3a2c66', coast: '#2f5a2a', meadow: '#1f4a22', tavern: '#3b2210' }[m.theme] ?? '#1f4a22';
     case 'w': case 'Y': return '#2f7fae';
     case 'a': case 'e': return '#2a3a78';
     case 'm': return '#ff5a1a';
-    case ',': return '#c8b48a';
+    case ',': return m.theme === 'tavern' ? '#8f292e' : '#c8b48a';
     case '=': return '#8a5d38';
     case 'B': return '#a8503a';
     case '1': return '#d4823a';
@@ -33,7 +33,7 @@ function tileColor(m: MapView, ch: string): string {
     case 'O': return '#9fe8ff';
     case 'R': return '#9a9688';
     case 'd': case 'P': return '#d2bc84';
-    default: return { volcanic: '#4e443e', highland: '#6a8272', sanctum: '#342c4c', coast: '#c8b48a', meadow: '#6a9a4a' }[m.theme] ?? '#6a9a4a';
+    default: return { volcanic: '#4e443e', highland: '#6a8272', sanctum: '#342c4c', coast: '#c8b48a', meadow: '#6a9a4a', tavern: '#754925' }[m.theme] ?? '#6a9a4a';
   }
 }
 

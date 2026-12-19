@@ -1313,4 +1313,29 @@ describe('roaming encounters, daily bounties and town bank', () => {
     expect(after.active.hp).toBeLessThan(after.active.maxHp);
     expect(after.active.board[0].name).toBe('CoopAlpha');
   });
+
+  it('unlocks, rides, dismounts, and auto-dismounts mounts indoors', async () => {
+    const a = await newPlayer('RiderOne');
+    // grant gold for Meadow Grovestag (500g)
+    await db.transaction((tx) => changeCurrency(tx, a.character.id, 'gold', 600, { kind: 'test' }));
+    const initial = (await a.agent.get('/api/mounts').expect(200)).body.mounts;
+    expect(initial.activeId).toBeNull();
+
+    // Unlock and mount Grovestag
+    const unlocked = (await a.agent.post('/api/mounts/unlock').send({ id: 'grovestag_mount' }).expect(200)).body;
+    expect(unlocked.mounts.activeId).toBe('grovestag_mount');
+    expect(unlocked.mounts.speedMult).toBeGreaterThan(1);
+
+    // Toggle dismount -> remount
+    const off = (await a.agent.post('/api/mounts/toggle').send({}).expect(200)).body;
+    expect(off.mounts.activeId).toBeNull();
+    const on = (await a.agent.post('/api/mounts/toggle').send({}).expect(200)).body;
+    expect(on.mounts.activeId).toBe('grovestag_mount');
+
+    // Entering the Grand Tavern auto-dismounts; attempting to mount indoors returns 409
+    await a.agent.post('/api/world/tavern/enter').send({}).expect(200);
+    const indoors = (await a.agent.get('/api/mounts').expect(200)).body.mounts;
+    expect(indoors.activeId).toBeNull();
+    await a.agent.post('/api/mounts/toggle').send({}).expect(409);
+  });
 });

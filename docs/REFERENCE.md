@@ -618,7 +618,7 @@ Areas: Celestial Conservatory, Nebula Spire, Starlight Terrace, Moonpetal Garden
 Exits: Stormspire Plateau.
 
 ### Grand Tavern & Guildhall (`tavern_hall`)
-A warm timber tavern hall where tamers from every region gather to rest, trade, form parties, and launch Co-Op Party Raids. Theme: meadow. Size 24×18. Needs level 1. 
+A warm timber tavern hall where tamers from every region gather to rest, trade, form parties, and launch Co-Op Party Raids. Theme: tavern. Size 24×18. Needs level 1. 
 
 Areas: Grand Tavern & Guildhall.
 
@@ -1254,6 +1254,7 @@ All under `/api`. Defined in `apps/server/src/app.ts`; logic in `apps/server/src
 | formation | `GET /formation`<br>`POST /formation/active`<br>`POST /formation/upgrade`<br>`POST /formation/place` |
 | creatures | `POST /creatures/:id/move`<br>`POST /creatures/:id/rename`<br>`POST /creatures/:id/evolve`<br>`POST /creatures/:id/awaken`<br>`POST /creatures/:id/feed`<br>`POST /creatures/:id/release` |
 | world | `POST /world/step`<br>`POST /world/interact`<br>`POST /world/travel`<br>`POST /world/tavern/enter`<br>`POST /world/encounter` |
+| mounts | `GET /mounts`<br>`POST /mounts/unlock`<br>`POST /mounts/toggle` |
 | coop | `GET /coop`<br>`POST /coop/start`<br>`POST /coop/fight`<br>`POST /coop/claim` |
 | bounties | `GET /bounties`<br>`POST /bounties/:index/claim` |
 | quests | `POST /quests/:id/accept`<br>`POST /quests/:id/abandon` |

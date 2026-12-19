@@ -43,6 +43,7 @@ import { achievementView, checkAchievements } from './modules/live/achievements.
 import { dungeonInfo, enterDungeon, leaveRun } from './modules/live/dungeons.js';
 import { claimRaid, raidView, startRaidBattle } from './modules/social/raids.js';
 import { claimCoopReward, coopState, startCoopBattle, startCoopRun } from './modules/social/coop.js';
+import { mountsView, toggleMount, unlockMount } from './modules/world/mounts.js';
 import { farmCollect, farmDonate, farmPlace, farmReturnAll, farmTake, farmTend, farmView } from './modules/social/farm.js';
 import { claimDaily } from './modules/economy/daily.js';
 import {
@@ -533,6 +534,31 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
     const r = await enterTavern(db, req.characterId!);
     live().touch(req.characterId!);
     res.json({ ...r, character: await characterState(db, req.characterId!) });
+  }));
+
+  // ---------------------------------------------------------- tamable mounts
+  api.get('/mounts', requireUser, needChar, h(async (req, res) => {
+    const mounts = await db.transaction(async (tx) => mountsView(await lockCharacter(tx, req.characterId!)));
+    res.json({ mounts });
+  }));
+  api.post('/mounts/unlock', requireUser, needChar, limit(60_000, 20), h(async (req, res) => {
+    const id = String((req.body as { id?: unknown } | undefined)?.id ?? '');
+    const out = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      return unlockMount(tx, c, id);
+    });
+    res.json({ ...out, character: await characterState(db, req.characterId!) });
+  }));
+  api.post('/mounts/toggle', requireUser, needChar, limit(60_000, 30), h(async (req, res) => {
+    const raw = (req.body as { id?: unknown } | undefined)?.id;
+    const id = raw === null ? null : typeof raw === 'string' && raw ? raw : undefined;
+    const out = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      return toggleMount(tx, c, id);
+    });
+    res.json({ ...out, character: await characterState(db, req.characterId!) });
   }));
 
   // ---------------------------------------------------------- co-op multiplayer party raids

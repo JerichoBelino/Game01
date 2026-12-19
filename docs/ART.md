@@ -176,6 +176,11 @@ Ground textures (no style block; 1024×1024, seamless, straight top-down, no obj
 Cut-outs: `tools/cutout.py` with a larger canvas than creatures; the integration step adds a prop
 cutter that keeps each object's base point (the spot that touches the ground) for depth sorting.
 
+### Painted isometric buildings & world props (`apps/client/src/art/props/*.webp`)
+Generated as isolated 2:1 isometric three-quarter top-down fantasy sprites on a flat pure white (`#FFFFFF`) background with crisp dark-brown linework, no ground patch, no ground shadow, and no text:
+- **Buildings (360×360, bottom y=348)**: `tavern.webp` (Grand Tamer's Tavern & Guildhall), `forge.webp` (Blacksmith Forge Hall), `observatory.webp` (Wizard Observatory Tower), `watchtower.webp` (Medieval Stone Watchtower), `pavilion.webp` (Open-Air Market Pavilion), `bank.webp` (Royal Fantasy Bank & Treasury Vault), `dojo.webp` (Tamer Training Dojo).
+- **World props**: `tree.webp` (240×280, lush meadow oak tree), `palm.webp` (240×280, coastal tropical palm tree), `lamp.webp` (160×240, wrought-iron amber streetlamp), `chest.webp` (180×180, closed oak-and-gold treasure chest), `shrine.webp` (180×260, emerald-cyan crystal Blessing Shrine obelisk), `waystone.webp` (180×260, weathered stone fast-travel monolith with glowing blue runes), `campfire.webp` (160×160, stone-ringed crackling campfire).
+
 ### Writing a new prompt
 1. Start from the matching template above (creature style line, boss style block, back-view block,
    or a 16:9 scene for backgrounds).

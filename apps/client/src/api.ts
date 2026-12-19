@@ -152,6 +152,9 @@ export const api = {
   interact: (x: number, y: number) => call<InteractResult>('POST', '/world/interact', { x, y }),
   travel: (to: string) => call<{ mapId: string; x: number; y: number; quests: QuestUpdate[]; character: CharacterView }>('POST', '/world/travel', { to }),
   enterTavern: () => call<{ mapId: string; x: number; y: number; character: CharacterView }>('POST', '/world/tavern/enter', {}),
+  mounts: () => call<{ mounts: MountsStateView }>('GET', '/mounts'),
+  mountUnlock: (id: string) => call<{ message: string; mounts: MountsStateView; character: CharacterView }>('POST', '/mounts/unlock', { id }),
+  mountToggle: (id?: string | null) => call<{ message: string; mounts: MountsStateView; character: CharacterView }>('POST', '/mounts/toggle', id === undefined ? {} : { id }),
   coop: () => call<{ coop: CoopStateView }>('GET', '/coop'),
   coopStart: (raidId: string) => call<{ coop: CoopStateView; message: string }>('POST', '/coop/start', { raidId }),
   coopFight: () => call<{ battle: BattleView; character: CharacterView }>('POST', '/coop/fight', {}),
@@ -288,9 +291,14 @@ export interface CoopActiveRun {
   reward: Reward;
 }
 export interface CoopStateView { partySize: number; bonusPct: number; raids: CoopRaidItem[]; active: CoopActiveRun | null }
+export interface MountItemView {
+  id: string; name: string; speciesId: string; minLevel: number; speedMult: number;
+  costGold: number | null; costGems: number | null; blurb: string; owned: boolean; active: boolean; locked: boolean;
+}
+export interface MountsStateView { activeId: string | null; speedMult: number; mounts: MountItemView[] }
 
 export interface MapView {
-  id: string; name: string; width: number; height: number; tiles: string[]; spawn: { x: number; y: number }; solid: string; theme: 'meadow' | 'coast' | 'highland' | 'volcanic' | 'sanctum';
+  id: string; name: string; width: number; height: number; tiles: string[]; spawn: { x: number; y: number }; solid: string; theme: 'meadow' | 'coast' | 'highland' | 'volcanic' | 'sanctum' | 'tavern';
   desc?: string; minLevel?: number;
   warps: Record<string, { map: string; x: number; y: number; minLevel?: number; label?: string }>; waystone?: { x: number; y: number; name: string };
   npcs: { id: string; char: string; name: string; role: string; bossId?: string; dungeonId?: string; x: number; y: number }[];

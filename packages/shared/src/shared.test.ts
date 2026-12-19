@@ -9,6 +9,7 @@ import {
   DUNGEONS, dungeonFighters, scheduledEvents, eventMods, ACHIEVEMENTS, parseRun,
   FORMATION_IDS, formationCells, formationBonus, arrangeFormation, applyFormation,
   canStepGrid, findPathAStar, mapTileCost,
+  MOUNT_LIST, activeMountFromFlags, mountFlag,
   type Action, type BattleState, type Fighter,
 } from './index.js';
 
@@ -500,5 +501,19 @@ describe('8-directional movement and A* pathfinding', () => {
       expect(tiles[cy][cx]).not.toBe('g');
     }
     expect({ x: cx, y: cy }).toEqual({ x: 3, y: 2 });
+  });
+});
+
+describe('mounts', () => {
+  it('references real species and dismounts automatically indoors', () => {
+    for (const m of MOUNT_LIST) {
+      expect(SPECIES[m.speciesId], `mount species ${m.speciesId}`).toBeTruthy();
+      expect(m.speedMult).toBeGreaterThan(1);
+    }
+    const stag = MOUNT_LIST[0];
+    const flags = { [mountFlag(stag.id)]: true, mount_on: stag.index };
+    expect(activeMountFromFlags(flags, 'sunmeadow')?.id).toBe(stag.id);
+    expect(activeMountFromFlags(flags, 'tavern_hall')).toBeNull();
+    expect(activeMountFromFlags({ mount_on: stag.index }, 'sunmeadow')).toBeNull();
   });
 });

@@ -276,6 +276,9 @@ button.pill:hover { color: var(--ink); border-color: var(--gold); }
 .log p { margin: 0 0 3px; }
 .log p.hi { color: var(--gold2); font-weight: 800; }
 .turn-tag { position: absolute; left: 50%; top: 10px; translate: -50% 0; z-index: 9; font: 700 16px Cinzel, serif; color: var(--gold2); background: rgba(26, 15, 8, .85); border: 1px solid var(--gold); border-radius: 999px; padding: 3px 16px; pointer-events: none; }
+@media (max-width: 700px) {
+  .turn-tag { left: auto; right: 10px; top: 10px; translate: none; font-size: 13px; padding: 3px 12px; white-space: nowrap; }
+}
 
 @media (max-width: 860px) {
   .create-grid { grid-template-columns: minmax(0, 1fr); }
@@ -368,8 +371,8 @@ body.in-battle .minimap, body.in-farm .minimap { display: none; }
 /* ---------------------------------------------------------------- chat */
 .chat { position: absolute; left: 12px; bottom: 12px; z-index: 5; width: min(400px, calc(100% - 24px)); height: 230px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: rgba(26, 15, 8, .86); padding: 6px; gap: 4px; }
 .chat[hidden], .chat-open[hidden] { display: none; }
-body.in-battle .chat, body.in-battle .chat-open { display: none; }
-.chat-tabs { display: flex; gap: 2px; }
+body.in-battle .chat, body.in-battle .chat-open, body.in-battle .hud .dock { display: none; }
+.chat-tabs { display: flex; gap: 4px; }
 .chat-tabs button { flex: 1; min-height: 28px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--mute); font: 800 12px Nunito; }
 .chat-tabs button[aria-selected=true] { color: var(--gold2); border-color: var(--edge); background: #24170e; }
 .chat-tabs .chat-min { flex: 0 0 30px; }
@@ -1148,6 +1151,7 @@ body.in-battle .party-hud, body.in-battle .target-frame, body.in-battle .qbar { 
 .qb-slot { position: relative; width: 44px; height: 44px; display: grid; place-items: center; padding: 4px; border-radius: 9px;
   background: linear-gradient(160deg, #352113, #1e120a); border: 1px solid var(--edge); color: var(--ink); cursor: pointer; }
 .qb-slot:hover { border-color: var(--gold2); filter: brightness(1.12); }
+.qb-slot.on { border-color: var(--gold2); background: linear-gradient(160deg, #6d4a1e, #36220e); box-shadow: 0 0 12px rgba(245, 217, 140, .48); }
 .qb-slot.empty { opacity: .52; }
 .qb-slot kbd { position: absolute; top: 2px; left: 3px; font: 800 9.5px Nunito; color: var(--gold2); opacity: .9; }
 .qb-ic { width: 28px; height: 28px; display: block; }

@@ -26,7 +26,7 @@ export interface NpcDef {
   shop?: string;
 }
 
-export type MapTheme = 'meadow' | 'coast' | 'highland' | 'volcanic' | 'sanctum';
+export type MapTheme = 'meadow' | 'coast' | 'highland' | 'volcanic' | 'sanctum' | 'tavern';
 
 import type { Dir } from '../../pathfinding.js';
 

@@ -12,8 +12,8 @@ import { activeBattleGuard } from './guards.js';
 
 export type { Dir };
 
-/** Minimum time between steps, per character (server-side speed check). */
-const MIN_STEP_MS = 90;
+/** Minimum time between steps, per character (server-side speed check, accommodates up to 1.5x mount speed). */
+const MIN_STEP_MS = 55;
 const lastStep = new Map<string, number>();
 /** Remembers which outdoor region & doorstep a tamer stepped into the Grand Tavern from. */
 const tavernReturn = new Map<string, { mapId: string; x: number; y: number }>();
@@ -160,7 +160,8 @@ export async function enterTavern(db: Db, characterId: string) {
     await activeBattleGuard(tx, characterId);
     const dest = getMap('tavern_hall');
     if (c.mapId !== 'tavern_hall') tavernReturn.set(c.id, { mapId: c.mapId, x: c.x, y: c.y });
-    await tx.update(characters).set({ mapId: dest.id, x: dest.spawn.x, y: dest.spawn.y, facing: 'up', stepsSinceEncounter: 0 }).where(eq(characters.id, c.id));
+    const flags = c.flags.mount_on ? { ...c.flags, mount_on: 0 } : c.flags;
+    await tx.update(characters).set({ mapId: dest.id, x: dest.spawn.x, y: dest.spawn.y, facing: 'up', stepsSinceEncounter: 0, flags }).where(eq(characters.id, c.id));
     return { mapId: dest.id, x: dest.spawn.x, y: dest.spawn.y };
   });
 }

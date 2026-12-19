@@ -6,6 +6,15 @@ export interface PatchNote { id: string; date: string; title: string; items: str
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-19-painted-props-tavern-mounts', date: 'December 19, 2026', title: 'Hand-Painted World Props, Cozy Tavern Interior, Mobile Battle Fix & Tamable Mounts',
+    items: [
+      '7 New Hand-Painted World Props: Oak Trees, Coastal Palms, Wrought-Iron Streetlamps, Treasure Chests, Blessing Shrines, Waystones, and Campfires are now hand-painted isometric art across the world, matching all 8 painted buildings.',
+      'Cozy Grand Tavern Interior: stepping inside any Grand Tavern now surrounds you with warm polished oak floorboards, woven burgundy-and-gold carpets, timber wainscot walls, round tavern tables with tankards & candles, golden hearth motes, and a cheerful looping tavern melody.',
+      'Tamable Mounts (Press V!): unlock and ride 4 swift mounts from the new Mounts Stable button (Meadow Grovestag +35%, Tide Kelpmare +40%, Gale Cloudhart +45%, Radiant Aurelion +50%) to travel rapidly across the 3× bigger regions. Mounts automatically dismount indoors!',
+      'Mobile Battle HUD Fix: on phone screens, the TURN badge now sits cleanly in the top-right corner with zero overlap on your hero plate, and the side Panels dock hides neatly during battles.',
+    ],
+  },
+  {
     id: '2026-12-18-painted-buildings-mmorpg-ui', date: 'December 18, 2026', title: '100% Hand-Painted Buildings & Classic MMORPG Visual Overhaul',
     items: [
       'All 8 building types across every region now feature original hand-painted isometric fantasy art: Grand Taverns, Blacksmith Forge Halls, Wizard Observatories, Stone Watchtowers, Market Pavilions, Royal Banks, Tamer Training Dojos, and Storybook Cottages.',

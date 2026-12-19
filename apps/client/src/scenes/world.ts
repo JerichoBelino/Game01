@@ -3,7 +3,7 @@ import { sfx } from '../audio/sfx';
 import { music } from '../audio/music';
 import Phaser from 'phaser';
 import { api, ApiError, type BattleView, type Dir, type MapView } from '../api';
-import { bankProp, buildIsoWorld, campfireProp, chestProp, cratesProp, dojoProp, flowerBedProp, forgeHallProp, houseProp, lampProp, noticeboardProp, observatoryProp, palmProp, pavilionProp, shrineProp, signProp, tavernProp, treeProp, TW, watchtowerProp, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type BuildingKind, type IsoWorld, type Prop } from '../art/isoWorld';
+import { bankProp, buildIsoWorld, campfireProp, chestProp, cratesProp, dojoProp, flowerBedProp, forgeHallProp, houseProp, lampProp, noticeboardProp, observatoryProp, palmProp, pavilionProp, shrineProp, signProp, tavernProp, tavernTableProp, tavernWallProp, treeProp, TW, watchtowerProp, waystoneProp, gateProp, biomeTreeProp, ruinPillarProp, warpMarkerProp, type BuildingKind, type IsoWorld, type Prop } from '../art/isoWorld';
 import cottageUrl from '../art/props/cottage.webp?url';
 import tavernUrl from '../art/props/tavern.webp?url';
 import forgeUrl from '../art/props/forge.webp?url';
@@ -12,6 +12,24 @@ import watchtowerUrl from '../art/props/watchtower.webp?url';
 import pavilionUrl from '../art/props/pavilion.webp?url';
 import bankUrl from '../art/props/bank.webp?url';
 import dojoUrl from '../art/props/dojo.webp?url';
+import treeUrl from '../art/props/tree.webp?url';
+import palmUrl from '../art/props/palm.webp?url';
+import lampUrl from '../art/props/lamp.webp?url';
+import chestUrl from '../art/props/chest.webp?url';
+import shrineUrl from '../art/props/shrine.webp?url';
+import waystoneUrl from '../art/props/waystone.webp?url';
+import campfireUrl from '../art/props/campfire.webp?url';
+
+const WORLD_PROP_ART = {
+  tree: { url: treeUrl, w: 96, h: 112, oy: 0.96 },
+  palm: { url: palmUrl, w: 96, h: 112, oy: 0.96 },
+  lamp: { url: lampUrl, w: 46, h: 70, oy: 0.96 },
+  chest: { url: chestUrl, w: 44, h: 44, oy: 0.93 },
+  shrine: { url: shrineUrl, w: 66, h: 96, oy: 0.95 },
+  waystone: { url: waystoneUrl, w: 68, h: 98, oy: 0.95 },
+  campfire: { url: campfireUrl, w: 48, h: 48, oy: 0.92 },
+} as const;
+type WorldPropKey = keyof typeof WORLD_PROP_ART;
 
 const BUILDING_ART: Record<BuildingKind, { url: string; scale: number }> = {
   cottage: { url: cottageUrl, scale: 0.58 },
@@ -35,7 +53,7 @@ import { CharacterAnimator } from './characterAnimator';
 import { SmoothIsoCamera, ZoneBorderController } from './cameraZone';
 import { isoStepDurationMs } from './movement';
 import { NPC_CHIBI, playerChibi } from '../art/chibi';
-import { BOSS_CORE, canStepGrid, DIR_DELTA, DIR_IDS, dirFromDelta, findPathAStar, mapTileCost, npcQuestMark } from '@wildbond/shared';
+import { activeMountFromFlags, BOSS_CORE, canStepGrid, DIR_DELTA, DIR_IDS, dirFromDelta, findPathAStar, mapTileCost, npcQuestMark } from '@wildbond/shared';
 import { announceQuests, QuestTracker, questOfferModal, travelModal } from '../ui/quests';
 import { forgeModal, shopModal } from '../ui/market';
 import { OtherPlayers } from './others';
@@ -149,6 +167,10 @@ export class WorldScene extends Phaser.Scene {
   private isoCam?: SmoothIsoCamera;
   private zoneCtrl?: ZoneBorderController;
   private gearHalo?: Phaser.GameObjects.Ellipse;
+  private mountSprite?: Phaser.GameObjects.Image;
+  private mountShadow?: Phaser.GameObjects.Ellipse;
+  private mountSpecies: string | null = null;
+  private mountLoading = false;
   private knownLevel = 0;
   private stepActive = false;
   private stepRun = false;
@@ -184,6 +206,10 @@ export class WorldScene extends Phaser.Scene {
     this.routeRoamer = null;
     this.engagingRoamer = false;
     this.marks = [];
+    this.mountSprite = undefined;
+    this.mountShadow = undefined;
+    this.mountSpecies = null;
+    this.mountLoading = false;
     this.ensureQuestBubbles();
     const m = this.map();
     this.mapId = m.id;
@@ -231,48 +257,61 @@ export class WorldScene extends Phaser.Scene {
       if (this.gpu && /^(tree|palm)-/.test(key)) img.setPipeline('Wind');
       return img;
     };
+    const propUpgrades: { img: Phaser.GameObjects.Image; kind: WorldPropKey; dark?: boolean; flip?: boolean }[] = [];
     for (let y = 0; y < m.height; y++) {
       for (let x = 0; x < m.width; x++) {
         const t = m.tiles[y][x];
         const c = this.iso.center(x, y);
         if (t === 'T') {
           const v = (x * 7 + y * 13) % 3;
-          if (m.theme === 'volcanic' || m.theme === 'highland' || m.theme === 'sanctum') {
+          if (m.theme === 'tavern') {
+            place(`tav-wall-${v}`, tavernWallProp(v), c.x, c.y + 4);
+          } else if (m.theme === 'volcanic' || m.theme === 'highland' || m.theme === 'sanctum') {
             place(`tree-${m.theme}${v % 2}`, biomeTreeProp(m.theme, v), c.x, c.y + 4);
           } else {
             // the Dusk Thicket grows dark trees
             const dark = m.areas.some((a) => a.name === 'Dusk Thicket' && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1);
-            place(`tree-${dark ? 'd' : 'l'}${v}`, treeProp(dark, v), c.x, c.y + 4);
+            const img = place(`tree-${dark ? 'd' : 'l'}${v}`, treeProp(dark, v), c.x, c.y + 4);
+            propUpgrades.push({ img, kind: 'tree', dark, flip: v === 1 });
           }
         }
-        else if (t === 'R') place(`ruin-${m.theme}`, ruinPillarProp(m.theme), c.x, c.y + 4); else if (t === 'S') place('sign', signProp(), c.x, c.y + 4);
-        else if (t === 'P') { const v = (x * 5 + y) % 2; place(`palm-${v}`, palmProp(v), c.x, c.y + 4); }
+        else if (t === 'R') place(m.theme === 'tavern' ? 'tav-table' : `ruin-${m.theme}`, m.theme === 'tavern' ? tavernTableProp() : ruinPillarProp(m.theme), c.x, c.y + 4);
+        else if (t === 'S') place('sign', signProp(), c.x, c.y + 4);
+        else if (t === 'P') {
+          const v = (x * 5 + y) % 2;
+          const img = place(`palm-${v}`, palmProp(v), c.x, c.y + 4);
+          propUpgrades.push({ img, kind: 'palm', flip: v === 1 });
+        }
         else if (t === 'D') {
           place(`gate-${m.theme}`, gateProp(m.theme === 'coast'), c.x, c.y + 4);
           const gate = m.npcs.find((n) => n.role === 'dungeon');
           if (gate) this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 100, `⛰ ${gate.name}`, nameStyle('#ffb86a', 12)).setOrigin(0.5, 1).setDepth(200000)] });
         }
         else if (t === 'O') {
-          place('waystone', waystoneProp(), c.x, c.y + 4);
+          const img = place('waystone', waystoneProp(), c.x, c.y + 4);
+          propUpgrades.push({ img, kind: 'waystone' });
           if (m.waystone) this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 96, m.waystone.name, nameStyle('#9fe8ff', 11)).setOrigin(0.5, 1).setDepth(200000)] });
         }
         else if (t === '$') {
           const opened = !!store.char?.flags[`chest_${m.id}_${x}_${y}`];
-          place(`chest-${opened ? 'o' : 'c'}`, chestProp(opened), c.x, c.y + 4);
+          const img = place(`chest-${opened ? 'o' : 'c'}`, chestProp(opened), c.x, c.y + 4);
           if (!opened) {
+            propUpgrades.push({ img, kind: 'chest' });
             const sparkle = this.add.circle(c.x, c.y - 16, 18, 0xffe478, 0.14).setBlendMode(Phaser.BlendModes.ADD).setDepth(c.y + 5);
             this.tweens.add({ targets: sparkle, scale: { from: 0.85, to: 1.25 }, alpha: { from: 0.1, to: 0.24 }, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
           }
         }
         else if (t === '*') {
-          place(`shrine-${m.theme}`, shrineProp(m.theme), c.x, c.y + 4);
+          const img = place(`shrine-${m.theme}`, shrineProp(m.theme), c.x, c.y + 4);
+          propUpgrades.push({ img, kind: 'shrine' });
           const aura = this.add.ellipse(c.x, c.y - 42, 42, 42, 0x9ef5d8, 0.16).setBlendMode(Phaser.BlendModes.ADD).setDepth(c.y + 5);
           this.tweens.add({ targets: aura, scale: { from: 0.88, to: 1.18 }, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
           this.nightLights.push({ obj: aura, dayA: 0.12, nightA: 0.34 });
           this.npcLabels.push({ x: c.x, y: c.y, labels: [this.add.text(c.x, c.y - 92, '✦ Blessing Shrine', nameStyle('#9ef5d8', 11)).setOrigin(0.5, 1).setDepth(200000)] });
         }
         else if (t === '^') {
-          place('campfire', campfireProp(), c.x, c.y + 4);
+          const img = place('campfire', campfireProp(), c.x, c.y + 4);
+          propUpgrades.push({ img, kind: 'campfire' });
           const fireGlow = this.add.ellipse(c.x, c.y - 4, 68, 28, 0xff9a3a, 0.14).setBlendMode(Phaser.BlendModes.ADD).setDepth(c.y - 1);
           this.tweens.add({ targets: fireGlow, scale: { from: 0.92, to: 1.12 }, duration: 680 + Math.random() * 300, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
           this.nightLights.push({ obj: fireGlow, dayA: 0.12, nightA: 0.36 });
@@ -364,7 +403,8 @@ export class WorldScene extends Phaser.Scene {
     // town & harbor scenery: glowing streetlamps, cargo crates, flower beds, noticeboards
     for (const d of this.iso.decor) {
       if (d.kind === 'lamp') {
-        place('decor-lamp', lampProp(), d.x, d.y, d.depthY);
+        const img = place('decor-lamp', lampProp(), d.x, d.y, d.depthY);
+        propUpgrades.push({ img, kind: 'lamp' });
         const glow = this.add.circle(d.x + 15, d.y - 50, 26, 0xffd27a, 0.14).setBlendMode(Phaser.BlendModes.ADD).setDepth(d.depthY + 1);
         const pool = this.add.ellipse(d.x + 12, d.y - 2, 64, 26, 0xffc864, 0.08).setBlendMode(Phaser.BlendModes.ADD).setDepth(d.depthY - 1);
         this.nightLights.push({ obj: glow, dayA: 0.12, nightA: 0.36 }, { obj: pool, dayA: 0.06, nightA: 0.28 });
@@ -375,6 +415,33 @@ export class WorldScene extends Phaser.Scene {
         place('decor-board', noticeboardProp(), d.x, d.y, d.depthY);
         this.boards.push({ x: d.x, y: d.y });
         this.npcLabels.push({ x: d.x, y: d.y, labels: [this.add.text(d.x, d.y - 54, '📋 Bounties', nameStyle('#ffd86a', 11)).setOrigin(0.5, 1).setDepth(200000)] });
+      }
+    }
+    // upgrade trees, palms, lamps, chests, shrines, waystones & campfires to hand-painted WebP art
+    const propKinds = [...new Set(propUpgrades.map((p) => p.kind))];
+    for (const kind of propKinds) {
+      const texKey = `wprop-${kind}`;
+      const spec = WORLD_PROP_ART[kind];
+      const targets = propUpgrades.filter((p) => p.kind === kind);
+      const applyProp = () => {
+        if (!this.sys.isActive() || !this.textures.exists(texKey)) return;
+        for (const p of targets) {
+          if (!p.img.active) continue;
+          p.img.setTexture(texKey).setOrigin(0.5, spec.oy).setDisplaySize(spec.w, spec.h);
+          if (p.flip) p.img.setFlipX(true);
+          if (p.dark) p.img.setTint(0x6e8878);
+          if (this.gpu && (kind === 'tree' || kind === 'palm')) p.img.setPipeline('Wind');
+        }
+      };
+      if (this.textures.exists(texKey)) applyProp();
+      else {
+        const im = new Image();
+        im.onload = () => {
+          if (!this.sys.isActive()) return;
+          if (!this.textures.exists(texKey)) this.textures.addImage(texKey, im);
+          applyProp();
+        };
+        im.src = spec.url;
       }
     }
     // gentle rising chimney smoke wisps on cottages
@@ -435,6 +502,7 @@ export class WorldScene extends Phaser.Scene {
     this.charAnim.setFacingDir(this.facing);
     this.player = this.charAnim.sprite;
     this.syncGearAndLevel();
+    this.syncMountVisual();
     if (this.gpu) this.player.setPostPipeline(RimFX);
     this.nameTag = this.add.text(0, 0, '', nameStyle('#ffffff')).setOrigin(0.5, 1).setDepth(200001);
     this.titleTag = this.add.text(0, 0, '', nameStyle('#ffd23f', 12)).setOrigin(0.5, 1).setDepth(200001);
@@ -448,7 +516,7 @@ export class WorldScene extends Phaser.Scene {
     this.isoCam.snapTo(this.player.x, this.player.y);
     this.zoneCtrl = new ZoneBorderController((area) => this.overlay.setArea(area), 450, 2);
     this.zoneCtrl.reset(c.area);
-    this.cameras.main.setBackgroundColor({ coast: '#2f7fae', volcanic: '#2a1410', highland: '#5a7a90', sanctum: '#120c28', meadow: '#2a4a5e' }[m.theme] ?? '#2a4a5e');
+    this.cameras.main.setBackgroundColor({ coast: '#2f7fae', volcanic: '#2a1410', highland: '#5a7a90', sanctum: '#120c28', meadow: '#2a4a5e', tavern: '#1c1008' }[m.theme] ?? '#2a4a5e');
     this.dayNight();
     this.overlay.show(true);
     this.overlay.onMoved();
@@ -498,7 +566,7 @@ export class WorldScene extends Phaser.Scene {
       // scene-level listeners survive restarts, so they are added once
       this.wired = true;
       this.events.on(Phaser.Scenes.Events.WAKE, () => { this.syncFromStore(); this.roamers?.setGrace(3600); resetBounties(); music.play(this.map().theme); this.overlay.onMoved(); });
-      const off = store.onChange(() => { if (!this.player) return; void this.makePlayerLook(); this.syncGearAndLevel(); this.refreshTags(); this.refreshMarks(); this.refreshGuide(); });
+      const off = store.onChange(() => { if (!this.player) return; void this.makePlayerLook(); this.syncGearAndLevel(); this.syncMountVisual(); this.refreshTags(); this.refreshMarks(); this.refreshGuide(); });
       this.events.once(Phaser.Scenes.Events.DESTROY, off);
     }
 
@@ -642,13 +710,13 @@ export class WorldScene extends Phaser.Scene {
         };
         this.time.delayedCall(Math.random() * 1600, glide);
       } else {
-        const moteCol = { coast: 0xe6f8ff, sanctum: i % 2 ? 0xd8c4ff : 0x8ce8ff, meadow: 0xfff4bc }[theme] ?? 0xfff4bc;
+        const moteCol = { coast: 0xe6f8ff, sanctum: i % 2 ? 0xd8c4ff : 0x8ce8ff, meadow: 0xfff4bc, tavern: 0xffc668 }[theme] ?? 0xfff4bc;
         const mote = this.add.circle(mx, my, 1.4 + Math.random() * 1.4, moteCol, 0.45)
           .setScrollFactor(0).setBlendMode(Phaser.BlendModes.ADD).setDepth(149000);
         const drift = () => {
           if (!mote.active) return;
           const dx = theme === 'coast' ? 45 + Math.random() * 45 : (Math.random() - 0.35) * 65;
-          const dy = theme === 'sanctum' ? -28 - Math.random() * 35 : -14 - Math.random() * 24;
+          const dy = theme === 'sanctum' || theme === 'tavern' ? -28 - Math.random() * 35 : -14 - Math.random() * 24;
           this.tweens.add({
             targets: mote, x: mote.x + dx, y: mote.y + dy,
             alpha: { from: 0.5, to: 0.08 }, duration: 3000 + Math.random() * 2200, ease: 'Sine.inOut',
@@ -901,8 +969,47 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Drives the articulated CharacterAnimator for the hero and ActorAnimators for nearby villagers every frame. */
+  private syncMountVisual() {
+    const c = store.char;
+    if (!c || !this.sys.isActive()) return;
+    const mount = activeMountFromFlags(c.flags, this.map().id);
+    if (!mount) {
+      this.mountSprite?.destroy();
+      this.mountShadow?.destroy();
+      this.mountSprite = undefined;
+      this.mountShadow = undefined;
+      this.mountSpecies = null;
+      return;
+    }
+    if (this.mountSpecies === mount.speciesId && this.mountSprite?.active) return;
+    this.mountSpecies = mount.speciesId;
+    if (this.mountLoading) return;
+    this.mountLoading = true;
+    const sp = mount.speciesId;
+    void creatureTexture(this, sp, true, 128).then((key) => {
+      this.mountLoading = false;
+      if (!this.sys.isActive() || this.mountSpecies !== sp || !this.player?.active) return;
+      this.mountSprite?.destroy();
+      this.mountShadow?.destroy();
+      this.mountShadow = this.add.ellipse(this.player.x, this.player.y + 12, 54, 20, 0x000000, 0.34).setDepth(this.player.depth - 0.8);
+      this.mountSprite = this.add.image(this.player.x, this.player.y + 14, key).setOrigin(0.5, 0.88).setDisplaySize(76, 76).setDepth(this.player.depth - 0.5);
+    }).catch(() => { this.mountLoading = false; });
+  }
+
   private animatePlayer(dt: number) {
     this.charAnim?.update(dt, this.stepRun, this.facing);
+    if (this.mountSprite?.active && this.player?.active) {
+      const gallop = this.stepActive ? Math.abs(Math.sin(this.time.now * 0.018)) * 5 : Math.sin(this.time.now * 0.004) * 1.2;
+      const flipLeft = this.facing === 'left' || this.facing === 'up_left' || this.facing === 'down_left';
+      this.mountSprite
+        .setPosition(this.player.x, this.player.y + 14 - gallop)
+        .setFlipX(flipLeft)
+        .setDepth(this.player.depth - 0.5);
+      this.mountShadow
+        ?.setPosition(this.player.x, this.player.y + 12)
+        .setScale(this.stepActive ? 1 - gallop * 0.025 : 1)
+        .setDepth(this.player.depth - 0.8);
+    }
     for (const n of this.npcSprites) n.anim.update(dt);
   }
 
@@ -1081,8 +1188,11 @@ export class WorldScene extends Phaser.Scene {
     this.stepGoal = { x: nx, y: ny };
     const stepReq = api.step(dir);
     const to = this.iso.center(nx, ny);
-    // Normalize step duration to true 2:1 isometric ground-plane distance so all 8 directions travel at identical speed!
-    const stepDur = isoStepDurationMs(this.player.x, this.player.y, to.x, to.y + 2, run);
+    // Normalize step duration to true 2:1 isometric ground-plane distance and apply active Mount speed bonus!
+    const mount = store.char ? activeMountFromFlags(store.char.flags, this.map().id) : null;
+    const baseDur = isoStepDurationMs(this.player.x, this.player.y, to.x, to.y + 2, run);
+    const stepDur = mount ? Math.max(105, Math.round(baseDur / mount.speedMult)) : baseDur;
+    if (mount) this.dust(true, this.player.x, this.player.y + 10, dx < 0 ? -1 : 1);
     const tween = Promise.race([
       new Promise<void>((res) => {
         this.tweens.add({

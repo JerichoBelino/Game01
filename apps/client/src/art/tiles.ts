@@ -133,6 +133,47 @@ export const TILE_PAINTERS: Record<string, (g: G, s: number) => void> = {
   '.volcanic'(g, s) { base(g, s, '#4e443e', '#3c342e'); mottle(g, s, 7, 'rgba(20,14,10,.35)', 'rgba(140,120,100,.15)'); if (sr() < 0.22) { g.fillStyle = '#6c625a'; el(g, sr() * s, sr() * s, s * 0.06, s * 0.04); } },
   '.highland'(g, s) { base(g, s, '#6a8272', '#52685a'); mottle(g, s, 6, 'rgba(30,45,35,.3)', 'rgba(200,225,210,.18)'); blades(g, s, 20, ['#7a9684', '#98b4a0', '#587062'], 0.12); },
   '.sanctum'(g, s) { base(g, s, '#342c4c', '#241d38'); mottle(g, s, 6, 'rgba(12,8,24,.4)', 'rgba(180,160,240,.16)'); if (sr() < 0.25) { g.fillStyle = '#8c7ad8'; ci(g, sr() * s, sr() * s, s * 0.025); } },
+  '.tavern'(g, s) {
+    base(g, s, '#6d4423', '#523018');
+    const planks = 4;
+    for (let i = 0; i < planks; i++) {
+      const y = (i * s) / planks, h = s / planks;
+      g.fillStyle = i % 2 ? '#784c28' : '#633d1f';
+      g.fillRect(0, y, s, h - 1);
+      g.fillStyle = 'rgba(28,14,6,.55)';
+      g.fillRect(0, y + h - 1.2, s, 1.2);
+      const seam = ((i * 19 + 11) % (s - 8)) + 4;
+      g.fillRect(seam, y, 1.1, h);
+      g.fillStyle = 'rgba(255,216,155,.08)';
+      g.fillRect(0, y + 1, s, 1.5);
+    }
+  },
+  ',tavern'(g, s) {
+    base(g, s, '#7b2226', '#5c171b');
+    g.strokeStyle = '#d8a84a';
+    g.lineWidth = s * 0.09;
+    g.strokeRect(s * 0.06, s * 0.06, s * 0.88, s * 0.88);
+    g.strokeStyle = 'rgba(255,220,140,.28)';
+    g.lineWidth = s * 0.03;
+    g.strokeRect(s * 0.18, s * 0.18, s * 0.64, s * 0.64);
+    g.fillStyle = 'rgba(226,184,92,.22)';
+    el(g, s * 0.5, s * 0.5, s * 0.16, s * 0.16);
+  },
+  '=tavern'(g, s) {
+    base(g, s, '#85562d', '#68401f');
+    const planks = 4;
+    for (let i = 0; i < planks; i++) {
+      const y = (i * s) / planks, h = s / planks;
+      g.fillStyle = i % 2 ? '#8f5d32' : '#7a4d27';
+      g.fillRect(0, y, s, h - 1);
+      g.fillStyle = 'rgba(36,18,8,.5)';
+      g.fillRect(0, y + h - 1.2, s, 1.2);
+      const seam = ((i * 13 + 7) % (s - 8)) + 4;
+      g.fillRect(seam, y, 1.1, h);
+      g.fillStyle = 'rgba(255,230,175,.11)';
+      g.fillRect(0, y + 1, s, 1.4);
+    }
+  },
   T(g, s) { TILE_PAINTERS['.'](g, s); g.fillStyle = 'rgba(0,0,0,.2)'; el(g, s * .52, s * .88, s * .36, s * .1); g.fillStyle = '#7a4e2a'; g.fillRect(s * .44, s * .6, s * .12, s * .28); g.fillStyle = '#2c6633'; ci(g, s * .5, s * .44, s * .4); g.fillStyle = '#3d8a3e'; ci(g, s * .43, s * .38, s * .28); g.fillStyle = '#69ad4e'; ci(g, s * .36, s * .3, s * .1); },
   H(g, s) { TILE_PAINTERS['.'](g, s); g.fillStyle = '#8d949c'; el(g, s / 2, s * .56, s * .44, s * .34); g.fillStyle = '#c5cbd1'; el(g, s / 2, s * .52, s * .42, s * .3); g.fillStyle = '#4fd0e0'; el(g, s / 2, s * .55, s * .32, s * .2); g.fillStyle = '#d6fbff'; el(g, s * .42, s * .5, s * .1, s * .05); },
   S(g, s) { TILE_PAINTERS['.'](g, s); g.fillStyle = 'rgba(0,0,0,.18)'; el(g, s * .5, s * .9, s * .22, s * .06); g.fillStyle = '#6e4524'; g.fillRect(s * .46, s * .45, s * .08, s * .45); g.fillStyle = '#c98f52'; rr(g, s * .16, s * .18, s * .68, s * .36, 4); g.fillStyle = '#8a5a2b'; g.fillRect(s * .27, s * .28, s * .46, s * .05); g.fillRect(s * .27, s * .39, s * .32, s * .05); },

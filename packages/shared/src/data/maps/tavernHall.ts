@@ -78,5 +78,5 @@ export const TAVERN_HALL: MapDef = {
     '11,16': { map: 'sunmeadow', x: 9, y: 3, facing: 'down', label: 'Step Outside' },
     '12,16': { map: 'sunmeadow', x: 9, y: 3, facing: 'down', label: 'Step Outside' },
   },
-  theme: 'meadow',
+  theme: 'tavern',
 };

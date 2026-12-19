@@ -222,6 +222,7 @@ export class BattleScene extends Phaser.Scene {
     const thicket = (b.kind === 'boss' && b.bossId !== 'tidewyrm') || store.char?.area === 'Dusk Thicket';
     const mapTheme = store.data.maps[store.char?.mapId ?? '']?.theme ?? 'meadow';
     if (thicket && (mapTheme === 'meadow' || mapTheme === 'coast')) return 'thicket';
+    if (mapTheme === 'tavern') return 'meadow';
     return mapTheme;
   }
 

@@ -81,7 +81,7 @@ export class MiniMap {
     const sy = Math.max(0, Math.min(iso.height - viewH, this.hy - viewH / 2));
 
     // ocean/sky backdrop matching region theme
-    g.fillStyle = { coast: '#2a6f98', volcanic: '#281410', highland: '#4a6a7c', sanctum: '#140c2a', meadow: '#244456' }[m.theme] ?? '#244456';
+    g.fillStyle = { coast: '#2a6f98', volcanic: '#281410', highland: '#4a6a7c', sanctum: '#140c2a', meadow: '#244456', tavern: '#1c1008' }[m.theme] ?? '#244456';
     g.fillRect(0, 0, W, H);
     g.imageSmoothingEnabled = true;
     g.drawImage(iso.ground, sx, sy, viewW, viewH, 0, 0, W, H);

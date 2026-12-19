@@ -5,7 +5,7 @@
  */
 import { sfx } from './sfx';
 
-export type MusicTrack = 'meadow' | 'coast' | 'highland' | 'volcanic' | 'sanctum' | 'battle' | 'farm';
+export type MusicTrack = 'meadow' | 'coast' | 'highland' | 'volcanic' | 'sanctum' | 'tavern' | 'battle' | 'farm';
 
 interface TrackScore {
   bpm: number;
@@ -57,6 +57,14 @@ const SCORES: Record<MusicTrack, TrackScore> = {
     melody: [69, 0, 72, 76, 79, 0, 81, 76, 74, 0, 72, 69, 71, 0, 0, 0],
     arp: [57, 64, 69, 64, 53, 60, 65, 60, 55, 62, 67, 62, 52, 59, 64, 59],
     bass: [45, 0, 0, 0, 41, 0, 0, 0, 43, 0, 0, 0, 40, 0, 0, 0],
+  },
+  tavern: {
+    bpm: 108,
+    leadType: 'triangle',
+    bassType: 'sine',
+    melody: [62, 66, 69, 0, 74, 71, 69, 66, 67, 0, 69, 71, 66, 64, 62, 0],
+    arp: [50, 57, 62, 57, 50, 57, 62, 57, 43, 50, 55, 50, 45, 52, 57, 52],
+    bass: [38, 0, 45, 0, 38, 0, 45, 0, 43, 0, 43, 0, 45, 0, 38, 0],
   },
   farm: {
     bpm: 88,
