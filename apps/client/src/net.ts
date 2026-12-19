@@ -1,13 +1,14 @@
 /** The live connection: other players on this map, chat, party status, and nudges to refresh the social panel. */
 import { io, type Socket } from 'socket.io-client';
 import { api, type PartyStateView, type SocialView } from './api';
-import type { Appearance, Dir } from '@wildbond/shared';
+import type { ActiveCosmeticIds, Appearance, Dir } from '@wildbond/shared';
 import { toast } from './dom';
 import { store } from './store';
 
 export interface Presence {
   id: string; name: string; classId: string; level: number; title: string | null; appearance: Appearance;
   mapId: string; x: number; y: number; facing: Dir; battle: boolean; guild: string | null;
+  mountId?: string | null; cosmetics?: ActiveCosmeticIds;
 }
 export interface ChatLine { id: string; channel: 'world' | 'map' | 'guild' | 'party' | 'whisper' | 'system'; from: { id: string; name: string } | null; to?: string; body: string; at: string }
 export type ChatChannel = 'world' | 'map' | 'guild' | 'party' | 'whisper';

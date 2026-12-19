@@ -228,6 +228,18 @@ done
 
 The main steps. Every commit with its full explanation is in `docs/HISTORY.md`.
 
+- **Hero Wardrobe (Cloaks, Weapon Glows & Outfit Dyes) + Live Multiplayer Mount & Cosmetic Sync**:
+  added 12 original cosmetics across 3 slots (`cloak`, `aura`, `dye`) in
+  `packages/shared/src/data/cosmetics.ts` with zero-migration flag storage (`cos_<id>`, `cos_cloak`,
+  `cos_aura`, `cos_dye`), server module/routes in `apps/server/src/modules/world/cosmetics.ts` and
+  `apps/server/src/app.ts`, reusable depth-sorted `HeroCosmeticFx` in
+  `apps/client/src/scenes/heroCosmetics.ts` (billowing cloaks, pulsing weapon orbs, ground rings,
+  5 orbiting sparks, bright outfit dye tints), carved-wood **Hero Wardrobe** modal
+  (`apps/client/src/ui/cosmetics.ts`) linked from Character (`C`) and Quick-Bar `[5]`, Character
+  pedestal dye/glow preview & bottom-left active badges (`heroView.ts`), tightened phone Quick-Bar
+  (`32×32px` slots between chat toggle and right dock), and live Socket.IO `Presence` sync
+  (`mountId`, `cosmetics`) so remote players in `others.ts` show their mounts, cloaks, glows, and
+  dyes in real time.
 - **Hand-Painted World Props, Cozy Tavern Interior, Mobile Battle Fix & Tamable Mounts**:
   generated and cut out 7 original hand-painted isometric world prop WebPs (`tree.webp`,
   `palm.webp`, `lamp.webp`, `chest.webp`, `shrine.webp`, `waystone.webp`, `campfire.webp` in

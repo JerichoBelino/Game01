@@ -1255,6 +1255,7 @@ All under `/api`. Defined in `apps/server/src/app.ts`; logic in `apps/server/src
 | creatures | `POST /creatures/:id/move`<br>`POST /creatures/:id/rename`<br>`POST /creatures/:id/evolve`<br>`POST /creatures/:id/awaken`<br>`POST /creatures/:id/feed`<br>`POST /creatures/:id/release` |
 | world | `POST /world/step`<br>`POST /world/interact`<br>`POST /world/travel`<br>`POST /world/tavern/enter`<br>`POST /world/encounter` |
 | mounts | `GET /mounts`<br>`POST /mounts/unlock`<br>`POST /mounts/toggle` |
+| cosmetics | `GET /cosmetics`<br>`POST /cosmetics/unlock`<br>`POST /cosmetics/equip` |
 | coop | `GET /coop`<br>`POST /coop/start`<br>`POST /coop/fight`<br>`POST /coop/claim` |
 | bounties | `GET /bounties`<br>`POST /bounties/:index/claim` |
 | quests | `POST /quests/:id/accept`<br>`POST /quests/:id/abandon` |

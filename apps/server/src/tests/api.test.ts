@@ -1338,4 +1338,39 @@ describe('roaming encounters, daily bounties and town bank', () => {
     expect(indoors.activeId).toBeNull();
     await a.agent.post('/api/mounts/toggle').send({}).expect(409);
   });
+
+  it('unlocks, equips, swaps, and removes hero cosmetics with level and gold checks', async () => {
+    const a = await newPlayer('StyleHero');
+    await a.agent.post('/api/cosmetics/unlock').send({ id: 'verdant_cloak' }).expect(409); // insufficient gold
+    await a.agent.post('/api/cosmetics/unlock').send({ id: 'stormweaver_cape' }).expect(409); // level 1 < 15
+    await a.agent.post('/api/cosmetics/equip').send({ slot: 'cloak', id: 'verdant_cloak' }).expect(409); // not owned
+    await a.agent.post('/api/cosmetics/equip').send({ slot: 'hat', id: null }).expect(400); // invalid slot
+
+    await db.transaction((tx) => changeCurrency(tx, a.character.id, 'gold', 1500, { kind: 'test' }));
+    const initial = (await a.agent.get('/api/cosmetics').expect(200)).body.cosmetics;
+    expect(initial.active).toEqual({ cloak: null, aura: null, dye: null });
+
+    const c1 = (await a.agent.post('/api/cosmetics/unlock').send({ id: 'verdant_cloak' }).expect(200)).body.cosmetics;
+    expect(c1.active.cloak).toBe('verdant_cloak');
+    await a.agent.post('/api/cosmetics/unlock').send({ id: 'verdant_cloak' }).expect(409); // already owned
+
+    const c2 = (await a.agent.post('/api/cosmetics/unlock').send({ id: 'sunbeam_glow' }).expect(200)).body.cosmetics;
+    expect(c2.active).toEqual({ cloak: 'verdant_cloak', aura: 'sunbeam_glow', dye: null });
+
+    const c3 = (await a.agent.post('/api/cosmetics/unlock').send({ id: 'gold_dye' }).expect(200)).body.cosmetics;
+    expect(c3.active).toEqual({ cloak: 'verdant_cloak', aura: 'sunbeam_glow', dye: 'gold_dye' });
+
+    // Mismatched slot rejected
+    await a.agent.post('/api/cosmetics/equip').send({ slot: 'aura', id: 'verdant_cloak' }).expect(400);
+
+    // Toggle off by equipping same item, then re-equip
+    const off = (await a.agent.post('/api/cosmetics/equip').send({ slot: 'cloak', id: 'verdant_cloak' }).expect(200)).body.cosmetics;
+    expect(off.active.cloak).toBeNull();
+    const back = (await a.agent.post('/api/cosmetics/equip').send({ slot: 'cloak', id: 'verdant_cloak' }).expect(200)).body.cosmetics;
+    expect(back.active.cloak).toBe('verdant_cloak');
+
+    // Clear slot with null
+    const cleared = (await a.agent.post('/api/cosmetics/equip').send({ slot: 'dye', id: null }).expect(200)).body.cosmetics;
+    expect(cleared.active.dye).toBeNull();
+  });
 });

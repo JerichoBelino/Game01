@@ -1,4 +1,4 @@
-import type { FormationStat, Grade, Appearance, BattleEvent, Fighter, Action, QuestDef, QuestStatus, WorldEvent, DungeonDef, Dir } from '@wildbond/shared';
+import type { ActiveCosmeticIds, CosmeticSlot, FormationStat, Grade, Appearance, BattleEvent, Fighter, Action, QuestDef, QuestStatus, WorldEvent, DungeonDef, Dir } from '@wildbond/shared';
 export type { Dir };
 
 /** Thin JSON client for the Wildbond REST API. The server decides every outcome. */
@@ -155,6 +155,9 @@ export const api = {
   mounts: () => call<{ mounts: MountsStateView }>('GET', '/mounts'),
   mountUnlock: (id: string) => call<{ message: string; mounts: MountsStateView; character: CharacterView }>('POST', '/mounts/unlock', { id }),
   mountToggle: (id?: string | null) => call<{ message: string; mounts: MountsStateView; character: CharacterView }>('POST', '/mounts/toggle', id === undefined ? {} : { id }),
+  cosmetics: () => call<{ cosmetics: CosmeticsStateView }>('GET', '/cosmetics'),
+  cosmeticUnlock: (id: string) => call<{ message: string; cosmetics: CosmeticsStateView; character: CharacterView }>('POST', '/cosmetics/unlock', { id }),
+  cosmeticEquip: (slot: CosmeticSlot, id: string | null) => call<{ message: string; cosmetics: CosmeticsStateView; character: CharacterView }>('POST', '/cosmetics/equip', { slot, id }),
   coop: () => call<{ coop: CoopStateView }>('GET', '/coop'),
   coopStart: (raidId: string) => call<{ coop: CoopStateView; message: string }>('POST', '/coop/start', { raidId }),
   coopFight: () => call<{ battle: BattleView; character: CharacterView }>('POST', '/coop/fight', {}),
@@ -296,6 +299,13 @@ export interface MountItemView {
   costGold: number | null; costGems: number | null; blurb: string; owned: boolean; active: boolean; locked: boolean;
 }
 export interface MountsStateView { activeId: string | null; speedMult: number; mounts: MountItemView[] }
+export interface CosmeticItemView {
+  id: string; slot: CosmeticSlot; name: string; rarity: string; minLevel: number;
+  costGold: number | null; costGems: number | null; blurb: string;
+  primary: number; trim: number; glow: number | null; style: string;
+  owned: boolean; equipped: boolean; locked: boolean;
+}
+export interface CosmeticsStateView { active: ActiveCosmeticIds; items: CosmeticItemView[] }
 
 export interface MapView {
   id: string; name: string; width: number; height: number; tiles: string[]; spawn: { x: number; y: number }; solid: string; theme: 'meadow' | 'coast' | 'highland' | 'volcanic' | 'sanctum' | 'tavern';

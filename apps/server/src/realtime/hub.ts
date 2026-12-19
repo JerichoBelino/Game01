@@ -6,7 +6,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
-import { chatSchema, CHAT_MAX } from '@wildbond/shared';
+import { activeCosmeticIdsFromFlags, activeMountFromFlags, chatSchema, CHAT_MAX, type ActiveCosmeticIds } from '@wildbond/shared';
 import type { Db } from '../db/client.js';
 import { battles, characters, messages } from '../db/schema.js';
 import { COOKIE, type Sessions } from '../middleware/auth.js';
@@ -18,6 +18,7 @@ import type { MovePatch, Realtime } from './types.js';
 export interface Presence {
   id: string; name: string; classId: string; level: number; title: string | null; appearance: unknown;
   mapId: string; x: number; y: number; facing: string; battle: boolean; guild: string | null;
+  mountId?: string | null; cosmetics?: ActiveCosmeticIds;
 }
 interface Online { p: Presence; guildId: string | null; sockets: Set<Socket>; chat: number[] }
 export interface ChatLine { id: string; channel: string; from: { id: string; name: string } | null; to?: string; body: string; at: string }
@@ -66,7 +67,7 @@ export class Hub implements Realtime {
     const beforeMap = o.p.mapId;
     o.p = {
       ...o.p,
-      ...(patch.mapId ? { mapId: patch.mapId } : {}),
+      ...(patch.mapId ? { mapId: patch.mapId, ...(patch.mapId === 'tavern_hall' ? { mountId: null } : {}) } : {}),
       x: patch.x,
       y: patch.y,
       facing: patch.facing,
@@ -90,7 +91,12 @@ export class Hub implements Realtime {
     const g = await guildOf(this.db as never, id);
     return {
       guildId: g?.guildId ?? null,
-      p: { id, name: c.name, classId: c.classId, level: c.level, title: c.title, appearance: c.appearance, mapId: c.mapId, x: c.x, y: c.y, facing: c.facing, battle: !!b, guild: g?.name ?? null },
+      p: {
+        id, name: c.name, classId: c.classId, level: c.level, title: c.title, appearance: c.appearance,
+        mapId: c.mapId, x: c.x, y: c.y, facing: c.facing, battle: !!b, guild: g?.name ?? null,
+        mountId: activeMountFromFlags(c.flags, c.mapId)?.id ?? null,
+        cosmetics: activeCosmeticIdsFromFlags(c.flags),
+      },
     };
   }
 

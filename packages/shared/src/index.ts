@@ -26,4 +26,5 @@ export * from './data/guildFarm.js';
 export * from './data/bounties.js';
 export * from './data/coopRaids.js';
 export * from './data/mounts.js';
+export * from './data/cosmetics.js';
 export * from './pathfinding.js';

@@ -6,6 +6,14 @@ export interface PatchNote { id: string; date: string; title: string; items: str
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    id: '2026-12-19-hero-wardrobe-cosmetics', date: 'December 19, 2026', title: 'Hero Wardrobe: Flowing Cloaks, Weapon Glows, Outfit Dyes & Live Town Sync',
+    items: [
+      'New Hero Wardrobe (Press 5 or open Character C!): unlock and mix 12 original cosmetics across 3 slots — 4 billowing Cloaks (Wayfarer\'s Verdant Cloak, Suncrest Royal Mantle, Stormweaver Gale Cape, Starfall Astral Cloak), 4 Weapon & Hero Glows (Sunbeam Blade Spark, Emberforge Flame Aura, Glacier Spire Glow, Aurelion Celestial Halo), and 4 luminous Outfit Dyes (Gilded Dawn, Scarlet Vanguard, Tideborn Sapphire, Starlight Amethyst).',
+      'Live Animated Effects On Foot & Mounted: cloaks billow behind your shoulders as you walk or gallop (and drape across your back when heading north), weapon glows pulse with 5 orbiting sparks and a glowing ground ring, and outfit dyes tint your hero both on the map and on the Character pedestal.',
+      'Live Multiplayer Sync: other tamers in town and the Grand Tavern now see your equipped Cloak, Weapon Glow, Outfit Dye, and active Mount riding beside them in real time!',
+    ],
+  },
+  {
     id: '2026-12-19-painted-props-tavern-mounts', date: 'December 19, 2026', title: 'Hand-Painted World Props, Cozy Tavern Interior, Mobile Battle Fix & Tamable Mounts',
     items: [
       '7 New Hand-Painted World Props: Oak Trees, Coastal Palms, Wrought-Iron Streetlamps, Treasure Chests, Blessing Shrines, Waystones, and Campfires are now hand-painted isometric art across the world, matching all 8 painted buildings.',

@@ -12,6 +12,7 @@ import { store } from '../store';
 import { questPanel } from './quests';
 import { resetBounties } from './bounties';
 import { bankModal } from './bank';
+import { cosmeticsModal } from './cosmetics';
 import { summonPanel } from './market';
 import { socialPanel } from './social';
 import { awardsPanel } from './live';
@@ -167,6 +168,8 @@ function characterPanel(c: CharacterView) {
       h('div', {}, chip(cls.name, cls.color), ' ', h('span', { class: 'muted' }, `Level ${c.level}`), c.appearance.hero ? h('span', { class: 'muted' }, ` · ${Object.values(HEROES).find((x) => x.id === c.appearance.hero)?.name ?? ''}`) : null),
       c.title ? h('div', { class: 'muted' }, `“${c.title}”`) : null),
     heroViewer(c),
+    h('div', { style: 'display:flex;justify-content:center;margin:6px 0 8px' },
+      h('button', { class: 'btn small', onclick: () => { sfx.open(); cosmeticsModal(); } }, '✨ Hero Wardrobe (Cloaks, Glows & Dyes)')),
     h('div', { class: 'hv-bars' },
       h('small', { class: 'muted num' }, `XP ${c.xp} / ${c.xpToNext || 'max'}`), bar('xp', c.xp, c.xpToNext || 1),
       h('small', { class: 'muted num' }, `HP ${c.hp} / ${c.stats.hp}`), bar('hp', c.hp, c.stats.hp),

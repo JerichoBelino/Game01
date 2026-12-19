@@ -3,6 +3,7 @@
  * A painted hero turns like a card: narrowing edge-on, then mirrored (or its back painting, when there is one) facing away.
  * A drawn figure steps through its front, side and back views.
  */
+import { activeCosmeticsFromFlags } from '@wildbond/shared';
 import { chibiSvg, playerChibi, type Facing } from '../art/chibi';
 import { heroBack, heroSprite } from '../art/heroArt';
 import { h } from '../dom';
@@ -24,8 +25,23 @@ export function heroViewer(c: CharacterView): HTMLElement {
   const fig = h('div', { class: 'hv-fig' }, img);
   const hint = h('small', { class: 'hv-hint' }, '⟲ Hold and drag to turn');
   if (hinted) hint.classList.add('gone');
+  const cosmetics = activeCosmeticsFromFlags(c.flags);
+  const dyeFilter = cosmetics.dye?.cssFilter ? ` ${cosmetics.dye.cssFilter}` : '';
+  const auraHex = cosmetics.aura ? `#${cosmetics.aura.primary.toString(16).padStart(6, '0')}` : '';
+  const badges = [
+    cosmetics.cloak ? h('span', { class: 'hv-cos-b', style: `--c:#${cosmetics.cloak.trim.toString(16).padStart(6, '0')}` }, `🧥 ${cosmetics.cloak.name}`) : null,
+    cosmetics.aura ? h('span', { class: 'hv-cos-b', style: `--c:#${cosmetics.aura.trim.toString(16).padStart(6, '0')}` }, `✨ ${cosmetics.aura.name}`) : null,
+    cosmetics.dye ? h('span', { class: 'hv-cos-b', style: `--c:#${cosmetics.dye.trim.toString(16).padStart(6, '0')}` }, `🎨 ${cosmetics.dye.name}`) : null,
+  ].filter(Boolean);
+  const rays = h('div', {
+    class: 'hv-rays',
+    'aria-hidden': 'true',
+    style: auraHex ? `background:radial-gradient(circle at 50% 60%, ${auraHex}55 0%, ${auraHex}1c 45%, transparent 72%)` : '',
+  });
   const el = h('div', { class: 'hv', tabindex: '0', role: 'img' },
-    h('div', { class: 'hv-rays', 'aria-hidden': 'true' }), h('div', { class: 'hv-ped', 'aria-hidden': 'true' }), fig, hint);
+    rays, h('div', { class: 'hv-ped', 'aria-hidden': 'true' }), fig,
+    badges.length ? h('div', { class: 'hv-cos-badges' }, ...badges) : null,
+    hint);
 
   const facingName = () => {
     const a = ((angle % 360) + 360) % 360;
@@ -42,7 +58,7 @@ export function heroViewer(c: CharacterView): HTMLElement {
       const sx = (away && back ? -cos : cos);
       const mag = Math.max(0.07, Math.abs(sx));
       img.style.transform = `scaleX(${Math.sign(sx || 1) * mag})`;
-      img.style.filter = `brightness(${0.72 + 0.28 * Math.abs(cos)}) drop-shadow(0 10px 10px rgba(0,0,0,.55))`;
+      img.style.filter = `brightness(${0.72 + 0.28 * Math.abs(cos)}) drop-shadow(0 10px 10px rgba(0,0,0,.55))${dyeFilter}`;
     } else {
       // four views: front, their left side, back, right side; a slight squash as one view hands over to the next
       const a = ((angle % 360) + 360) % 360;
@@ -52,7 +68,7 @@ export function heroViewer(c: CharacterView): HTMLElement {
       if (img.getAttribute('src') !== src) img.src = src;
       const off = ((a - sector * 90 + 540) % 360) - 180; // −45…45 within the view
       img.style.transform = `scaleX(${0.8 + 0.2 * Math.cos((off * Math.PI) / 90)})`;
-      img.style.filter = 'drop-shadow(0 10px 10px rgba(0,0,0,.55))';
+      img.style.filter = `drop-shadow(0 10px 10px rgba(0,0,0,.55))${dyeFilter}`;
     }
     el.setAttribute('aria-label', `${c.name}, showing ${facingName()}. Drag or use the arrow keys to turn.`);
   };

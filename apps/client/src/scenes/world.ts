@@ -51,9 +51,10 @@ import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, npcChibi, 
 import { ActorAnimator, playLevelUpFx } from './animManager';
 import { CharacterAnimator } from './characterAnimator';
 import { SmoothIsoCamera, ZoneBorderController } from './cameraZone';
+import { HeroCosmeticFx } from './heroCosmetics';
 import { isoStepDurationMs } from './movement';
 import { NPC_CHIBI, playerChibi } from '../art/chibi';
-import { activeMountFromFlags, BOSS_CORE, canStepGrid, DIR_DELTA, DIR_IDS, dirFromDelta, findPathAStar, mapTileCost, npcQuestMark } from '@wildbond/shared';
+import { activeCosmeticIdsFromFlags, activeMountFromFlags, BOSS_CORE, canStepGrid, DIR_DELTA, DIR_IDS, dirFromDelta, findPathAStar, mapTileCost, npcQuestMark } from '@wildbond/shared';
 import { announceQuests, QuestTracker, questOfferModal, travelModal } from '../ui/quests';
 import { forgeModal, shopModal } from '../ui/market';
 import { OtherPlayers } from './others';
@@ -167,6 +168,7 @@ export class WorldScene extends Phaser.Scene {
   private isoCam?: SmoothIsoCamera;
   private zoneCtrl?: ZoneBorderController;
   private gearHalo?: Phaser.GameObjects.Ellipse;
+  private heroCosmetics?: HeroCosmeticFx;
   private mountSprite?: Phaser.GameObjects.Image;
   private mountShadow?: Phaser.GameObjects.Ellipse;
   private mountAura?: Phaser.GameObjects.Ellipse;
@@ -174,6 +176,7 @@ export class WorldScene extends Phaser.Scene {
   private mountLoading = false;
   private mountPhase = 0;
   private mountMoveBlend = 0;
+  private mountLastBob = 0;
   private mountFaceSign: -1 | 1 = 1;
   private mountLastLanding = -1;
   private mountBaseScale = 1;
@@ -212,6 +215,8 @@ export class WorldScene extends Phaser.Scene {
     this.routeRoamer = null;
     this.engagingRoamer = false;
     this.marks = [];
+    this.heroCosmetics?.destroy();
+    this.heroCosmetics = undefined;
     this.mountSprite = undefined;
     this.mountShadow = undefined;
     this.mountAura = undefined;
@@ -219,6 +224,7 @@ export class WorldScene extends Phaser.Scene {
     this.mountLoading = false;
     this.mountPhase = 0;
     this.mountMoveBlend = 0;
+    this.mountLastBob = 0;
     this.mountFaceSign = 1;
     this.mountLastLanding = -1;
     this.mountBaseScale = 1;
@@ -513,6 +519,8 @@ export class WorldScene extends Phaser.Scene {
     this.charAnim.setAppearance(this.plPrefix, c.appearance.hero);
     this.charAnim.setFacingDir(this.facing);
     this.player = this.charAnim.sprite;
+    this.heroCosmetics = new HeroCosmeticFx(this, this.player);
+    this.syncCosmetics();
     this.syncGearAndLevel();
     this.syncMountVisual();
     if (this.gpu) this.player.setPostPipeline(RimFX);
@@ -578,7 +586,7 @@ export class WorldScene extends Phaser.Scene {
       // scene-level listeners survive restarts, so they are added once
       this.wired = true;
       this.events.on(Phaser.Scenes.Events.WAKE, () => { this.syncFromStore(); this.roamers?.setGrace(3600); resetBounties(); music.play(this.map().theme); this.overlay.onMoved(); });
-      const off = store.onChange(() => { if (!this.player) return; void this.makePlayerLook(); this.syncGearAndLevel(); this.syncMountVisual(); this.refreshTags(); this.refreshMarks(); this.refreshGuide(); });
+      const off = store.onChange(() => { if (!this.player) return; void this.makePlayerLook(); this.syncCosmetics(); this.syncGearAndLevel(); this.syncMountVisual(); this.refreshTags(); this.refreshMarks(); this.refreshGuide(); });
       this.events.once(Phaser.Scenes.Events.DESTROY, off);
     }
 
@@ -605,6 +613,7 @@ export class WorldScene extends Phaser.Scene {
     this.charAnim?.snapTo(p.x, p.y + 2);
     this.isoCam?.snapTo(p.x, p.y + 2);
     this.zoneCtrl?.reset(c.area);
+    this.syncCosmetics();
     this.syncGearAndLevel();
     this.overlay.show(true);
     this.moving = false;
@@ -782,6 +791,12 @@ export class WorldScene extends Phaser.Scene {
 
   private frameKey(dir: Dir) { return standingKey(this, this.plPrefix, dir); }
 
+  private syncCosmetics() {
+    const c = store.char;
+    if (!c || !this.heroCosmetics) return;
+    this.heroCosmetics.setCosmetics(activeCosmeticIdsFromFlags(c.flags));
+  }
+
   /** Shows a subtle gear aura under heroes wearing +3/+5 enhanced equipment, and celebrates level-ups with a golden pillar. */
   private syncGearAndLevel() {
     const c = store.char;
@@ -795,7 +810,7 @@ export class WorldScene extends Phaser.Scene {
     const maxEnh = Math.max(0, ...Object.values(c.equipment).map((e) => e?.enhance ?? 0));
     if (this.gearHalo?.active) {
       const col = maxEnh >= 6 ? 0x7ae8ff : 0xffd24a;
-      const show = maxEnh >= 3;
+      const show = maxEnh >= 3 && !this.heroCosmetics?.hasAura();
       this.gearHalo.setFillStyle(col, show ? 0.16 : 0).setStrokeStyle(1.8, col, show ? 0.65 : 0).setVisible(show);
     }
   }
@@ -1036,7 +1051,8 @@ export class WorldScene extends Phaser.Scene {
       const sx = this.mountBaseScale * (1 + stretch);
       const sy = this.mountBaseScale * (1 - stretch * 0.85);
 
-      this.charAnim.setMountBob(gallopLift * 0.72, this.mountMoveBlend);
+      this.mountLastBob = gallopLift * 0.72;
+      this.charAnim.setMountBob(this.mountLastBob, this.mountMoveBlend);
       this.charAnim.update(dt, this.stepRun, this.facing);
 
       this.mountSprite
@@ -1062,7 +1078,15 @@ export class WorldScene extends Phaser.Scene {
         this.dust(true, this.player.x - this.mountFaceSign * 10, this.player.y + 8, this.mountFaceSign);
       }
     } else {
+      this.mountLastBob = 0;
       this.charAnim?.update(dt, this.stepRun, this.facing);
+    }
+    if (this.player?.active) {
+      const faceSignX = this.charAnim?.currentFacing.signX ?? 1;
+      const facingBack = this.facing === 'up' || this.facing === 'up_left' || this.facing === 'up_right';
+      const moveBlend = this.mountSprite?.active ? this.mountMoveBlend : (this.stepActive ? 1 : 0);
+      const mountLift = this.mountSprite?.active ? 26 + this.mountLastBob : 0;
+      this.heroCosmetics?.update(dt, this.player.x, this.player.y, this.player.depth, faceSignX, facingBack, moveBlend, mountLift, this.player.visible);
     }
     for (const n of this.npcSprites) n.anim.update(dt);
   }

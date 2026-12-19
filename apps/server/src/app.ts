@@ -44,6 +44,7 @@ import { dungeonInfo, enterDungeon, leaveRun } from './modules/live/dungeons.js'
 import { claimRaid, raidView, startRaidBattle } from './modules/social/raids.js';
 import { claimCoopReward, coopState, startCoopBattle, startCoopRun } from './modules/social/coop.js';
 import { mountsView, toggleMount, unlockMount } from './modules/world/mounts.js';
+import { cosmeticsView, equipCosmetic, unlockCosmetic } from './modules/world/cosmetics.js';
 import { farmCollect, farmDonate, farmPlace, farmReturnAll, farmTake, farmTend, farmView } from './modules/social/farm.js';
 import { claimDaily } from './modules/economy/daily.js';
 import {
@@ -548,6 +549,7 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
       await activeBattleGuard(tx, c.id);
       return unlockMount(tx, c, id);
     });
+    live().touch(req.characterId!);
     res.json({ ...out, character: await characterState(db, req.characterId!) });
   }));
   api.post('/mounts/toggle', requireUser, needChar, limit(60_000, 30), h(async (req, res) => {
@@ -558,6 +560,35 @@ export function createApp(db: Db, cfg: Config, redis: Redis | null = null) {
       await activeBattleGuard(tx, c.id);
       return toggleMount(tx, c, id);
     });
+    live().touch(req.characterId!);
+    res.json({ ...out, character: await characterState(db, req.characterId!) });
+  }));
+
+  // ---------------------------------------------------------- hero cosmetics
+  api.get('/cosmetics', requireUser, needChar, h(async (req, res) => {
+    const cosmetics = await db.transaction(async (tx) => cosmeticsView(await lockCharacter(tx, req.characterId!)));
+    res.json({ cosmetics });
+  }));
+  api.post('/cosmetics/unlock', requireUser, needChar, limit(60_000, 20), h(async (req, res) => {
+    const id = String((req.body as { id?: unknown } | undefined)?.id ?? '');
+    const out = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      return unlockCosmetic(tx, c, id);
+    });
+    live().touch(req.characterId!);
+    res.json({ ...out, character: await characterState(db, req.characterId!) });
+  }));
+  api.post('/cosmetics/equip', requireUser, needChar, limit(60_000, 30), h(async (req, res) => {
+    const payload = (req.body as { slot?: unknown; id?: unknown } | undefined) ?? {};
+    const slot = String(payload.slot ?? '') as 'cloak' | 'aura' | 'dye';
+    const id = payload.id === null ? null : typeof payload.id === 'string' && payload.id ? payload.id : null;
+    const out = await db.transaction(async (tx) => {
+      const c = await lockCharacter(tx, req.characterId!);
+      await activeBattleGuard(tx, c.id);
+      return equipCosmetic(tx, c, slot, id);
+    });
+    live().touch(req.characterId!);
     res.json({ ...out, character: await characterState(db, req.characterId!) });
   }));
 

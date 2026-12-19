@@ -1,11 +1,12 @@
 /** Other tamers on the current map, drawn from the server's presence feed. They never collide with you. */
 import Phaser from 'phaser';
-import { dirFromDelta, isDiagonalDir, type Dir } from '@wildbond/shared';
+import { dirFromDelta, isDiagonalDir, MOUNTS, type Dir } from '@wildbond/shared';
 import type { IsoWorld } from '../art/isoWorld';
 import { playerChibi } from '../art/chibi';
 import { net, type Presence } from '../net';
 import { ActorAnimator } from './animManager';
-import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, standingKey } from './tex';
+import { HeroCosmeticFx } from './heroCosmetics';
+import { CHIBI_ORIGIN_Y, CHIBI_SCALE, chibiTextures, creatureTexture, dirScreenSign, standingKey } from './tex';
 
 interface Waypoint { x: number; y: number; dir: Dir }
 interface Sprite {
@@ -14,6 +15,16 @@ interface Sprite {
   gy: number;
   img: Phaser.GameObjects.Image;
   anim: ActorAnimator;
+  cosmetics: HeroCosmeticFx;
+  mountSprite?: Phaser.GameObjects.Image;
+  mountShadow?: Phaser.GameObjects.Ellipse;
+  mountAura?: Phaser.GameObjects.Ellipse;
+  mountSpecies: string | null;
+  mountLoading: boolean;
+  mountPhase: number;
+  mountMoveBlend: number;
+  mountFaceSign: -1 | 1;
+  mountBaseScale: number;
   name: Phaser.GameObjects.Text;
   title: Phaser.GameObjects.Text;
   fight: Phaser.GameObjects.Text;
@@ -96,13 +107,19 @@ export class OtherPlayers {
     this.scene.tweens.add({ targets: img, alpha: 1, duration: 250 });
     const anim = new ActorAnimator(this.scene, img, prefix, CHIBI_SCALE, CHIBI_SCALE, true, Math.random() * 6);
     anim.setFacing(facing);
+    const cosmetics = new HeroCosmeticFx(this.scene, img);
+    cosmetics.setCosmetics(latest.cosmetics);
     const s: Sprite = {
-      p: latest, gx: latest.x, gy: latest.y, img, anim, prefix, phase: 0, streak: 0, stepping: false, queue: [],
+      p: latest, gx: latest.x, gy: latest.y, img, anim, cosmetics,
+      mountSpecies: null, mountLoading: false, mountPhase: Math.random() * 6, mountMoveBlend: 0,
+      mountFaceSign: dirScreenSign(facing), mountBaseScale: 1,
+      prefix, phase: 0, streak: 0, stepping: false, queue: [],
       name: this.scene.add.text(0, 0, '', style('#9fd7ff')).setOrigin(0.5, 1).setDepth(199_000),
       title: this.scene.add.text(0, 0, '', style('#ffd23f', 11)).setOrigin(0.5, 1).setDepth(199_000),
       fight: this.scene.add.text(0, 0, '⚔', { fontSize: '18px' }).setOrigin(0.5, 1).setDepth(199_001),
     };
     this.sprites.set(p.id, s);
+    this.syncRemoteMount(s, latest);
     this.labels(s);
   }
 
@@ -124,6 +141,8 @@ export class OtherPlayers {
       });
     }
     this.labels(s);
+    s.cosmetics.setCosmetics(p.cosmetics);
+    this.syncRemoteMount(s, p);
     const tailX = s.queue.length ? s.queue[s.queue.length - 1].x : s.gx;
     const tailY = s.queue.length ? s.queue[s.queue.length - 1].y : s.gy;
     if (tailX === p.x && tailY === p.y) {
@@ -186,20 +205,104 @@ export class OtherPlayers {
     });
   }
 
+  private syncRemoteMount(s: Sprite, p: Presence) {
+    const def = this.mapId === 'tavern_hall' ? null : (p.mountId ? MOUNTS[p.mountId] ?? null : null);
+    if (!def) {
+      s.mountSprite?.destroy();
+      s.mountShadow?.destroy();
+      s.mountAura?.destroy();
+      s.mountSprite = undefined;
+      s.mountShadow = undefined;
+      s.mountAura = undefined;
+      s.mountSpecies = null;
+      s.img.setOrigin(0.5, CHIBI_ORIGIN_Y);
+      return;
+    }
+    if (s.mountSpecies === def.speciesId && s.mountSprite?.active) return;
+    s.mountSpecies = def.speciesId;
+    if (s.mountLoading) return;
+    s.mountLoading = true;
+    const sp = def.speciesId;
+    void creatureTexture(this.scene, sp, true, 200).then((key) => {
+      s.mountLoading = false;
+      if (this.dead || s.mountSpecies !== sp || !s.img.active) return;
+      s.mountSprite?.destroy();
+      s.mountShadow?.destroy();
+      s.mountAura?.destroy();
+      s.mountShadow = this.scene.add.ellipse(s.img.x, s.img.y + 8, 76, 26, 0x000000, 0.34).setDepth(s.img.depth - 0.9);
+      s.mountAura = this.scene.add.ellipse(s.img.x, s.img.y + 8, 84, 30, 0xffe48a, 0.13).setStrokeStyle(1.6, 0xffe9a6, 0.45).setDepth(s.img.depth - 0.85);
+      s.mountSprite = this.scene.add.image(s.img.x, s.img.y + 10, key).setOrigin(0.5, 0.86).setDisplaySize(118, 118).setDepth(s.img.depth - 0.5);
+      s.mountBaseScale = s.mountSprite.scaleX;
+    }).catch(() => { s.mountLoading = false; });
+  }
+
   private remove(s: Sprite) {
     clearTimeout(s.idle);
+    s.cosmetics.destroy();
+    s.mountSprite?.destroy();
+    s.mountShadow?.destroy();
+    s.mountAura?.destroy();
     for (const o of [s.name, s.title, s.fight]) o.destroy();
     this.scene.tweens.add({ targets: s.img, alpha: 0, duration: 200, onComplete: () => s.img.destroy() });
   }
 
-  /** Keeps labels over heads and updates remote players' ActorAnimators every frame. */
+  /** Keeps labels over heads and updates remote players' ActorAnimators, mounts & cosmetics every frame. */
   place(dt = 0.016) {
     let ringTarget: Sprite | undefined;
     for (const s of this.sprites.values()) {
       s.anim.update(dt);
-      s.name.setPosition(s.img.x, s.img.y - 90);
-      s.title.setPosition(s.img.x, s.img.y - 106);
-      s.fight.setPosition(s.img.x, s.img.y - (s.title.text ? 122 : 106));
+      const facing = s.anim.facing || (s.p.facing as Dir) || 'down';
+      const faceSignX = dirScreenSign(facing);
+      const facingBack = facing === 'up' || facing === 'up_left' || facing === 'up_right';
+      let mountLift = 0;
+
+      if (s.mountSprite?.active) {
+        const targetMove = s.stepping ? 1 : 0;
+        s.mountMoveBlend += (targetMove - s.mountMoveBlend) * (1 - Math.exp(-10 * dt));
+        s.mountPhase += dt * (2.6 + s.mountMoveBlend * 9.6);
+        if (facing !== 'up' && facing !== 'down') s.mountFaceSign = faceSignX;
+
+        const wave = Math.sin(s.mountPhase);
+        const gallopLift = s.mountMoveBlend * ((wave * 0.5 + 0.5) * 7.5) + (1 - s.mountMoveBlend) * (wave * 1.4);
+        const stretch = Math.cos(s.mountPhase) * 0.075 * s.mountMoveBlend;
+        const pitch = s.mountFaceSign * Math.cos(s.mountPhase + 0.35) * 5.5 * s.mountMoveBlend;
+        const sx = s.mountBaseScale * (1 + stretch);
+        const sy = s.mountBaseScale * (1 - stretch * 0.85);
+        mountLift = 26 + gallopLift * 0.72;
+
+        const dispH = Math.max(1, s.img.height * CHIBI_SCALE);
+        s.img.setOrigin(0.5, CHIBI_ORIGIN_Y + mountLift / dispH);
+
+        const alpha = s.p.battle ? 0.6 : 1;
+        s.mountSprite
+          .setPosition(s.img.x + s.mountFaceSign * 5, s.img.y + 10 - gallopLift)
+          .setFlipX(s.mountFaceSign > 0)
+          .setScale(sx, sy)
+          .setAngle(pitch)
+          .setAlpha(alpha)
+          .setDepth(s.img.depth - 0.5);
+        const shScale = 1 - (gallopLift / 38);
+        s.mountShadow
+          ?.setPosition(s.img.x + s.mountFaceSign * 3, s.img.y + 8)
+          .setScale(shScale, shScale)
+          .setAlpha((0.36 - (gallopLift / 50)) * alpha)
+          .setDepth(s.img.depth - 0.9);
+        s.mountAura
+          ?.setPosition(s.img.x + s.mountFaceSign * 3, s.img.y + 8)
+          .setScale(1 + s.mountMoveBlend * 0.06, 1 + s.mountMoveBlend * 0.06)
+          .setAlpha(alpha)
+          .setDepth(s.img.depth - 0.85);
+      } else {
+        s.mountMoveBlend = 0;
+      }
+
+      const cosMoveBlend = s.mountSprite?.active ? s.mountMoveBlend : (s.stepping ? 1 : 0);
+      s.cosmetics.update(dt, s.img.x, s.img.y, s.img.depth, faceSignX, facingBack, cosMoveBlend, mountLift, s.img.visible && !s.p.battle);
+
+      const labelLift = s.mountSprite?.active ? 26 : 0;
+      s.name.setPosition(s.img.x, s.img.y - 90 - labelLift);
+      s.title.setPosition(s.img.x, s.img.y - 106 - labelLift);
+      s.fight.setPosition(s.img.x, s.img.y - (s.title.text ? 122 : 106) - labelLift);
       if (this.selectedId && s.p.id === this.selectedId) ringTarget = s;
     }
     if (this.selectRing?.active) {

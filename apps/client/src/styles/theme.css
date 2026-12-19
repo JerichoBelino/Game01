@@ -1158,9 +1158,28 @@ body.in-battle .party-hud, body.in-battle .target-frame, body.in-battle .qbar { 
 .qb-ic svg { width: 100%; height: 100%; display: block; }
 .qb-em { font-size: 19px; line-height: 1; }
 .qb-slot small { position: absolute; right: 3px; bottom: 1px; font-size: 10px; font-weight: 900; color: #fff6dc; text-shadow: 0 1px 2px #000; }
+.wardrobe-active { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.wardrobe-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; font-size: 12px; background: #22150c; border: 1px solid var(--edge); color: var(--mute); }
+.wardrobe-chip.on { border-color: var(--gold2); color: var(--ink); background: linear-gradient(160deg, #3a2614, #1e120a); }
+.wc-x { border: 0; background: transparent; color: var(--gold2); font-size: 11px; cursor: pointer; padding: 0 2px; line-height: 1; }
+.wc-x:hover { color: #fff; }
+.wardrobe-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.wardrobe-list { display: grid; gap: 8px; }
+.wardrobe-row { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 10px; background: #24170e; border: 1.5px solid var(--edge); }
+.wardrobe-row.on { border-color: var(--gold2); box-shadow: inset 0 0 18px rgba(245, 217, 140, .09); }
+.wardrobe-ic { width: 58px; height: 58px; flex: none; display: grid; place-items: center; border-radius: 10px; border: 1.5px solid var(--edge); background: radial-gradient(circle at 50% 55%, #4b3421, #160d07); }
+.hv-cos-badges { position: absolute; left: 10px; bottom: 10px; z-index: 3; display: flex; flex-direction: column; gap: 3px; pointer-events: none; max-width: calc(100% - 20px); }
+.hv-cos-b { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(20, 12, 6, .84); border: 1px solid var(--c, var(--gold2)); color: #fff6dc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: fit-content; max-width: 100%; }
+
 @media (max-width: 700px) {
-  .qbar { left: 66px; right: auto; bottom: 196px; gap: 4px; padding: 4px; }
-  .qb-slot { width: 38px; height: 38px; }
+  .qbar { left: 64px; right: auto; bottom: 196px; gap: 2px; padding: 3px; }
+  .qb-slot { width: 32px; height: 32px; padding: 2px; }
+  .qb-ic { width: 22px; height: 22px; }
+  .qb-em { font-size: 14px; }
+  .qb-slot kbd { font-size: 8px; top: 1px; left: 2px; }
+  .qb-slot small { font-size: 9px; right: 2px; bottom: 0; }
+  .wardrobe-row { gap: 8px; padding: 8px; }
+  .wardrobe-ic { width: 48px; height: 48px; }
   .paperdoll { grid-template-columns: 1fr; }
 }
 

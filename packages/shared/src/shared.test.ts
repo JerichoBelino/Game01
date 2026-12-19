@@ -10,6 +10,8 @@ import {
   FORMATION_IDS, formationCells, formationBonus, arrangeFormation, applyFormation,
   canStepGrid, findPathAStar, mapTileCost,
   MOUNT_LIST, activeMountFromFlags, mountFlag,
+  COSMETIC_LIST, COSMETIC_SLOTS, cosmeticFlag, cosmeticSlotKey,
+  ownedCosmeticsFromFlags, activeCosmeticsFromFlags, activeCosmeticIdsFromFlags,
   type Action, type BattleState, type Fighter,
 } from './index.js';
 
@@ -515,5 +517,43 @@ describe('mounts', () => {
     expect(activeMountFromFlags(flags, 'sunmeadow')?.id).toBe(stag.id);
     expect(activeMountFromFlags(flags, 'tavern_hall')).toBeNull();
     expect(activeMountFromFlags({ mount_on: stag.index }, 'sunmeadow')).toBeNull();
+  });
+});
+
+describe('cosmetics', () => {
+  it('has unique ids, unique per-slot indices, and valid prices', () => {
+    const ids = new Set<string>();
+    const slotIndices = new Set<string>();
+    for (const c of COSMETIC_LIST) {
+      expect(ids.has(c.id), `duplicate cosmetic id ${c.id}`).toBe(false);
+      ids.add(c.id);
+      expect(COSMETIC_SLOTS).toContain(c.slot);
+      const sk = `${c.slot}:${c.index}`;
+      expect(slotIndices.has(sk), `duplicate slot index ${sk}`).toBe(false);
+      slotIndices.add(sk);
+      expect(Boolean(c.costGold) || Boolean(c.costGems), `missing price for ${c.id}`).toBe(true);
+    }
+  });
+
+  it('tracks owned and active cosmetics from flags safely', () => {
+    const cloak = COSMETIC_LIST.find((c) => c.slot === 'cloak')!;
+    const aura = COSMETIC_LIST.find((c) => c.slot === 'aura')!;
+    const dye = COSMETIC_LIST.find((c) => c.slot === 'dye')!;
+    const flags = {
+      [cosmeticFlag(cloak.id)]: true,
+      [cosmeticFlag(aura.id)]: true,
+      [cosmeticSlotKey('cloak')]: cloak.index,
+      [cosmeticSlotKey('aura')]: aura.index,
+      // unowned dye must NOT resolve as active
+      [cosmeticSlotKey('dye')]: dye.index,
+    };
+    expect(ownedCosmeticsFromFlags(flags).map((c) => c.id)).toEqual([cloak.id, aura.id]);
+    expect(activeCosmeticIdsFromFlags(flags)).toEqual({
+      cloak: cloak.id,
+      aura: aura.id,
+      dye: null,
+    });
+    expect(activeCosmeticsFromFlags(flags).cloak?.name).toBe(cloak.name);
+    expect(activeCosmeticsFromFlags(flags).dye).toBeNull();
   });
 });
